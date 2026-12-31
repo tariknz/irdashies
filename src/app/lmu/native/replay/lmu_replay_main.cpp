@@ -42,6 +42,7 @@ namespace {
 
 using irdashies::lmu_replay::HttpResult;
 using irdashies::lmu_replay::RecordKind;
+using irdashies::lmu_replay::LmuSessionTracker;
 using irdashies::lmu_replay::TapeReader;
 using irdashies::lmu_replay::TapeReadResult;
 using irdashies::lmu_replay::TapeRecordHeader;
@@ -51,6 +52,8 @@ using irdashies::lmu_replay::TapeWriter;
 const wchar_t* kMappingName = L"LMU_Data";
 
 std::atomic<bool> gStopRequested{false};
+/** Session generation from the main capture loop, read by the REST thread. */
+std::atomic<std::uint32_t> gRecorderSession{0};
 
 BOOL WINAPI consoleHandler(DWORD signal) {
   if (signal == CTRL_C_EVENT || signal == CTRL_BREAK_EVENT ||
@@ -311,6 +314,7 @@ struct PendingRest {
   std::string path;
   std::string body;
   std::uint64_t elapsedMicros;
+  std::uint32_t sessionId;
 };
 
 /**
@@ -360,7 +364,11 @@ void restCaptureLoop(
       std::cout << "REST API found; recording its responses too.\n";
     }
     std::lock_guard<std::mutex> guard(gRestMutex);
-    gRestQueue.push_back({path, body, nowMicros() - startedAt});
+    gRestQueue.push_back({
+        path,
+        body,
+        nowMicros() - startedAt,
+        gRecorderSession.load(std::memory_order_relaxed)});
   };
   /**
    * How long to wait before probing again once nothing is serving the API.
@@ -495,6 +503,7 @@ int runRecord(const Options& options) {
   }
 
   std::uint64_t restRecords = 0;
+  LmuSessionTracker sessionTracker;
 
   while (!gStopRequested) {
     if (options.durationSeconds > 0.0) {
@@ -550,6 +559,9 @@ int runRecord(const Options& options) {
           continue;
         }
 
+        const std::uint32_t sessionId =
+            sessionTracker.observe(snapshot.scoring.scoringInfo);
+        gRecorderSession.store(sessionId, std::memory_order_relaxed);
         if (!writer.appendSnapshot(
                 snapshot, nowMicros() - startedAt, error)) {
           std::cerr << error << "\n";
@@ -578,7 +590,11 @@ int runRecord(const Options& options) {
       }
       for (const auto& entry : pending) {
         if (!writer.appendRest(
-                entry.path, entry.body, entry.elapsedMicros, error)) {
+                entry.path,
+                entry.body,
+                entry.elapsedMicros,
+                error,
+                entry.sessionId)) {
           std::cerr << error << "\n";
           gStopRequested = true;
           break;
@@ -605,7 +621,11 @@ int runRecord(const Options& options) {
     }
     for (const auto& entry : pending) {
       if (writer.appendRest(
-              entry.path, entry.body, entry.elapsedMicros, error)) {
+              entry.path,
+              entry.body,
+              entry.elapsedMicros,
+              error,
+              entry.sessionId)) {
         ++restRecords;
       }
     }
@@ -1475,7 +1495,12 @@ int runAnonymise(const Options& options) {
           }
           break;
         }
-        ok = writer.appendRest(restPath, rewritten, record.elapsedMicros, error);
+        ok = writer.appendRest(
+            restPath,
+            rewritten,
+            record.elapsedMicros,
+            error,
+            record.flags);
         ++restRecords;
         break;
       }

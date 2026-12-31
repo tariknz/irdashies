@@ -329,4 +329,6 @@ export class NativeLmu {
    * Rest record the tape applies; 0 when the path has never been recorded.
    */
   readRestRevision(path: string): number;
+  /** Session provenance of the latest REST body for a path, or 0. */
+  readRestSession(path: string): number;
 }

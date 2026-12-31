@@ -81,6 +81,12 @@ void encodeRuns(
   }
 }
 
+std::string boundedField(const char* value, std::size_t size) {
+  std::size_t length = 0;
+  while (length < size && value[length] != '\0') ++length;
+  return std::string(value, length);
+}
+
 bool decodeRuns(
     const std::uint8_t* data,
     std::size_t size,
@@ -105,6 +111,37 @@ bool decodeRuns(
     written += static_cast<std::size_t>(literals);
   }
   return written == outSize;
+}
+
+std::uint32_t LmuSessionTracker::observe(const LMUScoringInfo& scoring) {
+  const std::string track =
+      boundedField(scoring.mTrackName, sizeof(scoring.mTrackName));
+  const std::string server =
+      boundedField(scoring.mServerName, sizeof(scoring.mServerName));
+  if (!seen_) {
+    seen_ = true;
+    generation_ = 1;
+  } else {
+    const bool stampChanged =
+        track != track_ || scoring.mSession != session_ ||
+        (!server.empty() && !server_.empty() && server != server_);
+    const bool clockReset = scoring.mCurrentET + 2.0 < clock_;
+    if (stampChanged || clockReset) ++generation_;
+  }
+  track_ = track;
+  server_ = server;
+  session_ = scoring.mSession;
+  clock_ = scoring.mCurrentET;
+  return generation_;
+}
+
+void LmuSessionTracker::reset() {
+  seen_ = false;
+  generation_ = 0;
+  track_.clear();
+  server_.clear();
+  session_ = -1;
+  clock_ = 0.0;
 }
 
 bool TapeWriter::open(const std::filesystem::path& path, std::string& error) {
@@ -140,11 +177,13 @@ bool TapeWriter::appendRecord(
     RecordKind kind,
     std::uint64_t elapsedMicros,
     const std::vector<std::uint8_t>& payload,
-    std::string& error) {
+    std::string& error,
+    std::uint32_t flags) {
   TapeRecordHeader record{};
   record.kind = static_cast<std::uint32_t>(kind);
   record.recordHeaderSize = sizeof(TapeRecordHeader);
   record.payloadSize = static_cast<std::uint32_t>(payload.size());
+  record.flags = flags;
   record.elapsedMicros = elapsedMicros;
   record.payloadChecksum =
       payload.empty() ? 0 : checksum(payload.data(), payload.size());
@@ -210,7 +249,8 @@ bool TapeWriter::appendRest(
     const std::string& path,
     const std::string& body,
     std::uint64_t elapsedMicros,
-    std::string& error) {
+    std::string& error,
+    std::uint32_t sessionId) {
   if (path.empty()) {
     error = "A REST record needs a path";
     return false;
@@ -232,8 +272,8 @@ bool TapeWriter::appendRest(
 
   // Deliberately leaves hasPrevious_ and sinceKeyframe_ alone: a REST record
   // sits between snapshots and must not break the delta chain running through
-  // them.
-  return appendRecord(RecordKind::Rest, elapsedMicros, payload, error);
+  // them. `flags` carries the session generation the body was captured in.
+  return appendRecord(RecordKind::Rest, elapsedMicros, payload, error, sessionId);
 }
 
 bool TapeWriter::finish(std::string& error) {

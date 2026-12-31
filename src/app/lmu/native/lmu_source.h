@@ -85,6 +85,9 @@ class LmuSource {
    */
   bool restRevision(const std::string& path, std::uint64_t& out) const;
 
+  /** Session provenance of the body restBody would return for a path. */
+  bool restSession(const std::string& path, std::uint32_t& out) const;
+
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

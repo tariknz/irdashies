@@ -79,6 +79,7 @@ Napi::Object LmuSdkNode::Init(Napi::Env env, Napi::Object exports)
     InstanceMethod("readSession", &LmuSdkNode::ReadSession),
     InstanceMethod("readRest", &LmuSdkNode::ReadRest),
     InstanceMethod("readRestRevision", &LmuSdkNode::ReadRestRevision),
+    InstanceMethod("readRestSession", &LmuSdkNode::ReadRestSession),
   });
 
   Napi::FunctionReference *constructor = new Napi::FunctionReference();
@@ -162,6 +163,19 @@ Napi::Value LmuSdkNode::ReadRestRevision(const Napi::CallbackInfo &info)
   if (!_source.restRevision(path, revision))
     return Napi::Number::New(env, 0);
   return Napi::Number::New(env, static_cast<double>(revision));
+}
+
+Napi::Value LmuSdkNode::ReadRestSession(const Napi::CallbackInfo &info)
+{
+  auto env = info.Env();
+  if (info.Length() < 1 || !info[0].IsString())
+    return Napi::Number::New(env, 0);
+
+  const std::string path = info[0].As<Napi::String>().Utf8Value();
+  std::uint32_t session = 0;
+  if (!_source.restSession(path, session))
+    return Napi::Number::New(env, 0);
+  return Napi::Number::New(env, static_cast<double>(session));
 }
 
 Napi::Value LmuSdkNode::IsRunning(const Napi::CallbackInfo &info)

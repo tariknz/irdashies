@@ -89,6 +89,34 @@ describe('createLmuTapeRestTransport', () => {
       });
     });
 
+    it('keeps a new-session record that was already applied at the boundary', async () => {
+      let body: string | null = '{"0":"2"}';
+      let revision = 2;
+      const transport = createLmuTapeRestTransport({
+        readRest: () => body,
+        readRestRevision: () => revision,
+        readRestSession: () => 2,
+      });
+      transport.invalidate?.('/rest/watch/standings');
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"2"}',
+      });
+
+      // The source hides old-session records itself until a current record lands.
+      body = null;
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: false,
+        reason: 'pending',
+      });
+      body = '{"0":"3"}';
+      revision = 3;
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"3"}',
+      });
+    });
+
     it('accepts a fresh record after invalidation even when its body is unchanged', async () => {
       let revision = 1;
       const transport = createLmuTapeRestTransport({

@@ -24,6 +24,7 @@
 namespace irdashies::lmu {
 namespace {
 
+using irdashies::lmu_replay::LmuSessionTracker;
 using irdashies::lmu_replay::RecordKind;
 using irdashies::lmu_replay::TapeReader;
 using irdashies::lmu_replay::TapeReadResult;
@@ -80,17 +81,36 @@ struct LmuSource::Impl {
   bool loop = false;
   std::uint64_t startedAtMicros = 0;
   std::uint64_t pendingAtMicros = 0;
+  struct RestEntry {
+    std::string body;
+    std::uint64_t revision;
+  };
   /**
-   * Latest recorded body per REST path.
+   * Latest recorded body per REST path and session provenance.
    *
    * A tape's REST records are interleaved with its snapshots, so the app sees
    * whatever had most recently been served at that point in the recording --
-   * which is what the live poller would have been holding too.
+   * which is what the live poller would have been holding too. Records are
+   * scoped by provenance so a late record from the previous session cannot
+   * overwrite the current one, while one captured just before the new
+   * session's first snapshot is already visible when that snapshot arrives.
    */
-  std::map<std::string, std::string> restBodies;
-  /** Monotonic revision per path, incremented on every appended Rest record. */
-  std::map<std::string, std::uint64_t> restRevisions;
+  std::map<std::string, std::map<std::uint32_t, RestEntry>> restBodies;
+  LmuSessionTracker sessionTracker;
+  std::uint32_t currentSession = 0;
   std::uint64_t nextRestRevision = 0;
+
+  const RestEntry* restForCurrentSession(const std::string& path) const {
+    const auto bySession = restBodies.find(path);
+    if (bySession == restBodies.end()) return nullptr;
+    if (currentSession != 0) {
+      const auto found = bySession->second.find(currentSession);
+      if (found != bySession->second.end()) return &found->second;
+    }
+    // Session-less records (baked replay metadata, older fixture tapes).
+    const auto legacy = bySession->second.find(0);
+    return legacy == bySession->second.end() ? nullptr : &legacy->second;
+  }
 
   /** Reads the next snapshot record, skipping the bookkeeping ones. */
   bool advance() {
@@ -117,6 +137,8 @@ struct LmuSource::Impl {
         // A loop boundary is a disconnect: the app sees the session end and a
         // new one begin, which is what a restarted recording actually is.
         startedAtMicros = nowMicros();
+        sessionTracker.reset();
+        currentSession = 0;
         disconnected = true;
         return false;
       }
@@ -133,17 +155,23 @@ struct LmuSource::Impl {
           return false;
         }
         startedAtMicros = nowMicros();
+        sessionTracker.reset();
+        currentSession = 0;
         disconnected = true;
         return false;
       }
       if (kind == RecordKind::Keyframe || kind == RecordKind::Delta) {
         pendingAtMicros = record.elapsedMicros;
         hasPending = true;
+        currentSession = sessionTracker.observe(pending.scoring.scoringInfo);
         return true;
       }
       if (kind == RecordKind::Rest) {
-        restBodies[restPath] = restBody;
-        restRevisions[restPath] = ++nextRestRevision;
+        // Older tapes carry no provenance; attribute them to the session
+        // playing when the record was consumed.
+        const std::uint32_t session =
+            record.flags != 0 ? record.flags : currentSession;
+        restBodies[restPath][session] = {restBody, ++nextRestRevision};
         continue;
       }
       // Any other kind is bookkeeping; keep reading.
@@ -195,7 +223,8 @@ void LmuSource::close() {
   // stays run out, rather than starting over the next time the bridge
   // reconnects.
   impl_->restBodies.clear();
-  impl_->restRevisions.clear();
+  impl_->sessionTracker.reset();
+  impl_->currentSession = 0;
 }
 
 bool LmuSource::capture(LMUObjectOut& out) {
@@ -234,9 +263,9 @@ bool LmuSource::capture(LMUObjectOut& out) {
 }
 
 bool LmuSource::restBody(const std::string& path, std::string& out) const {
-  const auto found = impl_->restBodies.find(path);
-  if (found == impl_->restBodies.end()) return false;
-  out = found->second;
+  const auto* entry = impl_->restForCurrentSession(path);
+  if (!entry) return false;
+  out = entry->body;
   return true;
 }
 
@@ -244,9 +273,15 @@ bool LmuSource::restRevision(
     const std::string& path,
     std::uint64_t& out) const
 {
-  const auto found = impl_->restRevisions.find(path);
-  if (found == impl_->restRevisions.end()) return false;
-  out = found->second;
+  const auto* entry = impl_->restForCurrentSession(path);
+  if (!entry) return false;
+  out = entry->revision;
+  return true;
+}
+
+bool LmuSource::restSession(const std::string& path, std::uint32_t& out) const {
+  if (!impl_->restForCurrentSession(path)) return false;
+  out = impl_->currentSession;
   return true;
 }
 

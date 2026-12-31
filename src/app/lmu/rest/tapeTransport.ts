@@ -6,6 +6,12 @@ export interface LmuTapeRestSource {
   readRest: (path: string) => string | null;
   /** Monotonic revision of the latest Rest record for a path, or 0. */
   readRestRevision?: (path: string) => number;
+  /**
+   * Session provenance of the body `readRest` serves for a path, or 0 when
+   * none. Its presence means the source already scopes bodies to the current
+   * session, so a valid new-session record must not be invalidated.
+   */
+  readRestSession?: (path: string) => number;
 }
 
 /**
@@ -100,6 +106,9 @@ export function createLmuTapeRestTransport(
   };
 
   transport.invalidate = (path: string) => {
+    // A source that carries session provenance has already hidden old-session
+    // records, and a record already visible belongs to the new session.
+    if (source.readRestSession) return;
     if (source.readRestRevision) {
       let revision = 0;
       try {
