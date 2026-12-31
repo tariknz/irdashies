@@ -10,6 +10,7 @@ import logger from '../logger';
 import { __stopBackgroundWorker } from './backgroundWorker';
 import {
   createLmuNationalities,
+  type LmuNationalities,
   MAX_NATIONALITIES,
   nationalityKey,
 } from './lmuNationalities';
@@ -17,8 +18,16 @@ import {
 let dir: string;
 let filePath: string;
 
-const opened = async () => {
+let stores: LmuNationalities[] = [];
+
+const created = () => {
   const store = createLmuNationalities(filePath);
+  stores.push(store);
+  return store;
+};
+
+const opened = async () => {
+  const store = created();
   await store.load();
   return store;
 };
@@ -41,6 +50,10 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // A write left waiting would go off during a later test, in a folder that
+  // is gone by then.
+  for (const store of stores) await store.flush();
+  stores = [];
   await __stopBackgroundWorker();
   await fsp.rm(dir, { recursive: true, force: true });
 });
@@ -220,7 +233,7 @@ describe('LMU nationalities', () => {
     first.learn({ 'Ada Lovelace': 'FR', other: 'IT' });
     await first.flush();
 
-    const store = createLmuNationalities(filePath);
+    const store = created();
     const loading = store.load();
     store.learn({ 'Ada Lovelace': 'GB' });
     await loading;
