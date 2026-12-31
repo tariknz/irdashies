@@ -76,6 +76,20 @@ describe('the player nationality in the LMU profile', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('is asked for again while LMU answers without one', async () => {
+    transport.mockResolvedValueOnce(profile(''));
+    transport.mockResolvedValue(profile('US'));
+    const own = create();
+    own.observe(OFFLINE, 0);
+    await settle();
+    expect(own.get()).toBeUndefined();
+    own.observe(OFFLINE, PROFILE_RETRY_MS);
+    await settle();
+    own.observe(OFFLINE, PROFILE_RETRY_MS * 2);
+    expect(own.get()).toBe('US');
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
+
   it('drops an answer from before the session changed', async () => {
     let answer: (response: LmuRestResponse) => void = () => undefined;
     transport.mockReturnValueOnce(new Promise((done) => (answer = done)));

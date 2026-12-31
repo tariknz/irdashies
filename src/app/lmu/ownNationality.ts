@@ -20,7 +20,7 @@ const MAX_ATTEMPTS = 6;
 export interface LmuOwnNationality {
   /** The country LMU last gave; undefined for none, or before an answer. */
   get(): string | undefined;
-  /** Takes each session poll, and asks LMU once a session when offline. */
+  /** Takes each session poll, and when offline asks LMU until it has one. */
   observe(grid: { readonly gameMode?: number }, now: number): void;
   /** Asks again, for a new session. The last answer stays until the next. */
   restart(): void;
@@ -59,8 +59,9 @@ export const createLmuOwnNationality = ({
     const startedIn = round;
     const response = await transport(LMU_PROFILE_PATH);
     if (!response.ok || startedIn !== round) return;
-    answered = true;
     const next = nationalityIn(response.body);
+    // One without a country is not final: LMU can fill it in a little later.
+    answered = next !== undefined;
     const report = next ?? 'none';
     if (report !== lastReport) {
       lastReport = report;
