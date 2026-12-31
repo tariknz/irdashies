@@ -100,6 +100,8 @@ describe('local rating client', () => {
     // less the half-bucket calibration: bucket 7, Gold 2.
     expect(rating?.driverRank).toBe('Gold');
     expect(rating?.driverTier).toBe(2);
+    expect(rating?.driverProgress).toBeGreaterThanOrEqual(0);
+    expect(rating?.driverProgress).toBeLessThan(100);
     expect(rating?.safetyRank).toBe('Platinum');
   });
 

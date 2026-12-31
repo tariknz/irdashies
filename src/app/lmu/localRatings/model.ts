@@ -93,14 +93,14 @@ const rankFromScore = (
 ): {
   driverRank: LmuTieredRank;
   driverTier: number;
+  progress: number;
 } => {
-  const bucket = Math.min(
-    11,
-    Math.max(0, Math.floor(clamp01(score) * 12 - bucketOffset))
-  );
+  const scaled = clamp01(score) * 12 - bucketOffset;
+  const bucket = Math.min(11, Math.max(0, Math.floor(scaled)));
   return {
     driverRank: LMU_TIERED_RANKS[Math.floor(bucket / 3)],
     driverTier: (bucket % 3) + 1,
+    progress: Math.min(100, Math.max(0, (scaled - bucket) * 100)),
   };
 };
 
@@ -141,6 +141,7 @@ export function estimateLmuRating(
   return {
     driverRank: driver?.driverRank,
     driverTier: driver?.driverTier,
+    driverProgress: driver?.progress,
     safetyRank: safety?.driverRank,
     safetyTier: safety?.driverTier,
   };

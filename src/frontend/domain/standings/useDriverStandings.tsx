@@ -18,6 +18,8 @@ import {
   groupStandingsBySpeed,
   sliceRelevantDrivers,
   augmentStandingsWithIRating,
+  augmentStandingsWithDriverRankGain,
+  standingsHaveLmuDriverRanks,
   augmentStandingsWithGap,
   augmentStandingsWithInterval,
   augmentStandingsWithPlayerGap,
@@ -296,19 +298,29 @@ export const useDriverStandingsWithExcluded = (
               )
             : groupedByClass;
 
-        // Official race weekends retain the existing behavior. Practice estimates
-        // are opt-in because they are hypothetical and do not affect iRating.
-        const iratingAugmentedGroupedByClass = shouldCalculateIRatingChange(
-          eventType,
-          isOfficial,
-          sessionType,
-          settings?.iratingChange?.estimateInPractice ?? false
+        // LMU: approximate DR change in race sessions whenever estimated
+        // ranks are present. iRacing: official race weekends, with opt-in
+        // practice estimates.
+        const iratingAugmentedGroupedByClass = standingsHaveLmuDriverRanks(
+          positionChangeAugmentedGroupedByClass
         )
-          ? augmentStandingsWithIRating(
-              positionChangeAugmentedGroupedByClass,
-              simRatingField
-            )
-          : positionChangeAugmentedGroupedByClass;
+          ? sessionType === 'Race'
+            ? augmentStandingsWithDriverRankGain(
+                positionChangeAugmentedGroupedByClass,
+                qualifyingResults
+              )
+            : positionChangeAugmentedGroupedByClass
+          : shouldCalculateIRatingChange(
+                eventType,
+                isOfficial,
+                sessionType,
+                settings?.iratingChange?.estimateInPractice ?? false
+              )
+            ? augmentStandingsWithIRating(
+                positionChangeAugmentedGroupedByClass,
+                simRatingField
+              )
+            : positionChangeAugmentedGroupedByClass;
 
         const liveOrder =
           useLivePositionStandings && hasLiveOrder(driverLivePositions);

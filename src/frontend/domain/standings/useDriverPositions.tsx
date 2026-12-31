@@ -18,6 +18,8 @@ import {
 import {
   type Standings,
   augmentStandingsWithIRating,
+  augmentStandingsWithDriverRankGain,
+  standingsHaveLmuDriverRanks,
   augmentStandingsWithPositionChange,
   groupStandingsByClass,
   type LastTimeState,
@@ -382,13 +384,22 @@ export const useDriverStandings = () => {
             qualifyingResults
           );
 
-        // Position change applies to any race; iRating change only to official ones.
-        const iratingAugmentedGroupedByClass = isOfficial
-          ? augmentStandingsWithIRating(
+        // Position change applies to any race; LMU uses the approximate DR
+        // change whenever estimated ranks are present, iRating only to
+        // official iRacing races.
+        const iratingAugmentedGroupedByClass = standingsHaveLmuDriverRanks(
+          positionChangeAugmentedGroupedByClass
+        )
+          ? augmentStandingsWithDriverRankGain(
               positionChangeAugmentedGroupedByClass,
-              simRatingField
+              qualifyingResults
             )
-          : positionChangeAugmentedGroupedByClass;
+          : isOfficial
+            ? augmentStandingsWithIRating(
+                positionChangeAugmentedGroupedByClass,
+                simRatingField
+              )
+            : positionChangeAugmentedGroupedByClass;
 
         return iratingAugmentedGroupedByClass
           .flatMap(([, classStandings]) => classStandings)

@@ -1838,3 +1838,117 @@ export const WithLapCountUnknown: Story = {
     } as StandingsWidgetSettings['config'],
   },
 };
+
+/**
+ * LMU estimated DR change beside each estimated rank pair: green gain, red
+ * loss and a zero row, with only the columns this feature affects.
+ */
+const LmuEstimatedDrChangeRows = ({ showChange }: { showChange: boolean }) => {
+  const rows = [
+    {
+      name: 'Martin Luba',
+      carNumber: '44',
+      lmuRating: {
+        driverRank: 'Bronze' as const,
+        driverTier: 3,
+        driverProgress: 29.47,
+        safetyRank: 'Gold' as const,
+        safetyTier: 2,
+      },
+      change: 12,
+    },
+    {
+      name: 'Alex Moreau',
+      carNumber: '18',
+      lmuRating: {
+        driverRank: 'Silver' as const,
+        driverTier: 1,
+        driverProgress: 62.5,
+        safetyRank: 'Gold' as const,
+        safetyTier: 3,
+      },
+      change: -8,
+    },
+    {
+      name: 'Jamie Carter',
+      carNumber: '71',
+      lmuRating: {
+        driverRank: 'Gold' as const,
+        driverTier: 2,
+        driverProgress: 10,
+        safetyRank: 'Platinum' as const,
+        safetyTier: 1,
+      },
+      change: 0,
+    },
+  ];
+
+  return (
+    <>
+      {rows.map((row, index) => (
+        <DriverInfoRow
+          hasDriverRatings={false}
+          isAI={false}
+          key={row.name}
+          carIdx={index + 1}
+          carNumber={row.carNumber}
+          name={row.name}
+          isPlayer={index === 0}
+          hasFastestTime={false}
+          position={index + 1}
+          lap={12}
+          classColor={16777215}
+          onPitRoad={false}
+          onTrack={true}
+          radioActive={false}
+          tireCompound={0}
+          isMultiClass={false}
+          carId={122}
+          currentSessionType="Race"
+          lmuRating={row.lmuRating}
+          iratingChangeValue={showChange ? row.change : undefined}
+          ratingChangeSuffix={showChange ? '%' : undefined}
+          displayOrder={
+            showChange
+              ? [
+                  'position',
+                  'carNumber',
+                  'driverName',
+                  'badge',
+                  'iratingChange',
+                ]
+              : ['position', 'carNumber', 'driverName', 'badge']
+          }
+          dnf={false}
+          repair={false}
+          penalty={false}
+          slowdown={false}
+          config={
+            {
+              ...Primary.args?.config,
+              badge: { enabled: true, lmuFormat: 'plates' },
+              iratingChange: { enabled: showChange },
+              countryFlags: { enabled: false },
+              compound: { enabled: false },
+              carManufacturer: { enabled: false },
+              pitStatus: { enabled: false },
+              lastTime: { enabled: false },
+              fastestTime: { enabled: false },
+              positionChange: { enabled: false },
+            } as StandingsWidgetSettings['config']
+          }
+        />
+      ))}
+    </>
+  );
+};
+
+export const LmuEstimatedDrChangeStory: Story = {
+  name: 'LMU estimated DR change',
+  render: () => <LmuEstimatedDrChangeRows showChange />,
+};
+
+export const LmuEstimatedDrChangeBeforeStory: Story = {
+  name: 'LMU estimated DR change (before)',
+  render: () => <LmuEstimatedDrChangeRows showChange={false} />,
+};

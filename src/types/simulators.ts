@@ -58,19 +58,19 @@ export const RATING_COLUMN_IDS = [
  * Per column rather than one flag per simulator, which is what this was. Both
  * sims have a rating column -- `badge` holds an iRacing licence or an LMU rank
  * pair depending on which is running -- while `iratingChange` is iRacing's
- * alone and `lmuBadge` is LMU's. A single boolean could not say that, and
- * hid LMU's ranks for as long as LMU had none to show.
+ * iRating delta and LMU's approximate DR change, and `lmuBadge` is LMU's.
+ * A single boolean could not say that, and hid LMU's ranks for as long as LMU
+ * had none to show.
  *
  * `lmuBadge` is listed under no simulator while RaceOS, its only source, is
- * switched off (src/app/lmu/raceos/enabled.ts). The LMU half of `badge` is
- * empty for the same reason, but the column stays: it still marks AI entries.
+ * switched off (src/app/lmu/raceos/enabled.ts).
  */
 export const SIMULATOR_RATING_COLUMNS: Record<
   ActiveSimulator,
   readonly string[]
 > = {
   iracing: ['badge', 'iratingChange'],
-  lmu: ['badge'],
+  lmu: ['badge', 'iratingChange'],
 };
 
 /**

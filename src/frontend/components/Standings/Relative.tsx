@@ -328,6 +328,7 @@ export const Relative = () => {
           license={result.driver?.license}
           rating={result.driver?.rating}
           iratingChangeValue={result.iratingChange}
+          ratingChangeSuffix={simulator === 'lmu' ? '%' : undefined}
           positionChange={result.positionChange}
           delta={(settings?.delta?.enabled ?? true) ? result.delta : undefined}
           lapTimeDeltas={
@@ -366,6 +367,7 @@ export const Relative = () => {
     playerIndex,
     totalRows,
     settings,
+    simulator,
     hiddenColumns,
     hasDriverRatings,
     isMultiClass,

@@ -53,6 +53,8 @@ interface DriverRowInfoProps {
   license?: string;
   rating?: number;
   iratingChangeValue?: number;
+  /** '%' for LMU's estimated DR change; empty for iRacing iRating. */
+  ratingChangeSuffix?: string;
   positionChange?: number;
   lastTime?: number;
   fastestTime?: number;
@@ -254,6 +256,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
     license,
     rating,
     iratingChangeValue,
+    ratingChangeSuffix,
     positionChange,
     lastTime,
     fastestTime,
@@ -593,6 +596,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
             key="iratingChange"
             iratingChangeValue={iratingChangeValue}
             compactMode={compactMode}
+            suffix={ratingChangeSuffix}
           />
         ),
       },
@@ -884,6 +888,7 @@ export const DriverInfoRow = memo((props: DriverRowInfoProps) => {
     license,
     rating,
     iratingChangeValue,
+    ratingChangeSuffix,
     positionChange,
     delta,
     deltaDecimalPlaces,

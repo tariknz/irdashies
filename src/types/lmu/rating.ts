@@ -82,6 +82,12 @@ export interface LmuDriverRating {
   driverRank?: LmuRank;
   /** Tier within `driverRank`; 0 or absent when the rank carries no tier. */
   driverTier?: number;
+  /**
+   * Progress within the current driver-rank tier, 0..100. Estimated alongside
+   * the local rank pair and used for the approximate DR change column; absent
+   * for official lookups that do not report it.
+   */
+  driverProgress?: number;
   /** Safety rating rank, on the same scale as `driverRank`. */
   safetyRank?: LmuRank;
   safetyTier?: number;
@@ -98,13 +104,13 @@ export interface LmuDriverRating {
   countryCode?: string;
 }
 
-/** True when there is anything worth rendering. */
-export const hasLmuRating = (rating?: LmuDriverRating): boolean =>
-  !!rating &&
-  (!!rating.driverRank ||
-    !!rating.safetyRank ||
-    !!rating.badge ||
-    !!rating.countryCode);
+/** True when there is anything worth rendering. */ export const hasLmuRating =
+  (rating?: LmuDriverRating): boolean =>
+    !!rating &&
+    (!!rating.driverRank ||
+      !!rating.safetyRank ||
+      !!rating.badge ||
+      !!rating.countryCode);
 
 /** One of the local player's recent races, for the joker settings list. */
 export interface LmuEstimatedRace {

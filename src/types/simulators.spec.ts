@@ -42,11 +42,13 @@ describe('RATING_COLUMN_IDS', () => {
  * the flags beside them rendered from the same object.
  */
 describe('hiddenRatingColumns', () => {
-  it('shows the rating column on LMU and hides iRacing-only ones', () => {
+  it('shows the rating and DR change columns on LMU, hiding the unavailable badge', () => {
     const hidden = hiddenRatingColumns('lmu');
 
-    // `badge` holds the LMU rank pair, and marks AI entries without it.
-    expect([...hidden].sort()).toEqual(['iratingChange', 'lmuBadge']);
+    // `badge` holds the LMU rank pair and marks AI entries without it;
+    // `iratingChange` is the approximate DR change. `lmuBadge` has no source
+    // while RaceOS is off.
+    expect([...hidden]).toEqual(['lmuBadge']);
   });
 
   it('hides the LMU-only column on iRacing', () => {

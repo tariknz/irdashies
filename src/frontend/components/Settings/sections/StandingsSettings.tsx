@@ -98,7 +98,7 @@ const sortableSettings: SortableSetting[] = [
   { id: 'badge', labelKey: 'common:settingsPage.rating', configKey: 'badge' },
   {
     id: 'iratingChange',
-    labelKey: 'common:settingsPage.iRatingChange',
+    labelKey: 'common:settingsPage.iRatingOrDrChange',
     configKey: 'iratingChange',
     hasSubSetting: true,
   },

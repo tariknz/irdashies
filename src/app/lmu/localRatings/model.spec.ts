@@ -35,6 +35,7 @@ describe('estimateLmuRating', () => {
     expect(rating).toEqual({
       driverRank: 'Silver',
       driverTier: 3,
+      driverProgress: 50,
       safetyRank: 'Platinum',
       safetyTier: 3,
     });
