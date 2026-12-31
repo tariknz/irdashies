@@ -2,7 +2,7 @@ import * as fsp from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createLmuLocalRatingStore } from './store';
+import { createLmuLocalRatingStore, storageKey } from './store';
 import { RACES_KEPT, type LmuRaceOutcome } from './model';
 
 let dir: string;
@@ -43,6 +43,21 @@ describe('local rating store', () => {
     expect(reloaded.outcomes('Stranger#1')).toBeUndefined();
   });
 
+  it('persists no readable driver name', async () => {
+    // The point of hashed keys: a file moved off this machine names nobody.
+    const store = createLmuLocalRatingStore(dir);
+    store.recordRace('Alma#1234', outcome(now()));
+    await store.flush();
+
+    const text = await fsp.readFile(
+      path.join(dir, 'lmu-local-ratings.json'),
+      'utf8'
+    );
+    expect(text).not.toContain('Alma');
+    expect(text).toContain(storageKey('Alma#1234'));
+    expect(text).toContain('"version":2');
+  });
+
   it('keeps only the newest races for a driver', async () => {
     const store = createLmuLocalRatingStore(dir);
     for (let index = 0; index < RACES_KEPT + 3; index += 1) {
@@ -75,24 +90,31 @@ describe('local rating store', () => {
     expect(store.size()).toBe(0);
   });
 
-  it('starts empty on an unknown version, rather than misreading it', async () => {
+  it('starts empty on a version 1 file, whose name keys nothing can match', async () => {
+    // Version 1 was keyed by raw names; a hashed lookup never finds them,
+    // so the file is discarded rather than carried as dead weight.
     await fsp.writeFile(
       path.join(dir, 'lmu-local-ratings.json'),
-      JSON.stringify({ version: 2, drivers: { a: { races: [], at: 1 } } }),
+      JSON.stringify({
+        version: 1,
+        drivers: { 'Alma#1234': { races: [outcome(5)], at: 5 } },
+        files: {},
+      }),
       'utf8'
     );
     const store = createLmuLocalRatingStore(dir);
     await store.load();
     expect(store.size()).toBe(0);
+    expect(store.outcomes('Alma#1234')).toBeUndefined();
   });
 
   it('drops malformed entries from a hand-edited file', async () => {
     await fsp.writeFile(
       path.join(dir, 'lmu-local-ratings.json'),
       JSON.stringify({
-        version: 1,
+        version: 2,
         drivers: {
-          good: { races: [outcome(5)], at: 5 },
+          [storageKey('good')]: { races: [outcome(5)], at: 5 },
           noRaces: { races: 'not-an-array', at: 6 },
           emptyRaces: { races: [], at: 7 },
           notAnObject: 3,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { LmuRaceOutcome } from './model';
@@ -14,6 +15,10 @@ import logger from '../../logger';
  * -- the races the user's own LMU has written to this machine -- which are
  * additive and never expire.
  *
+ * Driver entries are keyed by `storageKey` below rather than by the name
+ * itself, so this file holds no readable names at rest. The join is exact
+ * all the same: one name, one hash.
+ *
  * A file ledger sits beside the driver history so a scan re-parses only the
  * results written since the last one. Results XMLs are written once by the
  * sim, so a file whose mtime changed is re-parsed and its race folded in a
@@ -22,6 +27,19 @@ import logger from '../../logger';
  */
 
 const FILE_NAME = 'lmu-local-ratings.json';
+
+/**
+ * The storage key for a driver name: the SHA-256 of the canonical name.
+ *
+ * Unsalted, and weaker than a hash sounds: a name is low-entropy, and anyone
+ * holding both this file and a list of candidate names can hash the list and
+ * match. The point is that our own artifact carries no readable names -- a
+ * file moved off this machine names nobody -- not protection from someone who
+ * already knows whom to look for. The names remain in the results files the
+ * sim itself wrote, which this code only reads.
+ */
+export const storageKey = (driver: string): string =>
+  createHash('sha256').update(driver, 'utf8').digest('hex');
 
 /** Cap on stored drivers, oldest evicted first, matching the raceos cache. */
 const MAX_DRIVERS = 2000;
@@ -34,7 +52,8 @@ interface PersistedDriver {
 }
 
 interface PersistedLocalRatings {
-  version: 1;
+  /** 2: driver keys are `storageKey` hashes, not names. */
+  version: 2;
   drivers: Record<string, PersistedDriver>;
   /** Results file name to mtime ms, as last parsed. */
   files: Record<string, number>;
@@ -57,9 +76,12 @@ const isOutcome = (value: unknown): value is LmuRaceOutcome => {
 
 const sanitize = (value: unknown): PersistedLocalRatings => {
   if (!value || typeof value !== 'object')
-    return { version: 1, drivers: {}, files: {} };
+    return { version: 2, drivers: {}, files: {} };
   const persisted = value as Partial<PersistedLocalRatings>;
-  if (persisted.version !== 1) return { version: 1, drivers: {}, files: {} };
+  // A version 1 file is keyed by raw names, which nothing can look up any
+  // more; it is discarded rather than migrated, exactly as the raceos cache
+  // did with its own id-keyed version 1.
+  if (persisted.version !== 2) return { version: 2, drivers: {}, files: {} };
   const drivers: Record<string, PersistedDriver> = {};
   if (persisted.drivers && typeof persisted.drivers === 'object') {
     for (const [name, driver] of Object.entries(persisted.drivers)) {
@@ -78,7 +100,7 @@ const sanitize = (value: unknown): PersistedLocalRatings => {
         files[name] = mtime;
     }
   }
-  return { version: 1, drivers, files };
+  return { version: 2, drivers, files };
 };
 
 export interface LmuLocalRatingStore {
@@ -103,7 +125,7 @@ export function createLmuLocalRatingStore(
   storageDir?: string
 ): LmuLocalRatingStore {
   let persisted: PersistedLocalRatings = {
-    version: 1,
+    version: 2,
     drivers: {},
     files: {},
   };
@@ -153,17 +175,18 @@ export function createLmuLocalRatingStore(
 
   return {
     outcomes(driver) {
-      return persisted.drivers[driver]?.races;
+      return persisted.drivers[storageKey(driver)]?.races;
     },
 
     recordRace(driver, outcome) {
-      const existing = persisted.drivers[driver]?.races ?? [];
+      const key = storageKey(driver);
+      const existing = persisted.drivers[key]?.races ?? [];
       const races = [...existing, outcome].slice(-RACES_KEPT);
       persisted = {
         ...persisted,
         drivers: {
           ...persisted.drivers,
-          [driver]: { races, at: outcome.at },
+          [key]: { races, at: outcome.at },
         },
       };
       schedule();
@@ -188,7 +211,7 @@ export function createLmuLocalRatingStore(
       } catch {
         // No file yet, or unreadable. Either way an empty history is
         // correct: the scan will rebuild it from the results on disk.
-        persisted = { version: 1, drivers: {}, files: {} };
+        persisted = { version: 2, drivers: {}, files: {} };
       }
     },
 
