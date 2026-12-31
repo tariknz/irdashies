@@ -13,8 +13,8 @@
 
 - **Session** (`src/types/session.ts`): Unified state for current sim sessions.
 - **Telemetry** (`src/types/telemetry.ts`): Live telemetry schema.
-- **useDashboard()** (`src/frontend/domain/dashboard/useDashboard.ts`): Main layout controller.
-- **useSessionStore** (`src/frontend/domain/session/useSessionStore.ts`): Live session state hook.
+- **useDashboard()** (`src/frontend/context/DashboardContext/DashboardContext.tsx`): Main layout controller.
+- **useSessionStore** (`src/frontend/context/SessionStore/SessionStore.tsx`): Live session state hook.
 - **Avoid Circular Imports**: Watch out for dependency cycles in `src/types/` (e.g., `types/enum.ts -> types/irSdk/enums.ts -> types/irSdkBridge.ts -> types/index.ts -> types/enum.ts`).
 
 ## Commands

@@ -1,8 +1,10 @@
 # Pull requests to upstream
 
-This repository is a fork. `origin` is `lubamartin/irdashies`; `upstream` is
-`tariknz/irdashies`. Open PRs against **upstream `main`** from a feature branch
-on your fork, never from `main`.
+This repository is a fork. `origin` points to your fork; `upstream` is
+`tariknz/irdashies`. If `upstream` is missing, add it with
+`git remote add upstream https://github.com/tariknz/irdashies.git`. Open PRs
+against **upstream `main`** from a feature branch on your fork, never from
+`main`.
 
 The format workflow (`.github/workflows/pr-format.yml`) runs
 `tools/check-pr.mjs` on every PR open, edit and push. A PR that ignores the
@@ -99,13 +101,13 @@ structure. Fill in the sections and do not delete the template guidance.
 ## 7. Open the PR against upstream
 
 Open the PR with base `tariknz/irdashies:main` and head
-`lubamartin:<branch>`. Use a published, ready-for-review PR unless the user
+`<your-username>:<branch>`. Use a published, ready-for-review PR unless the user
 explicitly asked for a draft. If the branch already has an open PR, update it
 instead of creating a duplicate.
 
 ```bash
 gh pr create --repo tariknz/irdashies \
-  --base main --head lubamartin:fix/short-description \
+  --base main --head <your-username>:fix/short-description \
   --title "fix: standings freeze after disconnect" \
   --body-file /tmp/pr-body.md
 ```
