@@ -168,6 +168,7 @@
   "sessionType.offlineTesting": "Offline testování",
   "sessionType.openQualify": "Otevřená kvalifikace",
   "sessionType.practice": "Trénink",
+  "sessionType.privateQualify": "Soukromá kvalifikace",
   "sessionType.race": "Závod",
   "sessionType.unknown": "Neznámá session",
   "sessionType.warmup": "Warm-up",

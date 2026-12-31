@@ -59,6 +59,7 @@ export const FuelCalculatorDisplay = ({
     ? {
         Race: 'race',
         'Lone Qualify': 'loneQualify',
+        'Private Qualify': 'loneQualify',
         'Open Qualify': 'openQualify',
         Practice: 'practice',
         'Offline Testing': 'offlineTesting',

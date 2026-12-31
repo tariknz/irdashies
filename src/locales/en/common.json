@@ -162,6 +162,7 @@
   "sessionType.offlineTesting": "Offline Testing",
   "sessionType.openQualify": "Open Qualify",
   "sessionType.practice": "Practice",
+  "sessionType.privateQualify": "Private Qualify",
   "sessionType.race": "Race",
   "sessionType.unknown": "Unknown Session",
   "sessionType.warmup": "Warmup",

@@ -80,6 +80,8 @@ const SESSION_TYPE_TO_KEY: Record<string, SessionProfileKey> = {
   'Lone Practice': 'timeTrial',
   'Open Qualify': 'openQualify',
   'Lone Qualify': 'loneQualify',
+  // LMU's name for a lone qualify.
+  'Private Qualify': 'loneQualify',
   Warmup: 'warmup',
   Race: 'race',
   'Offline Testing': 'offlineTesting',

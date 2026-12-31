@@ -159,6 +159,7 @@
   "sessionType.offlineTesting": "离线测试",
   "sessionType.openQualify": "公开排位",
   "sessionType.practice": "练习赛",
+  "sessionType.privateQualify": "私人排位",
   "sessionType.race": "正赛",
   "sessionType.unknown": "未知场次",
   "sessionType.warmup": "热身赛",

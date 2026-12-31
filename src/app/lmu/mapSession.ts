@@ -231,9 +231,12 @@ export const isLmuRaceSession = (session: number): boolean => session >= 10;
 export const isLmuQualifyingSession = (session: number): boolean =>
   session >= 5 && session <= 8;
 
-function sessionType(session: number): string {
+/** `Private Qualify` is LMU's own; its settings are those of `Lone Qualify`. */
+function sessionType(session: number, privateQualifying?: boolean): string {
   if (isLmuRaceSession(session)) return 'Race';
-  if (isLmuQualifyingSession(session)) return 'Open Qualify';
+  if (isLmuQualifyingSession(session)) {
+    return privateQualifying ? 'Private Qualify' : 'Open Qualify';
+  }
   if (session >= 1) return 'Practice';
   return 'Offline Testing';
 }
@@ -527,7 +530,7 @@ export function mapLmuSession(
   }));
 
   const playerIdx = playerDriver?.id ?? -1;
-  const currentSessionType = sessionType(raw.session);
+  const currentSessionType = sessionType(raw.session, rest?.privateQualifying);
 
   // Qualifying grid: qualification is LMU's quali time; class ranks computed
   // within each class so the standings fall back to a proper grid.
