@@ -53,6 +53,16 @@ type Raw = import('./native').LmuRawSession;
  * used to be.
  */
 const DEFAULT_CAR_NUMBER = (carIdx: number) => String(carIdx + 1);
+
+const carNumberRaw = (
+  sessionNumber: string | undefined,
+  vehicleName: string | undefined
+): number | undefined =>
+  sessionNumber
+    ? /^\d+$/.test(sessionNumber)
+      ? Number(sessionNumber)
+      : undefined
+    : lmuCarNumberRaw(vehicleName);
 const LMU_TRACK_ID_OFFSET = 1_000_000;
 const DEFAULT_MAX_RPM = 8500;
 
@@ -399,6 +409,9 @@ export function mapLmuSession(
   // Keyed by CarIdx, from /rest/watch/standings. Absent until that endpoint
   // has answered, which is what the entry-name parse below covers.
   const teamNames = rest?.teamNames;
+  // A slot's number from the session, which in online races is assigned by
+  // the server (1..N) and differs from the livery number in the entry name.
+  const carNumbers = rest?.carNumbers;
 
   // Your own slot, from the telemetry block as well as from the entry's own
   // flag: either identifies you, and in the garage the sim describes your
@@ -434,8 +447,11 @@ export function mapLmuSession(
     // as the fallback because it needs no endpoint and works in single player
     // and in a tape replay.
     TeamName: teamNames?.[d.id] ?? lmuTeamName(d.vehicleName) ?? '',
-    CarNumber: lmuCarNumber(d.vehicleName) ?? DEFAULT_CAR_NUMBER(d.id),
-    CarNumberRaw: lmuCarNumberRaw(d.vehicleName) ?? d.id + 1,
+    CarNumber:
+      carNumbers?.[d.id] ??
+      lmuCarNumber(d.vehicleName) ??
+      DEFAULT_CAR_NUMBER(d.id),
+    CarNumberRaw: carNumberRaw(carNumbers?.[d.id], d.vehicleName) ?? d.id + 1,
     CarPath: d.vehFilename,
     CarModel: d.vehicleModel,
     CarClassID: d.classId,

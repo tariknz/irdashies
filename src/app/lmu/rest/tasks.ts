@@ -542,24 +542,34 @@ const focusSlot = (payload: unknown): number | undefined => {
  * whose payload this does not recognise keeps the previous answer instead of
  * clearing every team name.
  */
-const teamNames = (payload: unknown): Record<number, string> | undefined => {
+const slotStrings = (
+  payload: unknown,
+  field: string
+): Record<number, string> | undefined => {
   if (!Array.isArray(payload)) return undefined;
 
   const found: Record<number, string> = {};
   for (const entry of payload) {
     const slot = at(entry, ['slotID']);
-    const team = at(entry, ['fullTeamName']);
-    if (typeof team !== 'string') continue;
+    const raw = at(entry, [field]);
+    if (typeof raw !== 'string') continue;
     // Bounded like the focus slot, and for the same reason: anything outside
     // the scoring array cannot be a car, and would key an entry nothing reads.
     if (typeof slot !== 'number' || !Number.isInteger(slot)) continue;
     if (slot < 0 || slot >= LMU_MAX_VEHICLES) continue;
-    const value = team.trim();
+    const value = raw.trim();
     if (value.length === 0) continue;
     found[slot] = value;
   }
   return Object.keys(found).length > 0 ? found : undefined;
 };
+
+const teamNames = (payload: unknown): Record<number, string> | undefined =>
+  slotStrings(payload, 'fullTeamName');
+
+/** The number the online session assigns each entry, not the livery number. */
+const carNumbers = (payload: unknown): Record<number, string> | undefined =>
+  slotStrings(payload, 'carNumber');
 
 /** Whether two slot->team maps say the same thing. */
 const sameTeams = (
@@ -799,6 +809,16 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
           sameTeams(data.session.teamNames, value as Record<number, string>),
         apply: (data, value) => {
           data.session.teamNames = value as Record<number, string>;
+        },
+      },
+      {
+        id: 'carNumbers',
+        target: 'session',
+        parse: carNumbers,
+        unchanged: (data, value) =>
+          sameTeams(data.session.carNumbers, value as Record<number, string>),
+        apply: (data, value) => {
+          data.session.carNumbers = value as Record<number, string>;
         },
       },
     ],
