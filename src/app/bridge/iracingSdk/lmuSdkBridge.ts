@@ -609,6 +609,8 @@ export async function publishLmuSDKEvents(
     let unavailableSince: number | null = null;
     /** The session id moved and the snapshot naming it is not out yet. */
     let sessionDue = false;
+    /** The track the session settings were last asked for on. */
+    let settingsTrackName: string | undefined;
     let lastSlowIterationLog = Number.NEGATIVE_INFINITY;
     let worstIteration = 0;
     let worstRead = 0;
@@ -829,7 +831,17 @@ export async function publishLmuSDKEvents(
         sessionDue = true;
         lastSessionSignature = null;
         rosterGate.reset();
-        restPoller.burst(LMU_SESSIONS_TASK_ID, { delayMs: 0 });
+        // The last event's setting must not hide the cars of this one. Until
+        // LMU answers, everyone shows. Reread, since the answer can be the
+        // same body as before.
+        if (settingsTrackName !== activeTrackName) {
+          settingsTrackName = activeTrackName;
+          restData.session.privateQualifying = undefined;
+        }
+        restPoller.burst(LMU_SESSIONS_TASK_ID, {
+          delayMs: 0,
+          rereadBody: true,
+        });
         // The same session picked up again keeps what it has learned so far,
         // and a placeholder for no track has nothing to throw away.
         if (sessionChange !== 'resumed' && sessionChange !== 'unnamed') {

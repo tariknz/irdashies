@@ -974,6 +974,30 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     bridge.stop();
   });
 
+  it('forgets private qualifying on a new track, not in the next session on this one', async () => {
+    const reads = () =>
+      restState.poller.burst.mock.calls.filter(([id]) => id === 'sessions')
+        .length;
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+    await vi.waitFor(() => expect(reads()).toBe(1));
+    restState.data.session.privateQualifying = true;
+
+    sdkState.currentET = 0;
+    await vi.waitFor(() => expect(reads()).toBe(2));
+    expect(restState.data.session.privateQualifying).toBe(true);
+
+    sdkState.trackName = 'Another Track';
+    await vi.waitFor(() => expect(reads()).toBe(3));
+    expect(restState.data.session.privateQualifying).toBeUndefined();
+    expect(restState.poller.burst).toHaveBeenCalledWith(
+      'sessions',
+      expect.objectContaining({ rereadBody: true })
+    );
+    bridge.stop();
+  });
+
   it('restarts the track-map recording and world track checks when a new session starts on the same track', async () => {
     const overlayManager = createOverlayManager();
     const { publishLmuSDKEvents } = await import('./lmuSdkBridge');

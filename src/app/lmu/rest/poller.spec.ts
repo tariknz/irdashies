@@ -7,6 +7,7 @@ import {
 import { createLmuRestData, type LmuRestData } from './state';
 import { LMU_REST_TASKS, type LmuRestTask } from './tasks';
 import {
+  REST_ABSENT_RETRY_MS,
   REST_MAX_INTERVAL_MS,
   REST_RETRY_DELAY_MS,
   REST_RETRY_LIMIT,
@@ -1148,6 +1149,24 @@ describe('createLmuRestPoller with a burst task', () => {
     expect(logger.info).toHaveBeenCalledWith(
       '[lmuRest] /rest/multiplayer/teams: stopped incomplete after 9 polls, 16.0s'
     );
+  });
+
+  it('gives a burst its full length once an absent API turns up', async () => {
+    let up = false;
+    const { poller, calls } = setup(() =>
+      up ? ok('{"codes":{"A":"FR"}}') : fail('refused')
+    );
+    poller.setActive(true);
+    await advance(0);
+
+    poller.burst('burst', { delayMs: 0 });
+    await advance(0);
+    expect(calls).toHaveLength(1);
+
+    up = true;
+    await advance(REST_ABSENT_RETRY_MS + BURST_MS + 60_000);
+    // The refused one, then a poll every interval rather than a single one.
+    expect(calls.length).toBeGreaterThan(BURST_MS / BURST_INTERVAL_MS);
   });
 
   it('drops a burst when deactivated', async () => {

@@ -295,6 +295,17 @@ describe('sessions task', () => {
     expect(data.session.privateQualifying).toBe(false);
   });
 
+  it('counts a repeated setting as unchanged, so a burst republishes nothing', () => {
+    const { data } = apply('sessions', sessionsFixture());
+    const unchanged = (session: ReturnType<typeof createLmuRestData>) =>
+      taskById('sessions').outputs.map((output) =>
+        output.unchanged?.(session, output.parse(sessionsFixture()))
+      );
+
+    expect(unchanged(data)).toEqual([true, true]);
+    expect(unchanged(createLmuRestData())).toEqual([false, false]);
+  });
+
   it('is fetched in a burst at each new session, not once per track', () => {
     expect(LMU_REST_TASKS.find((task) => task.id === 'sessions')?.mode).toBe(
       'burst'
