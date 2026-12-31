@@ -16,7 +16,9 @@ import { activeReactiveColumns } from '../../Standings/reactiveColumns';
 import { reactiveColumnToggle } from '../components/reactiveColumnToggle';
 import { BadgeFormatPreview } from '../components/BadgeFormatPreview';
 import { RELATIVE_BADGE_FORMATS } from '../components/badgeFormats';
+import { LmuBadgeFormatPreview } from '../components/LmuBadgeFormatPreview';
 import { FormatSelect } from '../components/FormatSelect';
+import { LMU_BADGE_FORMATS } from '@irdashies/types';
 import { DEFAULT_SESSION_BAR_DISPLAY_ORDER } from '@irdashies/types';
 import { SessionVisibility } from '../components/SessionVisibility';
 import {
@@ -209,6 +211,21 @@ const DisplaySettingsList = ({
                 onChange={(badgeFormat) =>
                   handleConfigChange({
                     badge: { ...settings.config.badge, badgeFormat },
+                  })
+                }
+              />
+            )}
+            {configKey === 'badge' && isEnabled && (
+              <FormatSelect
+                label={t('settings.badge.lmuFormat.label')}
+                value={settings.config.badge.lmuFormat ?? 'plates'}
+                options={LMU_BADGE_FORMATS}
+                renderOption={(format) => (
+                  <LmuBadgeFormatPreview format={format} />
+                )}
+                onChange={(lmuFormat) =>
+                  handleConfigChange({
+                    badge: { ...settings.config.badge, lmuFormat },
                   })
                 }
               />

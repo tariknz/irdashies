@@ -91,6 +91,7 @@
   "manifest.titleBar.progressBar.enabled.label": "Show Progress Bar",
   "manifest.useLivePosition.description": "If enabled, live telemetry will be used to compute driver positions. This may be less stable but will update live and not only on start/finish line.",
   "manifest.useLivePosition.label": "Use Live Position Standings",
+  "settings.badge.lmuFormat.label": "LMU (estimated)",
   "settings.flagContour": "Flag Contour",
   "settings.lapDelta": "Lap Delta",
   "settings.page.description": "Configure the relative timing display settings.",

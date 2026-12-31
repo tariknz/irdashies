@@ -87,6 +87,8 @@ import { createLmuTapeRatingClient } from '../../lmu/raceos/tapeRatings';
 import { createRaceosTransport } from '../../lmu/raceos/httpsJson';
 import { createTicketFetcher } from '../../lmu/raceos/ticket';
 import { RACEOS_ENABLED } from '../../lmu/raceos/enabled';
+import { LMU_LOCAL_RATINGS_ENABLED } from '../../lmu/localRatings/enabled';
+import { createLmuLocalRatingClient } from '../../lmu/localRatings/client';
 import {
   createDriverRatingCache,
   type DriverRatingCache,
@@ -482,12 +484,44 @@ export async function publishLmuSDKEvents(
   let ratingCache: DriverRatingCache | undefined;
   let ratingClient: RaceosClient;
   if (!RACEOS_ENABLED) {
-    logger.info('[lmuSdkBridge] Driver ratings: off (RaceOS is disabled)');
-    ratingClient = {
-      get: () => undefined,
-      request: () => undefined,
-      reset: () => undefined,
-    };
+    if (isTapeReplay) {
+      // A tape is a fixture: it has no live credential to authenticate the
+      // rating service with, and it shows no estimates either -- its names
+      // are as old as the recording and often pseudonyms, so folding them
+      // into a history keyed by real names would be a join against nothing.
+      logger.info('[lmuSdkBridge] Driver ratings: off (RaceOS is disabled)');
+      ratingClient = {
+        get: () => undefined,
+        request: () => undefined,
+        reset: () => undefined,
+      };
+    } else if (LMU_LOCAL_RATINGS_ENABLED) {
+      logger.info(
+        '[lmuSdkBridge] Driver ratings: estimated from local LMU results'
+      );
+      const localClient = createLmuLocalRatingClient({
+        storageDir: app.getPath('userData'),
+        // The same republish lever as the live service: a race folded in
+        // after the current snapshot was published has to be seen, and
+        // dropping the signature is how the rest of this bridge does it.
+        onResolved: () => {
+          lastSessionSignature = null;
+        },
+      });
+      // Awaited before the loop starts, like the raceos cache load: the
+      // store is one small file, and the first grid should be matched
+      // against what earlier sessions already learned. The scan of the
+      // results directory itself runs in the background.
+      await localClient.load();
+      ratingClient = localClient;
+    } else {
+      logger.info('[lmuSdkBridge] Driver ratings: off (RaceOS is disabled)');
+      ratingClient = {
+        get: () => undefined,
+        request: () => undefined,
+        reset: () => undefined,
+      };
+    }
   } else if (isTapeReplay) {
     logger.info(
       '[lmuSdkBridge] Driver ratings: reading what the tape was anonymised with'
