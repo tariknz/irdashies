@@ -430,6 +430,8 @@ export const LMU_TEAMS_TASK_ID = 'multiplayer-teams';
 
 export const LMU_TRACKMAP_TASK_ID = 'watch-trackmap';
 
+export const LMU_WATCH_STANDINGS_TASK_ID = 'watch-standings';
+
 /**
  * The session's tyre compounds, in the order the sim indexes them.
  *
@@ -779,7 +781,7 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
     outputs: [compoundCatalogue],
   },
   {
-    id: 'watch-standings',
+    id: LMU_WATCH_STANDINGS_TASK_ID,
     path: '/rest/watch/standings',
     mode: 'repeat',
     // Ten seconds, which is far slower than anything else here, and
@@ -810,6 +812,9 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
         apply: (data, value) => {
           data.session.teamNames = value as Record<number, string>;
         },
+        clear: (data) => {
+          delete data.session.teamNames;
+        },
       },
       {
         id: 'carNumbers',
@@ -819,6 +824,9 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
           sameTeams(data.session.carNumbers, value as Record<number, string>),
         apply: (data, value) => {
           data.session.carNumbers = value as Record<number, string>;
+        },
+        clear: (data) => {
+          delete data.session.carNumbers;
         },
       },
     ],

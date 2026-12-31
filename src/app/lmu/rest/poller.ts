@@ -90,6 +90,11 @@ export interface LmuRestPoller {
   /** Re-runs the one-shot tasks, for a track or session change. */
   invalidateOnce: () => void;
   /**
+   * Clears a task's outputs and asks it again at once, for a new event or
+   * session whose grid data must not stand on the previous one's.
+   */
+  resetTask: (taskId: string) => void;
+  /**
    * Starts a `burst` task polling, or starts it over.
    *
    * The first poll goes out after `delayMs`, and the task then polls at its
@@ -545,6 +550,26 @@ export function createLmuRestPoller({
         state.hash = undefined;
         if (active) schedule(task, 0);
       });
+    },
+
+    /** Clears a task's outputs and asks it again at once, for a new event. */
+    resetTask: (taskId) => {
+      if (stopped || !active) return;
+      const task = tasks.find((candidate) => candidate.id === taskId);
+      if (!task) return;
+      generation += 1;
+      for (const output of task.outputs) {
+        if (!output.clear) continue;
+        output.clear(data);
+        if (output.target === 'session') data.revision += 1;
+      }
+      const state = stateOf(task);
+      state.hash = undefined;
+      state.failures = 0;
+      state.intervalMs = task.baseIntervalMs;
+      state.reportedAbsent = false;
+      state.satisfied = false;
+      schedule(task, 0);
     },
 
     /** Starts a burst or starts it over; see LmuRestPoller.burst. */

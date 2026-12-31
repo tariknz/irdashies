@@ -871,6 +871,21 @@ describe('watch-standings task', () => {
     expect(data.session.carNumbers).toEqual({ 5: '77', 8: '21' });
   });
 
+  it('drops the last standings so a new event cannot reuse its grid data', () => {
+    for (const output of taskById('watch-standings').outputs) {
+      const data = createLmuRestData();
+      output.apply(data, output.parse(watchStandingsFixture()));
+      expect(
+        output.id === 'teamNames'
+          ? data.session.teamNames
+          : data.session.carNumbers
+      ).toBeDefined();
+      output.clear?.(data);
+      expect(data.session.teamNames).toBeUndefined();
+      expect(data.session.carNumbers).toBeUndefined();
+    }
+  });
+
   it('keys by slotID, which is CarIdx', () => {
     // Confirmed by the spectator camera: /rest/watch/focus answers with a
     // slotID, and publishing it as CamCarIdx lands on the right car.

@@ -283,6 +283,57 @@ describe('createLmuRestPoller', () => {
     expect(calls.filter((p) => p === '/rest/sessions')).toHaveLength(2);
   });
 
+  it('resets a task, clearing its outputs and rereading the same body', async () => {
+    const data = createLmuRestData();
+    const cleared = vi.fn();
+    const gridTask: LmuRestTask = {
+      id: 'grid',
+      path: '/rest/watch/standings',
+      mode: 'repeat',
+      baseIntervalMs: BASE_MS,
+      outputs: [
+        {
+          id: 'carNumbers',
+          target: 'session',
+          parse: (payload) =>
+            typeof payload === 'object' && payload !== null
+              ? (payload as { number?: string }).number
+              : undefined,
+          unchanged: (current, value) =>
+            current.session.carNumbers?.[0] === value,
+          apply: (current, value) => {
+            current.session.carNumbers = { 0: value as string };
+          },
+          clear: (current) => {
+            delete current.session.carNumbers;
+            cleared();
+          },
+        },
+      ],
+    };
+    const { transport, calls } = makeTransport(() => ok('{"number":"1"}'));
+    const poller = createLmuRestPoller({
+      data,
+      transport,
+      tasks: [gridTask],
+    });
+
+    poller.setActive(true);
+    await advance(0);
+    expect(data.session.carNumbers).toEqual({ 0: '1' });
+    const revision = data.revision;
+
+    poller.resetTask('grid');
+    expect(data.session.carNumbers).toBeUndefined();
+    expect(cleared).toHaveBeenCalledTimes(1);
+    expect(data.revision).toBe(revision + 1);
+    await advance(0);
+
+    expect(calls).toHaveLength(2);
+    expect(data.session.carNumbers).toEqual({ 0: '1' });
+    poller.stop();
+  });
+
   it('drops a response requested before invalidateOnce and asks again', async () => {
     const data = createLmuRestData();
     const pending: ((response: LmuRestResponse) => void)[] = [];
