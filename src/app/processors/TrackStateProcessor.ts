@@ -66,6 +66,7 @@ export class TrackStateProcessor implements TelemetryProcessor<TrackStateSnapsho
     dataStale: false,
     notInSession: false,
     outOfCar: false,
+    privateQualifying: false,
     playerCarInPitStall: false,
     playerTrackSurface: 0,
     onPitRoad: false,
@@ -127,6 +128,11 @@ export class TrackStateProcessor implements TelemetryProcessor<TrackStateSnapsho
       changed;
     changed =
       this.set('outOfCar', booleanValue(frame, 'LmuOutOfCar')) || changed;
+    changed =
+      this.set(
+        'privateQualifying',
+        booleanValue(frame, 'LmuPrivateQualifying')
+      ) || changed;
     changed =
       this.set(
         'playerCarInPitStall',
@@ -194,6 +200,7 @@ export class TrackStateProcessor implements TelemetryProcessor<TrackStateSnapsho
     this.latest.dataStale = false;
     this.latest.notInSession = false;
     this.latest.outOfCar = false;
+    this.latest.privateQualifying = false;
     this.latest.playerCarInPitStall = false;
     this.latest.playerTrackSurface = 0;
     this.latest.onPitRoad = false;

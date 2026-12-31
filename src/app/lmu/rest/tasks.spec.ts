@@ -283,18 +283,21 @@ describe('sessions task', () => {
     expect(data.session.privateQualifying).toBe(true);
   });
 
-  it('reads a zero private-qualifying flag as false', () => {
+  it.each([
+    ['off', 0],
+    ['default', 2],
+  ])('does not read private qualifying at %s as private', (_, currentValue) => {
     const { data } = apply('sessions', {
       ...sessionsFixture(),
-      SESSSET_private_qual: { currentValue: 0 },
+      SESSSET_private_qual: { currentValue },
     });
 
     expect(data.session.privateQualifying).toBe(false);
   });
 
-  it('is fetched once, since session settings cannot change mid-session', () => {
+  it('is fetched in a burst at each new session, not once per track', () => {
     expect(LMU_REST_TASKS.find((task) => task.id === 'sessions')?.mode).toBe(
-      'once'
+      'burst'
     );
   });
 

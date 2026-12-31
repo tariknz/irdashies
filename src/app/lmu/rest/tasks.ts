@@ -425,6 +425,9 @@ const gameState: LmuRestOutput = {
   },
 };
 
+/** The session settings task, which the bridge starts bursts of by this id. */
+export const LMU_SESSIONS_TASK_ID = 'sessions';
+
 /** The teams task, which the bridge starts bursts of by this id. */
 export const LMU_TEAMS_TASK_ID = 'multiplayer-teams';
 
@@ -686,12 +689,15 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
     ],
   },
   {
-    id: 'sessions',
+    id: LMU_SESSIONS_TASK_ID,
     path: '/rest/sessions',
-    // Session settings cannot change mid-session, so this is fetched once per
-    // activation and again on a track change.
-    mode: 'once',
-    baseIntervalMs: 1000,
+    // Session settings cannot change mid-session, but the next session on the
+    // same track can come with others, and LMU still serves the old ones for a
+    // moment while it loads. So the bridge starts a burst at every new
+    // session rather than reading them once.
+    mode: 'burst',
+    baseIntervalMs: 2000,
+    burstMs: 16_000,
     outputs: [
       sessionSetting('timeScale', 'SESSSET_race_timescale', (data, value) => {
         data.session.timeScale = value;
@@ -700,7 +706,8 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
         'privateQualifying',
         'SESSSET_private_qual',
         (data, value) => {
-          data.session.privateQualifying = value !== 0;
+          // 1 is "On". 2 is "Default", seen in online practices, and is not.
+          data.session.privateQualifying = value === 1;
         }
       ),
     ],

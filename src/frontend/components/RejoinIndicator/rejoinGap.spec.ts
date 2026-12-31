@@ -54,6 +54,7 @@ describe('getRejoinGap', () => {
   const traffic: RejoinTraffic = {
     sessionNum: 1,
     carLeftRight: CarLeftRight.Clear,
+    privateQualifying: false,
     carIdxTrackSurface: [
       TrackLocation.OnTrack,
       TrackLocation.OnTrack,
@@ -79,6 +80,15 @@ describe('getRejoinGap', () => {
 
   it('looks beyond pace, pit, absent and ahead cars', () => {
     expect(read()).toEqual({ status: 'caution', cars: 1, seconds: 1.5 });
+  });
+
+  it('says nothing in a private qualifying, where no other car has a gap', () => {
+    const alone = {
+      relativePcts: [0, null, null, null, null, null, null],
+      deltas: [0, null, null, null, null, null, null],
+    };
+    expect(read(alone)).toEqual({ status: 'unknown' });
+    expect(read(alone, { privateQualifying: true })).toBeNull();
   });
 
   it('ignores missing positions only for cars excluded from the league field', () => {

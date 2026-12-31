@@ -1068,6 +1068,20 @@ describe('createLmuRestPoller with a burst task', () => {
     );
   });
 
+  it('runs its whole length when there is nothing to wait for', async () => {
+    const { poller, calls, logger } = setup(() => ok('{"codes":{"A":"FR"}}'));
+    poller.setActive(true);
+    await advance(0);
+
+    poller.burst('burst', { delayMs: 0 });
+    await advance(BURST_MS + 60_000);
+
+    expect(calls).toHaveLength(BURST_MS / BURST_INTERVAL_MS + 1);
+    expect(logger.info).toHaveBeenCalledWith(
+      '[lmuRest] /rest/multiplayer/teams: finished after 9 polls, 16.0s'
+    );
+  });
+
   it('starts over, delay and length, when asked again', async () => {
     const { poller, calls } = setup(() => ok('{"codes":{"A":"FR"}}'));
     poller.setActive(true);

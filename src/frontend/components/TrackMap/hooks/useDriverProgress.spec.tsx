@@ -107,6 +107,24 @@ describe('useDriverProgress', () => {
     ]);
   });
 
+  it('keeps only the player in a private qualifying', () => {
+    const source = createSource();
+    window.channelBridge = source.bridge;
+    setSession([driver(0), driver(1)]);
+    const { result } = renderHook(() => useDriverProgress());
+    const shown = () => result.current.drivers.map((d) => d.driver.CarIdx);
+
+    act(() =>
+      source.publishTrackState(trackState({ privateQualifying: true }))
+    );
+    expect(shown()).toEqual([0]);
+
+    act(() =>
+      source.publishTrackState(trackState({ privateQualifying: false }))
+    );
+    expect(shown()).toEqual([0, 1]);
+  });
+
   it('handles class-position array length and undefined transitions', () => {
     const source = createSource();
     window.channelBridge = source.bridge;

@@ -64,7 +64,11 @@ import { lmuRestOrigin } from '../../lmu/rest/constants';
 import { createLmuRestTransport } from '../../lmu/rest/httpJson';
 import { createLmuRestPoller } from '../../lmu/rest/poller';
 import { createLmuRestData } from '../../lmu/rest/state';
-import { LMU_TEAMS_TASK_ID, LMU_TRACKMAP_TASK_ID } from '../../lmu/rest/tasks';
+import {
+  LMU_SESSIONS_TASK_ID,
+  LMU_TEAMS_TASK_ID,
+  LMU_TRACKMAP_TASK_ID,
+} from '../../lmu/rest/tasks';
 import { createLmuTapeRestTransport } from '../../lmu/rest/tapeTransport';
 import { createLmuLiveStandings } from '../../lmu/liveStandings/client';
 import { lmuLivePenaltyChannels } from '../../lmu/liveStandings/penalties';
@@ -718,8 +722,8 @@ export async function publishLmuSDKEvents(
         mapRecorder.reset(activeTrackName);
         activeLapDistM = raw.lapDist;
         sectorBoundaries.reset(activeTrackName, activeLapDistM);
-        // Session settings and the forecast are fetched once per activation,
-        // and a new track means a new session.
+        // The forecast is fetched once per activation, and a new track means a
+        // new session.
         restPoller.invalidateOnce();
         // A new event, so its grid's flags are asked for afresh.
         nationalityWatch.reset();
@@ -825,6 +829,7 @@ export async function publishLmuSDKEvents(
         sessionDue = true;
         lastSessionSignature = null;
         rosterGate.reset();
+        restPoller.burst(LMU_SESSIONS_TASK_ID, { delayMs: 0 });
         // The same session picked up again keeps what it has learned so far,
         // and a placeholder for no track has nothing to throw away.
         if (sessionChange !== 'resumed' && sessionChange !== 'unnamed') {
@@ -991,7 +996,8 @@ export async function publishLmuSDKEvents(
         gameState,
         sessionLengthState,
         dataFreeze.clockStopped(),
-        contacts
+        contacts,
+        restData.session.privateQualifying
       );
       lifecycle?._onTelemetry(telemetry);
       perfMetrics.markEnd('lifecycleTelemetry');

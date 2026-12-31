@@ -97,12 +97,14 @@ export interface LmuRestPoller {
    * true, or until its `burstMs` has passed since that first poll. A call
    * while a burst is waiting or running replaces it, delay and all, so a
    * stream of calls less than `delayMs` apart waits for them to stop.
+   *
+   * Without `isComplete` it always runs its whole length.
    */
   burst: (
     taskId: string,
     options: {
       delayMs: number;
-      isComplete: () => boolean;
+      isComplete?: () => boolean;
       rereadBody?: boolean;
     }
   ) => void;
@@ -110,7 +112,7 @@ export interface LmuRestPoller {
 }
 
 interface BurstState {
-  isComplete: () => boolean;
+  isComplete: (() => boolean) | undefined;
   /** When the first poll was due, by Date.now(). */
   startsAt: number;
   /** No poll is sent that would land after this. */
@@ -303,7 +305,7 @@ export function createLmuRestPoller({
     burst.polls += 1;
     const elapsed = () =>
       `${burst.polls} polls, ${((Date.now() - burst.startsAt) / 1000).toFixed(1)}s`;
-    if (answered && burst.isComplete()) {
+    if (answered && burst.isComplete?.()) {
       state.burst = undefined;
       logger?.info(`[lmuRest] ${task.path}: complete after ${elapsed()}`);
       return;
@@ -311,7 +313,7 @@ export function createLmuRestPoller({
     if (Date.now() + task.baseIntervalMs > burst.endsAt) {
       state.burst = undefined;
       logger?.info(
-        `[lmuRest] ${task.path}: stopped incomplete after ${elapsed()}`
+        `[lmuRest] ${task.path}: ${burst.isComplete ? 'stopped incomplete' : 'finished'} after ${elapsed()}`
       );
       return;
     }

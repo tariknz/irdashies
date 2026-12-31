@@ -101,6 +101,11 @@ export interface TrackStateSnapshot {
    * the pit flags say. Always false under iRacing.
    */
   outOfCar: boolean;
+  /**
+   * True while the player is alone on track in an LMU private qualifying. The
+   * per-car arrays still hold every car. Always false under iRacing.
+   */
+  privateQualifying: boolean;
   playerCarInPitStall: boolean;
   playerTrackSurface: number;
   onPitRoad: boolean;

@@ -649,7 +649,10 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
 
     await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
     expect(mapSessionSpy.mock.calls.at(-1)?.[1]).toBe(worldMap);
-    expect(restState.poller.burst).not.toHaveBeenCalled();
+    expect(restState.poller.burst).not.toHaveBeenCalledWith(
+      'watch-trackmap',
+      expect.anything()
+    );
     bridge.stop();
   });
 
@@ -952,6 +955,23 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     sdkState.currentET = 100;
 
     expect(worldTrackState.restart.mock.calls.length).toBe(restartsBefore);
+  });
+
+  it('reads the session settings at the start and again for a new session on the same track', async () => {
+    const reads = () =>
+      restState.poller.burst.mock.calls.filter(([id]) => id === 'sessions')
+        .length;
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+    expect(reads()).toBe(1);
+
+    sdkState.currentET = 0;
+
+    await vi.waitFor(() => expect(reads()).toBe(2));
+    bridge.stop();
   });
 
   it('restarts the track-map recording and world track checks when a new session starts on the same track', async () => {

@@ -28,8 +28,10 @@ interface SlowCarWarning {
   isOffTrack: boolean;
 }
 
-export const getSlowCarAheadBarWidth = (distance: number, maxDistance: number) =>
-  Math.round((1 - distance / maxDistance) * 100);
+export const getSlowCarAheadBarWidth = (
+  distance: number,
+  maxDistance: number
+) => Math.round((1 - distance / maxDistance) * 100);
 
 /**
  * Determines the closest slow car ahead, if one exists.
@@ -45,11 +47,16 @@ const useLiveSlowCarAhead = () => {
 
   const selectWarning = useCallback(
     (trackState: TrackStateSnapshot): SlowCarWarning | null => {
-      if (drivers === undefined || driverIdx === undefined) {
+      if (
+        drivers === undefined ||
+        driverIdx === undefined ||
+        trackState.privateQualifying
+      ) {
         return null;
       }
 
-      const { carIdxLapDistPct, carIdxOnPitRoad, carIdxTrackSurface } = trackState;
+      const { carIdxLapDistPct, carIdxOnPitRoad, carIdxTrackSurface } =
+        trackState;
       const focusProgress = carIdxLapDistPct[driverIdx];
       const focusSpeed = carSpeeds[driverIdx];
       if (
@@ -114,7 +121,8 @@ const useLiveSlowCarAhead = () => {
         driver,
         distance,
         isStopped: carSpeeds[driver.CarIdx] <= stoppedSpeedThreshold,
-        isOffTrack: carIdxTrackSurface[driver.CarIdx] === TrackLocation.OffTrack,
+        isOffTrack:
+          carIdxTrackSurface[driver.CarIdx] === TrackLocation.OffTrack,
       };
     },
     [
@@ -143,7 +151,9 @@ const useLiveSlowCarAhead = () => {
     [maxDistance]
   );
 
-  return useTrackStateSelector(selectWarning, { equality: sameWarning }) ?? null;
+  return (
+    useTrackStateSelector(selectWarning, { equality: sameWarning }) ?? null
+  );
 };
 
 export const useSlowCarAhead = demoable(useLiveSlowCarAhead);

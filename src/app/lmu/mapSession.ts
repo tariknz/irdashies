@@ -228,9 +228,12 @@ const lmuClassRank = (className: string | undefined): number => {
  */
 export const isLmuRaceSession = (session: number): boolean => session >= 10;
 
+export const isLmuQualifyingSession = (session: number): boolean =>
+  session >= 5 && session <= 8;
+
 function sessionType(session: number): string {
   if (isLmuRaceSession(session)) return 'Race';
-  if (session >= 5 && session <= 8) return 'Open Qualify';
+  if (isLmuQualifyingSession(session)) return 'Open Qualify';
   if (session >= 1) return 'Practice';
   return 'Offline Testing';
 }
