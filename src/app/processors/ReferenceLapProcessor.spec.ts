@@ -38,6 +38,41 @@ const runCleanLap = (
 };
 
 describe('ReferenceLapProcessor', () => {
+  it('records sparse 16x sweeps without relaxing live completeness', () => {
+    const live = new ReferenceLapProcessor({ load: () => null, save: vi.fn() });
+    const sweep = ReferenceLapProcessor.forReplaySweep();
+    for (const p of [live, sweep]) {
+      p.init(session());
+      for (let k = 0; k <= 40; k++)
+        p.onFrame(frame((0.01 + k * 0.025) % 1, (k * 16) / 60));
+    }
+    expect(live.snapshot().bestLaps).toHaveLength(0);
+    expect(sweep.snapshot().bestLaps[0][1].pointsCount).toBe(32);
+  });
+  it('still rejects gaps larger than a sweep bucket', () => {
+    const p = ReferenceLapProcessor.forReplaySweep();
+    p.init(session());
+    for (let k = 0; k <= 40; k++)
+      if (k < 10 || k > 15)
+        p.onFrame(frame((0.01 + k * 0.025) % 1, (k * 16) / 60));
+    expect(p.snapshot().bestLaps).toHaveLength(0);
+  });
+
+  it('retains a wet class reference even when a much faster dry lap exists', () => {
+    const dry = { startTime: 0, finishTime: 40 } as never;
+    const save = vi.fn();
+    const processor = new ReferenceLapProcessor({ load: () => dry, save });
+    processor.init(session());
+    runCleanLap(processor, (pct, time) =>
+      Object.assign(frame(pct, time), { TrackWetness: { value: [4] } })
+    );
+    expect(processor.snapshot().wetClassLaps?.[0][1].trackWetness).toBe(4);
+    expect(processor.snapshot().persistedLaps).toEqual([[12, dry]]);
+    expect(save).not.toHaveBeenCalled();
+    processor.onLifecycle({ type: 'sessionNumChange' });
+    expect(processor.snapshot().wetClassLaps).toBeUndefined();
+  });
+
   it('promotes and persists a complete clean lap', () => {
     const save = vi.fn();
     const processor = new ReferenceLapProcessor({ load: () => null, save });

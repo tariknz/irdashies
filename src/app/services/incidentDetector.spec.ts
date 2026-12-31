@@ -161,8 +161,12 @@ const seedCarState = (
   recentPositions: [],
   recentPeakSpeed: 0,
   impactPendingSince: null,
+  relativeSlow: false,
+  crashActive: false,
+  recoverySince: null,
   slowSinceSessionTime: null,
   towCheck: null,
+  lastOffTrackTime: null,
   offTrackSinceSessionTime: null,
   onPitRoadSinceSessionTime: null,
   unconfirmedPitJump: false,
@@ -381,6 +385,42 @@ describe('impact detection', () => {
     const crashes = incidents.filter((i) => i.type === IncidentType.Crash);
     expect(crashes).toHaveLength(1);
     expect(crashes[0].debug?.trigger).toBe('impact');
+  });
+
+  it.each([
+    [30, 1],
+    [90, 2],
+  ])('rearms after sustained recovery at %i km/h', (speed, count) => {
+    const detector = new IncidentDetector(defaultThresholds, false);
+    const incidents: Incident[] = [];
+    detector.onIncident((i) => incidents.push(i));
+    detector.updateSession(raceSession());
+    drive(detector, [
+      ...warmUp(100),
+      ...warmUp(0, 4),
+      ...warmUp(speed, 4),
+      ...warmUp(0, 4),
+    ]);
+    expect(incidents.filter((i) => i.type === IncidentType.Crash)).toHaveLength(
+      count
+    );
+  });
+
+  it('rearms when remote positions update every other tick', () => {
+    const detector = new IncidentDetector(defaultThresholds, false);
+    const incidents: Incident[] = [];
+    detector.onIncident((i) => incidents.push(i));
+    detector.updateSession(raceSession());
+    const recovery = Array.from({ length: 200 }, (_, i) => (i % 2 ? 180 : 0));
+    drive(detector, [
+      ...warmUp(100),
+      ...warmUp(0, 4),
+      ...recovery,
+      ...warmUp(0, 4),
+    ]);
+    expect(incidents.filter((i) => i.type === IncidentType.Crash)).toHaveLength(
+      2
+    );
   });
 
   it('reports a high-speed crash once, not an impact plus a sustained-slow', () => {
@@ -642,6 +682,74 @@ describe('impact detection', () => {
 });
 
 describe('crash detection - off the racing surface', () => {
+  it.each([
+    [5.4, 1],
+    [2.5, 0],
+  ])(
+    'uses the last off-track sample when rejoining at %is',
+    (rejoin, expected) => {
+      const detector = new IncidentDetector(
+        {
+          ...defaultThresholds,
+          slowDurationSeconds: 1,
+          offTrackDurationSeconds: 0.3,
+        },
+        false
+      );
+      const incidents: Incident[] = [];
+      detector.onIncident((i) => incidents.push(i));
+      const driver = raceSession().DriverInfo.Drivers[0];
+      detector.updateSession({
+        DriverInfo: {
+          Drivers: [0, 1, 2].map((CarIdx) => ({
+            ...driver,
+            CarIdx,
+            CarClassID: 7,
+          })),
+        },
+      });
+      const referenceLaps = {
+        bestLaps: [],
+        persistedLaps: [],
+        sessionNum: 0,
+        version: 0,
+      };
+      let pct = 0.2;
+      for (let tick = 0; tick < 160; tick++) {
+        const time = tick / 20;
+        const speed = Math.max(40, 140 - Math.max(0, time - 3.5) * 80);
+        pct += speed / 3.6 / 20 / 5000;
+        const leader = 0.21 + (time * 200) / 3.6 / 5000;
+        const surface =
+          time >= 1.8 && time < rejoin
+            ? TrackLocation.OffTrack
+            : TrackLocation.OnTrack;
+        detector.processTelemetry(
+          {
+            ...makeTelemetry({
+              sessionTime: time,
+              carIdxLapDistPct: [pct, leader, leader + 0.001],
+              carIdxTrackSurface: [
+                surface,
+                TrackLocation.OnTrack,
+                TrackLocation.OnTrack,
+              ],
+            }),
+            referenceLaps,
+            trackWetness: 1,
+          },
+          5000
+        );
+      }
+      expect(
+        incidents.filter((i) => i.type === IncidentType.OffTrack)
+      ).toHaveLength(1);
+      expect(
+        incidents.filter((i) => i.type === IncidentType.Crash)
+      ).toHaveLength(expected);
+    }
+  );
+
   it('fires Crash for a car that comes to rest in the gravel', () => {
     const detector = new IncidentDetector(
       { ...defaultThresholds, slowDurationSeconds: SHORT_DEBOUNCE_S },

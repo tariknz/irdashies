@@ -67,6 +67,61 @@ const pitEntryAt = (
 };
 
 describe('IncidentProcessor', () => {
+  it.each([
+    // local pace, current wetness, starting speed, crash count, wet class pace
+    [200, 1, 140, 1, 0],
+    [200, 4, 140, 1, 200],
+    [60, 1, 140, 0, 0],
+    [200, 4, 140, 0, 0],
+    [200, 1, 40, 0, 0],
+  ])(
+    'checks a drop to 40 against %i km/h at wetness %i from %i (expect %i, wet reference %i)',
+    (pace, wetness, initial, count, wetPace) => {
+      const session = raceSession();
+      session.DriverInfo.Drivers[0].CarClassID = 12;
+      const lap = {
+        times: Float32Array.from({ length: 500 }, (_, i) => (i * 36) / pace),
+        pointPos: Float32Array.from({ length: 500 }, (_, i) => i / 500),
+        pointsCount: 500,
+        interval: 1 / 500,
+        startTime: 0,
+        finishTime: 18000 / pace,
+        isCleanLap: true,
+        lastTrackedPct: 0.998,
+        tangents: new Float32Array(500),
+        trackWetness: 1,
+      };
+      const processor = new IncidentProcessor({
+        referenceLaps: () => ({
+          bestLaps: [],
+          persistedLaps: [[12, lap]],
+          wetClassLaps: wetPace ? [[12, { ...lap, trackWetness: 4 }]] : [],
+          sessionNum: 0,
+          version: 1,
+        }),
+      });
+      processor.init(session);
+      const events: Incident[] = [];
+      let pos = 0.2;
+      for (let i = 0; i < 240; i++) {
+        const time = i / 20;
+        const speed = Math.max(40, initial - Math.max(0, time - 1) * 80);
+        pos += speed / 3.6 / 20 / 5000;
+        processor.onFrame(
+          frame({
+            SessionTime: { value: [time] },
+            CarIdxLapDistPct: { value: [pos] },
+            TrackWetness: { value: [wetness] },
+          })
+        );
+        events.push(...processor.snapshot());
+      }
+      expect(events.filter((e) => e.type === IncidentType.Crash)).toHaveLength(
+        count
+      );
+    }
+  );
+
   afterEach(() => {
     vi.useRealTimers();
   });

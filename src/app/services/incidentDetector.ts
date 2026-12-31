@@ -4,7 +4,8 @@ import type {
   CarIncidentState,
   IncidentDebugSnapshot,
 } from '../../types/raceControl';
-import type { RaceFinishTiming } from '@irdashies/types';
+import { IncidentPace } from './incidentPace';
+import type { ReferenceLapsSnapshot, RaceFinishTiming } from '@irdashies/types';
 import { IncidentType } from '../../types/raceControl';
 import {
   TrackLocation,
@@ -96,6 +97,9 @@ export interface LmuIncidentSignals {
 }
 
 interface TelemetrySnapshot {
+  referenceLaps?: ReferenceLapsSnapshot;
+  trackWetness?: number;
+  sessionFlags?: number;
   sessionTime: number;
   sessionNum: number;
   sessionState: number;
@@ -115,6 +119,7 @@ interface TelemetrySnapshot {
 type IncidentListener = (incident: Incident) => void;
 
 export class IncidentDetector {
+  private readonly pace = new IncidentPace();
   private carStates = new Map<number, CarIncidentState>();
   private listeners = new Set<IncidentListener>();
   private sessionDrivers = new Map<
@@ -124,6 +129,7 @@ export class IncidentDetector {
       carNumber: string;
       teamName: string;
       isPaceCar: boolean;
+      classId: number;
       isSpectator: boolean;
     }
   >();
@@ -167,7 +173,9 @@ export class IncidentDetector {
    * frame's position and time are no longer adjacent to the next one.
    */
   reseedCarStates(resume?: TelemetrySnapshot): void {
+    this.pace.reset();
     for (const [carIdx, state] of this.carStates) {
+      state.recoverySince = null;
       state.hasPrevFrame = false;
       // A pending stop already met the slow duration before review. Keep
       // its timer only at the same on-track position. Clear the position
@@ -185,6 +193,7 @@ export class IncidentDetector {
       // slowReported stays latched. It cannot be re-derived from a single
       // seeded frame, so clearing it lets an already-reported stopped car
       // fire a second Crash after a rewind. The car re-arms it when it moves.
+      state.lastOffTrackTime = null;
       state.offTrackSinceSessionTime = null;
       state.onPitRoadSinceSessionTime = null;
       state.unconfirmedPitJump = false;
@@ -203,6 +212,7 @@ export class IncidentDetector {
   resetCarStates(): number {
     const cleared = this.carStates.size;
     this.carStates.clear();
+    this.pace.reset();
     this.frameBuffers.clear();
     this.lastAnomaly.clear();
     return cleared;
@@ -223,6 +233,8 @@ export class IncidentDetector {
           CarNumber: string;
           TeamName: string;
           CarIsPaceCar: number;
+          SimCarClassID?: number;
+          CarClassID?: number;
           IsSpectator?: number;
         }[];
       };
@@ -261,6 +273,7 @@ export class IncidentDetector {
         carNumber: d.CarNumber,
         teamName: d.TeamName,
         isPaceCar: d.CarIsPaceCar === 1,
+        classId: d.SimCarClassID ?? d.CarClassID ?? -1,
         isSpectator: d.IsSpectator === 1,
       });
     });
@@ -324,7 +337,11 @@ export class IncidentDetector {
         recentPeakSpeed: 0,
         impactPendingSince: null,
         slowSinceSessionTime: null,
+        relativeSlow: false,
+        crashActive: false,
+        recoverySince: null,
         towCheck: null,
+        lastOffTrackTime: null,
         offTrackSinceSessionTime: null,
         onPitRoadSinceSessionTime: null,
         unconfirmedPitJump: false,
@@ -524,6 +541,8 @@ export class IncidentDetector {
     trigger: IncidentDebugSnapshot['trigger'],
     evidence: string
   ): void {
+    state.crashActive = !snap.lmu;
+    state.recoverySince = null;
     state.lastIncidentTime[IncidentType.Crash] = snap.sessionTime;
     const debug = this.buildDebugSnapshot(
       carIdx,
@@ -585,6 +604,20 @@ export class IncidentDetector {
       ? lmu.sessionOver
       : snap.sessionState === SessionState.CoolDown;
     const numCars = snap.carIdxLapDistPct.length;
+    const refs = snap.referenceLaps;
+    this.pace.update(
+      refs?.sessionNum === snap.sessionNum || refs?.sessionNum === null
+        ? refs
+        : undefined
+    );
+    const usePace =
+      !lmu &&
+      !!refs &&
+      snap.sessionState === SessionState.Racing &&
+      !(
+        (snap.sessionFlags ?? 0) &
+        (GlobalFlags.Caution | GlobalFlags.CautionWaving)
+      );
 
     for (let carIdx = 0; carIdx < numCars; carIdx++) {
       const driver = this.sessionDrivers.get(carIdx);
@@ -595,6 +628,9 @@ export class IncidentDetector {
       const state = this.getOrCreateState(carIdx);
       const surface = snap.carIdxTrackSurface[carIdx] ?? TrackLocation.OnTrack;
       const onPitRoad = snap.carIdxOnPitRoad[carIdx] ?? false;
+      if (onPitRoad) state.lastOffTrackTime = null;
+      else if (surface === TrackLocation.OffTrack)
+        state.lastOffTrackTime = snap.sessionTime;
       const lmuFinished =
         lmu !== undefined &&
         (lmu.sessionOver || (lmu.finishStatus[carIdx] ?? 0) > 0);
@@ -717,6 +753,7 @@ export class IncidentDetector {
       // trajectory, so measuring across the join would invent an enormous
       // acceleration and then an enormous deceleration. Drop it and start over.
       if (jumped) {
+        state.lastOffTrackTime = null;
         state.recentPositions.length = 0;
         state.impactPendingSince = null;
         // Whatever the car was doing before it was moved is no longer true
@@ -781,6 +818,23 @@ export class IncidentDetector {
           state.recentPeakSpeed * decay
         );
 
+        if (
+          usePace &&
+          !onPitRoad &&
+          surface === TrackLocation.OnTrack &&
+          !jumped &&
+          jumpPct > 0 &&
+          deltaTime <= SPEED_BASELINE_S
+        ) {
+          this.pace.observe(
+            carIdx,
+            driver.classId,
+            lapDistPct,
+            trackLengthM,
+            snap.trackWetness ?? 0,
+            speedSample
+          );
+        }
         this.pushFrameHistory(carIdx, {
           speed: speedSample,
           lapDistPct,
@@ -798,6 +852,34 @@ export class IncidentDetector {
         );
       }
 
+      // The cooldown alone can expire during a spin or a slow rejoin.
+      // Require a second of sustained on-track progress before rearming.
+      if (state.crashActive) {
+        if (onPitRoad) {
+          state.crashActive = false;
+          state.recoverySince = null;
+        } else if (
+          surface === TrackLocation.OnTrack &&
+          speedSample !== null &&
+          !jumped &&
+          deltaTime <= SPEED_BASELINE_S &&
+          // Remote positions may repeat between updates. The speed baseline
+          // must still show motion and the last movement must be recent.
+          jumpPct >= 0 &&
+          snap.sessionTime - state.lastPositionChangeSessionTime <
+            SPEED_BASELINE_S &&
+          speedSample >= Math.max(45, this.thresholds.slowSpeedThreshold)
+        ) {
+          state.recoverySince ??= snap.sessionTime;
+          if (snap.sessionTime - state.recoverySince >= 1) {
+            state.crashActive = false;
+            state.recoverySince = null;
+          }
+        } else {
+          state.recoverySince = null;
+        }
+      }
+
       // --- Off-track ---
       if (surface === TrackLocation.OffTrack) {
         state.offTrackSinceSessionTime ??= snap.sessionTime;
@@ -809,7 +891,8 @@ export class IncidentDetector {
           // not lost among routine off-tracks.
           const lostSpeed = this.hasLostSpeed(state);
           const partner =
-            lmu && this.isCrashCovered(state, cooldownTime, true)
+            state.crashActive ||
+            (lmu && this.isCrashCovered(state, cooldownTime, true))
               ? null
               : this.findContactPartner(
                   carIdx,
@@ -828,6 +911,7 @@ export class IncidentDetector {
             !this.isCoolingDown(state, type, cooldownTime)
           ) {
             state.offTrackReported = true;
+            if (partner && !lmu) state.crashActive = true;
             state.lastIncidentTime[type] = cooldownTime;
             const debug = this.buildDebugSnapshot(
               carIdx,
@@ -944,11 +1028,39 @@ export class IncidentDetector {
         state.towCheck = null;
         state.slowReported = false;
       } else if (hasSpeedSample) {
-        if (state.currentAvgSpeed < this.thresholds.slowSpeedThreshold) {
-          // Only the initial approach can start a braking candidate.
-          if (state.slowSinceSessionTime === null) {
+        // A queue can be well below racing pace. Only start a relative
+        // slowdown after losing at least a third the recent (decaying) peak.
+        const absolute = this.thresholds.slowSpeedThreshold;
+        const expected =
+          usePace &&
+          absolute > 0 &&
+          ((state.relativeSlow && state.slowSinceSessionTime !== null) ||
+            state.currentAvgSpeed * 1.5 < state.recentPeakSpeed)
+            ? this.pace.speed(
+                carIdx,
+                driver.classId,
+                lapDistPct,
+                trackLengthM,
+                snap.trackWetness ?? 0,
+                // A first-pass estimate alone can mistake avoidance braking
+                // for a spin. Require an excursion during the slowdown.
+                state.lastOffTrackTime !== null &&
+                  snap.sessionTime - state.lastOffTrackTime <= CONTACT_WINDOW_S
+              )
+            : 0;
+        const threshold = Math.max(absolute, expected * 0.25);
+        if (state.currentAvgSpeed < threshold) {
+          // A moving slowdown may become a stop. Start the normal tow
+          // confirmation from that crossing, preserving the report latch.
+          const relativeSlow = state.currentAvgSpeed >= absolute;
+          if (
+            state.slowSinceSessionTime === null ||
+            state.relativeSlow !== relativeSlow
+          ) {
+            state.relativeSlow = relativeSlow;
             state.slowSinceSessionTime = snap.sessionTime;
             state.towCheck =
+              !relativeSlow &&
               surface === TrackLocation.OnTrack &&
               impact !== null &&
               impact.rate > 0 &&
@@ -964,7 +1076,10 @@ export class IncidentDetector {
             slowFor >= this.thresholds.slowDurationSeconds &&
             !state.slowReported
           ) {
-            if (this.isCrashCovered(state, cooldownTime, lmu !== undefined)) {
+            if (
+              state.crashActive ||
+              this.isCrashCovered(state, cooldownTime, lmu !== undefined)
+            ) {
               // A crash already covers this stop - an impact, or an earlier
               // sustained-slow, started the cooldown. Latch now so it is not
               // reported a second time once the cooldown lapses.
@@ -990,7 +1105,7 @@ export class IncidentDetector {
                 state,
                 snap,
                 'sustained-slow',
-                `avgSpeed ${state.currentAvgSpeed.toFixed(1)} km/h < threshold ${this.thresholds.slowSpeedThreshold} km/h for ${slowFor.toFixed(2)}s`
+                `avgSpeed ${state.currentAvgSpeed.toFixed(1)} km/h < threshold ${threshold.toFixed(1)} km/h for ${slowFor.toFixed(2)}s`
               );
             }
           }
@@ -1047,6 +1162,7 @@ export class IncidentDetector {
         const heldFor = snap.sessionTime - state.impactPendingSince;
         if (
           heldFor >= IMPACT_CONFIRM_S &&
+          !state.crashActive &&
           !this.isCoolingDown(state, IncidentType.Crash, cooldownTime)
         ) {
           this.reportCrash(

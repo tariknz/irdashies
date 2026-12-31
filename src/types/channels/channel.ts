@@ -702,6 +702,8 @@ export interface RelativeGapsSnapshot {
 }
 
 export interface ReferenceLapsSnapshot {
+  /** Session-only wet references, independent of dry best-lap promotion. */
+  wetClassLaps?: readonly (readonly [number, ReferenceLap])[];
   bestLaps: readonly (readonly [number, ReferenceLap])[];
   persistedLaps: readonly (readonly [number, ReferenceLap])[];
   sessionNum: number | null;

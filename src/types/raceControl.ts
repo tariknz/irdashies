@@ -187,8 +187,14 @@ export interface CarIncidentState {
    * Duration is measured against these rather than counting frames.
    */
   slowSinceSessionTime: number | null;
+  /** Keep a rolling slowdown separate from the absolute stop/tow debounce. */
+  relativeSlow: boolean;
+  crashActive: boolean;
+  recoverySince: number | null;
   /** A gradual stop is pending only once it has met the slow debounce. */
   towCheck: 'braking' | 'pending' | null;
+  /** Most recent observed excursion, independent of notification cooldowns. */
+  lastOffTrackTime: number | null;
   offTrackSinceSessionTime: number | null;
   onPitRoadSinceSessionTime: number | null;
   /** A first position jump needs a stall at the same location to confirm a tow. */
