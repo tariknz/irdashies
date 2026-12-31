@@ -5,7 +5,7 @@
 - Main telemetry derivation is the processor registry/channel system in `src/app/processors/processorRegistry.ts`; contracts live in `src/types/`, shared renderer logic in `src/frontend/domain/`.
 - Before a non-trivial data/render/storage change, read `docs/ARCHITECTURE_RULES.md` and follow it.
 - Preserve iRacing replay and LMU live/replay behavior; lifecycle changes must cover disconnect, simulator/session switches, replay seek/restart, and profile switches.
-- Use typed channels and narrow selectors. Keep full precision internally; round only display-selector equality checks.
+- Use typed channels and narrow selectors. Keep full precision internally; round only display formatting at the display boundary and display-selector equality checks.
 - Keep synchronous I/O out of startup/frame paths. Processor histories must be bounded and owned copies; use async/debounced persistence and flush writes on quit.
 - For native, SDK, processor, IPC, subscription, or frequent-render changes, explain the expected frame/render/IPC cost and the rate/visibility control. Back performance claims with the existing replay/perf tooling.
 

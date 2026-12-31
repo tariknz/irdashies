@@ -35,7 +35,7 @@ Preserve existing dashboards and profiles.
 Run what the changed files require and report only what you actually ran:
 
 ```bash
-npm test
+npm test -- --run
 npm run lint
 npm run build-storybook
 ```
@@ -102,8 +102,10 @@ structure. Fill in the sections and do not delete the template guidance.
 
 Open the PR with base `tariknz/irdashies:main` and head
 `<your-username>:<branch>`. Use a published, ready-for-review PR unless the user
-explicitly asked for a draft. If the branch already has an open PR, update it
-instead of creating a duplicate.
+explicitly asked for a draft or a visual PR's required screenshots cannot be
+uploaded yet; in that case keep the PR in draft until the screenshots are
+attached. If the branch already has an open PR, update it instead of creating a
+duplicate.
 
 ```bash
 gh pr create --repo tariknz/irdashies \
