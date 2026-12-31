@@ -44,8 +44,9 @@ const RANK_INDEX: Record<string, number> = {
 };
 
 /**
- * Progress as 0..100. RaceOS sometimes sends a 0..1 fraction; doX dashes
- * treat any value in (0, 1] as that fraction.
+ * Progress is documented as 0..100, including local estimates below 1% that
+ * must stay fractional percentages. Sources that report a 0..1 fraction are
+ * normalised at their own boundary before reaching this.
  */
 export const normaliseDriverRankProgress = (
   progress: number | undefined
@@ -57,9 +58,7 @@ export const normaliseDriverRankProgress = (
   ) {
     return 0;
   }
-  let value = progress;
-  if (value > 0 && value <= 1) value *= 100;
-  return Math.max(0, Math.min(100, value));
+  return Math.min(100, progress);
 };
 
 /**

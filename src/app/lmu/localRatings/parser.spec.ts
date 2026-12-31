@@ -108,6 +108,31 @@ describe('parseLmuResultsXml', () => {
     expect(bert?.contacts).toBe(3);
   });
 
+  it('decodes XML entities before keying names, contacts and track limits', () => {
+    const escaped = 'A &amp; B#2';
+    const driverXml = `<Driver>
+<Name>${escaped}</Name>
+<Connected>1</Connected>
+<CarClass>LMP2_ELMS</CarClass>
+<ClassPosition>2</ClassPosition>
+<FinishStatus>None</FinishStatus>
+</Driver>`;
+    const xml = raceXml(driverXml).replace(
+      '</Stream>',
+      `<TrackLimits Driver="${escaped}" ID="1" Lap="1" WarningPoints="0" CurrentPoints="2" Resolution="7" et="100">No Further Action</TrackLimits>
+<Incident et="100">${escaped}(5) reported contact (20) with another vehicle Alma#1234(20)</Incident>
+</Stream>`
+    );
+    const race = parseLmuResultsXml(xml);
+    const found = race?.drivers.find((driver) => driver.name === 'A & B#2');
+    expect(found).toBeDefined();
+    expect(race?.drivers.some((driver) => driver.name.includes('&amp;'))).toBe(
+      false
+    );
+    expect(found?.trackLimitPoints).toBe(2);
+    expect(found?.contacts).toBe(1);
+  });
+
   it('keeps the # discriminator, which is part of the username', () => {
     const race = parseLmuResultsXml(raceXml(DNF_DRIVER));
     expect(race?.drivers.some((driver) => driver.name === 'Alma#1234')).toBe(

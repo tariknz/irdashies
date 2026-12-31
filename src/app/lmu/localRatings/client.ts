@@ -6,7 +6,7 @@ import type { LmuRaceOutcome } from './model';
 import { estimateLmuRating } from './model';
 import { canonicalDriverName } from './parser';
 import { findLmuResultsDir } from './resultsDir';
-import { createLmuLocalRatingStore } from './store';
+import { createLmuLocalRatingStore, storageKey } from './store';
 import type { LmuLocalRatingStore } from './store';
 import { parseLmuResultsXml } from './parser';
 
@@ -170,9 +170,8 @@ export function createLmuLocalRatingClient({
     }
   };
 
-  const requestScan = () => {
+  const startScan = () => {
     if (scanning) return;
-    if (now() - lastScanAt < scanMinIntervalMs) return;
     scanning = scan()
       .catch((e) => {
         logger.warn('[localRatings] Scan failed', e);
@@ -182,11 +181,23 @@ export function createLmuLocalRatingClient({
       });
   };
 
+  const requestScan = () => {
+    if (scanning) return;
+    if (now() - lastScanAt < scanMinIntervalMs) return;
+    startScan();
+  };
+
   return {
     get(driverName) {
-      const outcomes = store.outcomes(canonicalDriverName(driverName));
+      const name = canonicalDriverName(driverName);
+      const outcomes = store.outcomes(name);
       if (!outcomes) return undefined;
-      const counted = outcomes.filter((outcome) => !store.isJoker(outcome.at));
+      const isPlayer =
+        store.playerKey() !== undefined &&
+        store.playerKey() === storageKey(name);
+      const counted = isPlayer
+        ? outcomes.filter((outcome) => !store.isJoker(outcome.at))
+        : outcomes;
       return estimateLmuRating(counted);
     },
 
@@ -214,11 +225,9 @@ export function createLmuLocalRatingClient({
       }
       // The first scan runs behind load() rather than delaying it: a first
       // backfill can read hundreds of files, and the standings should not
-      // wait for it. `request` on the next session poll picks up the gap if
-      // this scan is still running.
-      void scan().catch((e) => {
-        logger.warn('[localRatings] Initial scan failed', e);
-      });
+      // wait for it. It shares the in-flight guard so a session poll cannot
+      // start a second scan over the same files before this one marks them.
+      startScan();
     },
   };
 }

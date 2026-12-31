@@ -43,6 +43,18 @@ describe('local rating store', () => {
     expect(reloaded.outcomes('Stranger#1')).toBeUndefined();
   });
 
+  it('keeps every driver index entry while recording races', async () => {
+    const store = createLmuLocalRatingStore(dir);
+    store.recordRace('Alma#1234', outcome(now()));
+    store.recordRace('Bert#55', outcome(now() + 1));
+    await store.flush();
+
+    const reloaded = createLmuLocalRatingStore(dir);
+    await reloaded.load();
+    expect(reloaded.outcomes('Alma#1234')).toHaveLength(1);
+    expect(reloaded.outcomes('Bert#55')).toHaveLength(1);
+  });
+
   it('persists no readable driver name', async () => {
     // The point of hashed keys: a file moved off this machine names nobody.
     const store = createLmuLocalRatingStore(dir);

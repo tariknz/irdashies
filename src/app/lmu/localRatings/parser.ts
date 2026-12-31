@@ -89,6 +89,27 @@ const CONTACT_EPISODE_SECONDS = 5;
 const TRACK_LIMITS =
   /<TrackLimits Driver="([^"]*)"[^>]*CurrentPoints="([\d.]+)"/g;
 
+const XML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+};
+
+/** Decodes the XML entities a serializer escapes in names and attributes. */
+const decodeXmlEntities = (value: string): string =>
+  value.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (raw, entity: string) => {
+    if (entity.startsWith('#')) {
+      const hex = entity[1]?.toLowerCase() === 'x';
+      const code = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+      if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) return raw;
+      if (code >= 0xd800 && code <= 0xdfff) return raw;
+      return String.fromCodePoint(code);
+    }
+    return XML_ENTITIES[entity] ?? raw;
+  });
+
 const asInt = (value: string | undefined): number | undefined =>
   value === undefined ? undefined : Number.parseInt(value, 10);
 
@@ -106,8 +127,8 @@ const countContactEpisodes = (section: string): Map<string, number> => {
   const byPair = new Map<string, { at: number; names: [string, string] }[]>();
   for (const match of section.matchAll(INCIDENT)) {
     const at = Number.parseFloat(match[1] ?? '');
-    const first = canonicalDriverName(match[2] ?? '');
-    const second = canonicalDriverName(match[3] ?? '');
+    const first = canonicalDriverName(decodeXmlEntities(match[2] ?? ''));
+    const second = canonicalDriverName(decodeXmlEntities(match[3] ?? ''));
     if (!first || !second || !Number.isFinite(at)) continue;
     // Undirected pair, so both drivers' reports land in the same bucket.
     const [a, b] = first < second ? [first, second] : [second, first];
@@ -149,7 +170,7 @@ export function parseLmuResultsXml(text: string): LmuRace | undefined {
 
   const trackLimitPoints = new Map<string, number>();
   for (const match of section.matchAll(TRACK_LIMITS)) {
-    const key = canonicalDriverName(match[1] ?? '');
+    const key = canonicalDriverName(decodeXmlEntities(match[1] ?? ''));
     const points = Number.parseFloat(match[2] ?? '');
     if (key && Number.isFinite(points)) {
       trackLimitPoints.set(key, (trackLimitPoints.get(key) ?? 0) + points);
@@ -160,7 +181,9 @@ export function parseLmuResultsXml(text: string): LmuRace | undefined {
     [];
   const classCounts = new Map<string, number>();
   for (const block of section.split(DRIVER_SPLIT).slice(1)) {
-    const name = canonicalDriverName(NAME.exec(block)?.[1] ?? '');
+    const name = canonicalDriverName(
+      decodeXmlEntities(NAME.exec(block)?.[1] ?? '')
+    );
     if (!name) continue;
     const className = CAR_CLASS.exec(block)?.[1] ?? '';
     classCounts.set(className, (classCounts.get(className) ?? 0) + 1);

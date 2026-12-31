@@ -208,13 +208,10 @@ export function createLmuLocalRatingStore(
       const key = storageKey(driver);
       const existing = persisted.drivers[key]?.races ?? [];
       const races = [...existing, outcome].slice(-RACES_KEPT);
-      persisted = {
-        ...persisted,
-        drivers: {
-          ...persisted.drivers,
-          [key]: { races, at: outcome.at },
-        },
-      };
+      // Mutate the internal index rather than copying every driver on each
+      // entrant: a backfill folds a whole grid per race, and a full copy per
+      // entrant blocks the telemetry loop.
+      persisted.drivers[key] = { races, at: outcome.at };
       schedule();
     },
 

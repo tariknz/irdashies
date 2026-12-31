@@ -6,9 +6,9 @@ import {
 } from './driverRankGain';
 
 describe('normaliseDriverRankProgress', () => {
-  it('keeps percent values and scales fractions', () => {
+  it('keeps percent values, including sub-1% progress', () => {
     expect(normaliseDriverRankProgress(70)).toBe(70);
-    expect(normaliseDriverRankProgress(0.42)).toBe(42);
+    expect(normaliseDriverRankProgress(0.42)).toBe(0.42);
     expect(normaliseDriverRankProgress(0)).toBe(0);
     expect(normaliseDriverRankProgress(150)).toBe(100);
   });
@@ -27,6 +27,11 @@ describe('driverRankVisualScore', () => {
   it('rejects Pro and unknown ranks', () => {
     expect(driverRankVisualScore('Pro', undefined, 10)).toBeUndefined();
     expect(driverRankVisualScore('Diamond', 1, 10)).toBeUndefined();
+  });
+
+  it('keeps sub-1% local progress as a percentage, not a fraction', () => {
+    // Silver 2 at 0.505% is 5.00505, not 5.50505 from scaling it to 50.505.
+    expect(driverRankVisualScore('Silver', 2, 0.505)).toBeCloseTo(500.505, 3);
   });
 });
 

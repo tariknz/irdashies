@@ -7,6 +7,26 @@ vi.mock('../../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+const fsGate = vi.hoisted(() => ({
+  path: undefined as string | undefined,
+  reads: 0,
+  gate: undefined as Promise<void> | undefined,
+}));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    readFile: (async (...args: Parameters<typeof actual.readFile>) => {
+      if (fsGate.path !== undefined && args[0] === fsGate.path) {
+        fsGate.reads += 1;
+        await fsGate.gate;
+      }
+      return actual.readFile(...args);
+    }) as typeof actual.readFile,
+  };
+});
+
 import {
   createLmuLocalRatingClient,
   type LmuLocalRatingClient,
@@ -131,6 +151,71 @@ describe('local rating client', () => {
 
     store.setJoker(at as number, false);
     expect(client.get('Alma#1234')).toBeDefined();
+  });
+
+  it('keeps other drivers rated when the player marks a joker', async () => {
+    await writeRace('r1.xml', 'Alma#1234', 1);
+    await writeRace('r2.xml', 'Alma#1234', 1);
+    await writeRace('r3.xml', 'Alma#1234', 1);
+
+    const store = createLmuLocalRatingStore(storageDir);
+    const client = createLmuLocalRatingClient({
+      storageDir,
+      store,
+      resultsDir,
+      now,
+      scanMinIntervalMs: 0,
+    });
+    await client.load();
+    await vi.waitFor(() => {
+      expect(client.get('Alma#1234')).toBeDefined();
+      expect(client.get('Pace Setter#1')).toBeDefined();
+    });
+
+    const at = store.playerOutcomes()?.[0]?.at;
+    store.setJoker(at as number, true);
+    expect(client.get('Alma#1234')).toBeUndefined();
+    expect(client.get('Pace Setter#1')).toBeDefined();
+  });
+
+  it('does not start another scan while the startup backfill is running', async () => {
+    await writeRace('r1.xml', 'Alma#1234', 1);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fsGate.path = path.join(resultsDir, 'r1.xml');
+    fsGate.reads = 0;
+    fsGate.gate = gate;
+    let clockNow = 1_000_000;
+    const store = createLmuLocalRatingStore(storageDir);
+    const client = createLmuLocalRatingClient({
+      storageDir,
+      store,
+      resultsDir,
+      now: () => clockNow,
+      scanMinIntervalMs: 30_000,
+    });
+
+    try {
+      await client.load();
+      await vi.waitFor(() => expect(fsGate.reads).toBe(1));
+      clockNow += 30_001;
+      client.request(['Alma#1234']);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(fsGate.reads).toBe(1);
+
+      release();
+      await vi.waitFor(() =>
+        expect(store.outcomes('Alma#1234')).toHaveLength(1)
+      );
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(store.outcomes('Alma#1234')).toHaveLength(1);
+    } finally {
+      release();
+      fsGate.path = undefined;
+      fsGate.gate = undefined;
+    }
   });
 
   it('joins on the trimmed name the live standings spell', async () => {
