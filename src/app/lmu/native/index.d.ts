@@ -324,4 +324,9 @@ export class NativeLmu {
    * over HTTP from the JS side and returns null for everything here.
    */
   readRest(path: string): string | null;
+  /**
+   * Revision of the latest recorded REST body for a path, incremented on each
+   * Rest record the tape applies; 0 when the path has never been recorded.
+   */
+  readRestRevision(path: string): number;
 }

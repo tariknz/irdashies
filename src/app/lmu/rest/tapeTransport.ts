@@ -4,6 +4,8 @@ import type { LmuRestResponse, LmuRestTransport } from './poller';
 export interface LmuTapeRestSource {
   /** The latest recorded body for a path, or null if the tape has none. */
   readRest: (path: string) => string | null;
+  /** Monotonic revision of the latest Rest record for a path, or 0. */
+  readRestRevision?: (path: string) => number;
 }
 
 /**
@@ -62,29 +64,54 @@ export function createLmuTapeRestTransport(
   source: LmuTapeRestSource
 ): LmuRestTransport {
   const served = new Map<string, string>();
-  const stale = new Map<string, string>();
+  const staleRevision = new Map<string, number>();
+  const staleBody = new Map<string, string>();
 
   const transport: LmuRestTransport = (
     path: string
   ): Promise<LmuRestResponse> => {
     let body: string | null;
+    let revision: number;
     try {
       body = source.readRest(path);
+      revision = source.readRestRevision?.(path) ?? 0;
     } catch {
       // A tape that cannot be read is not something to retry around; the
       // snapshot path will be reporting the same trouble far more loudly.
       return Promise.resolve({ ok: false, reason: 'network' });
     }
     if (body === null) return Promise.resolve({ ok: false, reason: 'pending' });
-    if (stale.get(path) === body) {
-      return Promise.resolve({ ok: false, reason: 'pending' });
+    if (source.readRestRevision) {
+      const since = staleRevision.get(path);
+      if (since !== undefined) {
+        if (revision <= since) {
+          return Promise.resolve({ ok: false, reason: 'pending' });
+        }
+        staleRevision.delete(path);
+      }
+    } else {
+      if (staleBody.get(path) === body) {
+        return Promise.resolve({ ok: false, reason: 'pending' });
+      }
+      staleBody.delete(path);
     }
-    stale.delete(path);
     served.set(path, body);
     return Promise.resolve(recordedFailure(body) ?? { ok: true, body });
   };
 
   transport.invalidate = (path: string) => {
+    if (source.readRestRevision) {
+      let revision = 0;
+      try {
+        revision = source.readRestRevision(path);
+      } catch {
+        // Treat an unreadable revision as the start of the tape.
+      }
+      // Only a Rest record appended after this boundary is fresh; a body
+      // already in the cache, even a changed one, may still be the old event.
+      staleRevision.set(path, revision);
+      return;
+    }
     const last = served.get(path);
     if (last === undefined) return;
     let current: string | null;
@@ -93,14 +120,13 @@ export function createLmuTapeRestTransport(
     } catch {
       current = null;
     }
-    // Keep the previous answer out until the tape records a new one. If the
-    // new session's record already landed before this boundary, serve it.
-    if (current === last) stale.set(path, last);
+    if (current === last) staleBody.set(path, last);
   };
 
   transport.reset = () => {
     served.clear();
-    stale.clear();
+    staleRevision.clear();
+    staleBody.clear();
   };
 
   return transport;

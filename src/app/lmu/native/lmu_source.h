@@ -1,6 +1,7 @@
 #ifndef IRDASHIES_LMU_SOURCE_H
 #define IRDASHIES_LMU_SOURCE_H
 
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -76,6 +77,13 @@ class LmuSource {
    * reproduce a REST-dependent session.
    */
   bool restBody(const std::string& path, std::string& out) const;
+
+  /**
+   * Revision of the latest recorded body for a path, incremented for every
+   * Rest record the tape applies. Lets a replay distinguish a fresh record
+   * from a body that was already cached at a session boundary.
+   */
+  bool restRevision(const std::string& path, std::uint64_t& out) const;
 
  private:
   struct Impl;

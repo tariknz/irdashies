@@ -118,6 +118,12 @@ bool LmuSource::restBody(const std::string& path, std::string& out) const {
   return false;
 }
 
+bool LmuSource::restRevision(const std::string& path, std::uint64_t& out) const {
+  (void)path;
+  (void)out;
+  return false;
+}
+
 bool LmuSource::isLive(const LMUObjectOut& snapshot) const {
   const auto window = reinterpret_cast<HWND>(
       static_cast<uintptr_t>(snapshot.generic.appInfo.mAppWindow));

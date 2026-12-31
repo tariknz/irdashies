@@ -88,6 +88,9 @@ struct LmuSource::Impl {
    * which is what the live poller would have been holding too.
    */
   std::map<std::string, std::string> restBodies;
+  /** Monotonic revision per path, incremented on every appended Rest record. */
+  std::map<std::string, std::uint64_t> restRevisions;
+  std::uint64_t nextRestRevision = 0;
 
   /** Reads the next snapshot record, skipping the bookkeeping ones. */
   bool advance() {
@@ -140,6 +143,7 @@ struct LmuSource::Impl {
       }
       if (kind == RecordKind::Rest) {
         restBodies[restPath] = restBody;
+        restRevisions[restPath] = ++nextRestRevision;
         continue;
       }
       // Any other kind is bookkeeping; keep reading.
@@ -191,6 +195,7 @@ void LmuSource::close() {
   // stays run out, rather than starting over the next time the bridge
   // reconnects.
   impl_->restBodies.clear();
+  impl_->restRevisions.clear();
 }
 
 bool LmuSource::capture(LMUObjectOut& out) {
@@ -231,6 +236,16 @@ bool LmuSource::capture(LMUObjectOut& out) {
 bool LmuSource::restBody(const std::string& path, std::string& out) const {
   const auto found = impl_->restBodies.find(path);
   if (found == impl_->restBodies.end()) return false;
+  out = found->second;
+  return true;
+}
+
+bool LmuSource::restRevision(
+    const std::string& path,
+    std::uint64_t& out) const
+{
+  const auto found = impl_->restRevisions.find(path);
+  if (found == impl_->restRevisions.end()) return false;
   out = found->second;
   return true;
 }
