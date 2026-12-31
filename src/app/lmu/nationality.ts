@@ -133,6 +133,12 @@ export interface UnknownNationality {
 export interface TeamNationalities {
   /** Flag code by driver name. */
   found: Map<string, string>;
+  /**
+   * Badge identifier by driver name, from the same payload's `badge` field.
+   * Every connected driver the server knows a badge for carries one, which
+   * makes this a local source for the badge column with no service involved.
+   */
+  badges: Map<string, string>;
   /** Drivers left without a flag, so the log can say why. */
   unknown: UnknownNationality[];
 }
@@ -155,8 +161,8 @@ const isAdminEntry = (entry: Record<string, unknown>): boolean => {
 };
 
 /**
- * Nationalities from LMU's own `/rest/multiplayer/teams`, keyed by driver
- * name, with the drivers it could not place.
+ * Nationalities and badges from LMU's own `/rest/multiplayer/teams`, keyed
+ * by driver name, with the drivers it could not place.
  *
  * The sim reports a nationality for every entry in a multiplayer session, so
  * a flag can be shown with no external service involved at all. Keyed by name
@@ -171,14 +177,27 @@ const isAdminEntry = (entry: Record<string, unknown>): boolean => {
  */
 export function readTeamNationalities(payload: unknown): TeamNationalities {
   const found = new Map<string, string>();
+  const badges = new Map<string, string>();
   const unknown: UnknownNationality[] = [];
-  if (!payload || typeof payload !== 'object') return { found, unknown };
+  if (!payload || typeof payload !== 'object')
+    return { found, badges, unknown };
   const drivers = (payload as Record<string, unknown>).drivers;
-  if (!drivers || typeof drivers !== 'object') return { found, unknown };
+  if (!drivers || typeof drivers !== 'object')
+    return { found, badges, unknown };
   for (const [name, entry] of Object.entries(drivers)) {
     if (!entry || typeof entry !== 'object') continue;
     const record = entry as Record<string, unknown>;
     if (isAdminEntry(record)) continue;
+    const badge = record.badge;
+    if (typeof badge === 'string') {
+      const id = badge.trim();
+      // LMU uses the literal "none" for a driver with no badge -- every
+      // driver in an online practice session carries it. Stored, it would
+      // look like a badge id the sprite sheet cannot draw.
+      if (id.length > 0 && id.toLowerCase() !== 'none') {
+        badges.set(name, id);
+      }
+    }
     const raw = record.nationality;
     const code = normaliseNationality(raw);
     if (code) found.set(name, code);
@@ -189,5 +208,5 @@ export function readTeamNationalities(payload: unknown): TeamNationalities {
       });
     }
   }
-  return { found, unknown };
+  return { found, badges, unknown };
 }

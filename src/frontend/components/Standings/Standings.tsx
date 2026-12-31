@@ -195,6 +195,13 @@ export const Standings = () => {
       ),
     [standings]
   );
+  const hasAnyLmuBadge = useMemo(
+    () =>
+      standings.some(([, classStandings]) =>
+        classStandings.some((result) => !!result.driver?.lmuRating?.badge)
+      ),
+    [standings]
+  );
   const manufacturerCountsByClass = useHeld(
     useManufacturerCounts(
       !!savedSettings?.classHeaderStyle?.manufacturerStats?.enabled
@@ -276,8 +283,8 @@ export const Standings = () => {
       // Per column: both sims fill `badge` -- an iRacing licence or an LMU
       // rank pair -- while iratingChange is iRacing's alone and lmuBadge is
       // LMU's. One flag per simulator could not say that, and hid LMU's ranks.
-      hiddenRatingColumns(simulator),
-    [simulator]
+      hiddenRatingColumns(simulator, hasAnyLmuBadge),
+    [simulator, hasAnyLmuBadge]
   );
 
   const orderedColumns = useMemo(

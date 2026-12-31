@@ -315,6 +315,7 @@ const garageNumber = (payload: unknown, key: string): number | undefined =>
 
 interface ParsedNationalities {
   codes: Record<string, string>;
+  badges: Record<string, string>;
   unknown: UnknownNationality[];
 }
 
@@ -341,27 +342,42 @@ const sameCodes = (
 const nationalities: LmuRestOutput = {
   id: 'nationalities',
   target: 'session',
-  /** The flags found and the drivers without one; nothing if neither. */
+  /**
+   * The badge each driver holds, from the same payload's `badge` field, keyed
+   * by the same names as the flags.
+   */
   parse: (payload): ParsedNationalities | undefined => {
-    const { found, unknown } = readTeamNationalities(payload);
-    if (found.size === 0 && unknown.length === 0) return undefined;
-    return { codes: Object.fromEntries(found), unknown };
+    const { found, badges, unknown } = readTeamNationalities(payload);
+    if (found.size === 0 && unknown.length === 0 && badges.size === 0) {
+      return undefined;
+    }
+    return {
+      codes: Object.fromEntries(found),
+      badges: Object.fromEntries(badges),
+      unknown,
+    };
   },
   /**
    * The body moves on nearly every poll -- each driver's isConnected flips
-   * constantly -- while the flags move only when the grid does. Republishing
-   * on the body would rebuild and broadcast the whole session every poll of a
-   * burst; this republishes only when a flag is gained, lost or changed.
+   * constantly -- while the flags move only when the grid does and a badge
+   * only when the server awards one. Republishing on the body would rebuild
+   * and broadcast the whole session every poll of a burst; this republishes
+   * only when a flag or a badge is gained, lost or changed.
    */
   unchanged: (data, value) => {
-    const { codes } = value as ParsedNationalities;
-    return (
+    const { codes, badges } = value as ParsedNationalities;
+    const flagsSettled =
       Object.keys(codes).length === 0 ||
-      sameCodes(data.session.nationalities, codes)
-    );
+      sameCodes(data.session.nationalities, codes);
+    const badgesSettled = sameCodes(data.session.badges ?? {}, badges);
+    return flagsSettled && badgesSettled;
   },
   apply: (data, value) => {
-    data.session.nationalities = (value as ParsedNationalities).codes;
+    const { codes, badges } = value as ParsedNationalities;
+    if (Object.keys(codes).length > 0) {
+      data.session.nationalities = codes;
+    }
+    data.session.badges = badges;
   },
   /**
    * Only the drivers who were not already without a flag in the last body, so

@@ -585,6 +585,30 @@ describe('mapLmuSession driver nationality', () => {
     expect(driver?.LmuRating?.countryCode).toBe('FR');
   });
 
+  it('attaches a badge on its own, with no country and no rating', () => {
+    const raw = fixture();
+    const s = mapLmuSession(raw, null, {
+      badges: { [nameOf(raw)]: 'sr-saint' },
+    });
+
+    const driver = s.DriverInfo.Drivers.find((d) => d.UserName === nameOf(raw));
+    expect(driver?.LmuRating).toEqual({ badge: 'sr-saint' });
+  });
+
+  it('gives the sim badge precedence over the rating service one', () => {
+    const raw = fixture();
+    const s = mapLmuSession(
+      raw,
+      null,
+      { badges: { [nameOf(raw)]: 'sr-saint' } },
+      () => ({ badge: 'from-service' })
+    );
+
+    const driver = s.DriverInfo.Drivers.find((d) => d.UserName === nameOf(raw));
+    expect(driver?.LmuRating?.badge).toBe('sr-saint');
+    expect(driver?.LmuRating?.countryCode).toBeUndefined();
+  });
+
   it('matches nationality when the teams payload differs only by case', () => {
     const raw = fixture();
     const name = nameOf(raw);

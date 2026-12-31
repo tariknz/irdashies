@@ -578,14 +578,75 @@ describe('multiplayer-teams task', () => {
     expect(task.burstMs).toBe(16_000);
   });
 
-  it('applies the flags it can read', () => {
+  it('applies the flags and badges it can read', () => {
     const { data } = apply('multiplayer-teams', {
       drivers: {
-        'Jean Dupont': { nationality: 'FR' },
+        'Jean Dupont': { nationality: 'FR', badge: 'sr-saint' },
         'Ana Kosova': { nationality: 'XKX' },
       },
     });
     expect(data.session.nationalities).toEqual({ 'Jean Dupont': 'FR' });
+    expect(data.session.badges).toEqual({ 'Jean Dupont': 'sr-saint' });
+  });
+
+  it('treats a changed badge as a change even when every flag already holds', () => {
+    const data = createLmuRestData();
+    const first = output().parse({
+      drivers: { 'Jean Dupont': { nationality: 'FR', badge: 'sr-clean' } },
+    });
+    output().apply(data, first);
+    expect(data.session.badges).toEqual({ 'Jean Dupont': 'sr-clean' });
+
+    const promoted = output().parse({
+      drivers: { 'Jean Dupont': { nationality: 'FR', badge: 'sr-saint' } },
+    });
+    expect(output().unchanged?.(data, promoted)).toBe(false);
+    output().apply(data, promoted);
+    expect(data.session.badges).toEqual({ 'Jean Dupont': 'sr-saint' });
+
+    const settled = output().parse({
+      drivers: { 'Jean Dupont': { nationality: 'FR', badge: 'sr-saint' } },
+    });
+    expect(output().unchanged?.(data, settled)).toBe(true);
+  });
+
+  it('keeps retained flags when only a badge changes', () => {
+    const data = createLmuRestData();
+    data.session.nationalities = { 'Jean Dupont': 'FR' };
+    const value = output().parse({
+      drivers: { 'Jean Dupont': { nationality: '', badge: 'sr-saint' } },
+    });
+
+    expect(output().unchanged?.(data, value)).toBe(false);
+    output().apply(data, value);
+    expect(data.session.nationalities).toEqual({ 'Jean Dupont': 'FR' });
+    expect(data.session.badges).toEqual({ 'Jean Dupont': 'sr-saint' });
+  });
+
+  it('detects the last badge being removed', () => {
+    const data = createLmuRestData();
+    data.session.badges = { 'Jean Dupont': 'sr-saint' };
+    const value = output().parse({
+      drivers: { 'Jean Dupont': { nationality: 'FR', badge: '' } },
+    });
+
+    expect(output().unchanged?.(data, value)).toBe(false);
+    output().apply(data, value);
+    expect(data.session.badges).toEqual({});
+  });
+
+  it('treats absent stored badges and incoming badges both empty as unchanged', () => {
+    const data = createLmuRestData();
+    const value = output().parse({
+      drivers: { 'Jean Dupont': { nationality: 'FR' } },
+    });
+
+    expect(output().unchanged?.(data, value)).toBe(false); // flags arrived
+    output().apply(data, value);
+    const again = output().parse({
+      drivers: { 'Jean Dupont': { nationality: 'FR' } },
+    });
+    expect(output().unchanged?.(data, again)).toBe(true);
   });
 
   it('reports each driver left without a flag, with what the sim sent', () => {
