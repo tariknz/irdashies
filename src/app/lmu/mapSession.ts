@@ -389,10 +389,12 @@ export function mapLmuSession(
   sessionIdentity?: LmuSessionIdentity,
   sectorBoundaries?: readonly number[] | null,
   /**
-   * The country saved for a driver, for when LMU does not give one now. Never
-   * asked for an AI entry: LMU names its AI after real people.
+   * The country saved for a driver, for an online grid where LMU gives none
+   * now. Never asked for an AI entry: LMU names its AI after real people.
    */
-  savedNationality?: (driverName: string) => string | undefined
+  savedNationality?: (driverName: string) => string | undefined,
+  /** The player's country offline, the only one shown there. */
+  ownNationality?: string
 ): Session {
   const trackLengthM = raw.lapDist;
   const playerDriver = raw.drivers.find((d) => d.isPlayer);
@@ -405,8 +407,10 @@ export function mapLmuSession(
   );
 
   // Keyed by the name the sim reports, which is the only handle
-  // /rest/multiplayer/teams gives us. Absent outside multiplayer.
-  const nationalities = rest?.nationalities;
+  // /rest/multiplayer/teams gives us. Online only: going offline leaves the
+  // last online grid's behind, and an AI can be named after someone on it.
+  const isOnline = (raw.gameMode ?? 0) !== 0;
+  const nationalities = isOnline ? rest?.nationalities : undefined;
   // Keyed by CarIdx, from /rest/watch/standings. Absent until that endpoint
   // has answered, which is what the entry-name parse below covers.
   const teamNames = rest?.teamNames;
@@ -420,6 +424,13 @@ export function mapLmuSession(
       control: d.control,
       isPlayer: d.isPlayer || d.id === ownSlot,
     });
+
+  const fallbackNationality = (d: Raw['drivers'][number]) => {
+    if (isOnline) {
+      return d.name && !isAiEntry(d) ? savedNationality?.(d.name) : undefined;
+    }
+    return d.isPlayer || d.id === ownSlot ? ownNationality : undefined;
+  };
 
   const drivers: Driver[] = raw.drivers.map((d) => ({
     CarIdx: d.id,
@@ -529,8 +540,7 @@ export function mapLmuSession(
     // `control === 1` only: an entry whose control the sim did not report
     // stays eligible rather than silently losing its rank.
     LmuRating: mergeRating(
-      lmuNationalityFor(nationalities, d.name) ??
-        (d.name && !isAiEntry(d) ? savedNationality?.(d.name) : undefined),
+      lmuNationalityFor(nationalities, d.name) ?? fallbackNationality(d),
       d.name && !isAiEntry(d) ? ratingFor?.(d.name) : undefined
     ),
   }));

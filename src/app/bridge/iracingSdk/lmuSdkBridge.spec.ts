@@ -85,6 +85,10 @@ const mapSessionSpy = vi.hoisted(() =>
  * bump its revision without any HTTP.
  */
 const restState = vi.hoisted(() => ({
+  transport: vi.fn<(path: string) => Promise<unknown>>(async () => ({
+    ok: false,
+    reason: 'refused',
+  })),
   data: { revision: 0, cells: {}, session: {} as Record<string, unknown> },
   poller: {
     setActive: vi.fn(),
@@ -382,7 +386,7 @@ vi.mock('../../lmu/rest/poller', () => ({
 }));
 
 vi.mock('../../lmu/rest/httpJson', () => ({
-  createLmuRestTransport: () => vi.fn(),
+  createLmuRestTransport: () => restState.transport,
 }));
 
 const createOverlayManager = () =>
@@ -782,6 +786,22 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     expect(nationalityState.flush).not.toHaveBeenCalled();
     bridge.stop();
     expect(nationalityState.flush).toHaveBeenCalledOnce();
+  });
+
+  it('shows the player the nationality in their LMU profile, unsaved', async () => {
+    restState.transport.mockResolvedValueOnce({
+      ok: true,
+      body: '{"name":"Ada Lovelace","nationality":"US"}',
+    });
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    await vi.waitFor(() =>
+      expect(mapSessionSpy.mock.calls.at(-1)?.[7]).toBe('US')
+    );
+    expect(nationalityState.learn).not.toHaveBeenCalled();
+    bridge.stop();
   });
 
   it('saves the nationalities of each new answer once', async () => {

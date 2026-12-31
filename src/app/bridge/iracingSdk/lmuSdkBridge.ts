@@ -95,6 +95,7 @@ import { createLmuTapeRatingClient } from '../../lmu/raceos/tapeRatings';
 import { createRaceosTransport } from '../../lmu/raceos/httpsJson';
 import { createTicketFetcher } from '../../lmu/raceos/ticket';
 import { RACEOS_ENABLED } from '../../lmu/raceos/enabled';
+import { createLmuOwnNationality } from '../../lmu/ownNationality';
 import { getLmuNationalities } from '../../storage/lmuNationalities';
 import {
   createDriverRatingCache,
@@ -536,6 +537,16 @@ export async function publishLmuSDKEvents(
   void savedNationalities?.load().then(() => {
     lastSessionSignature = null;
   });
+  // A tape does not hold it: the answer names the player.
+  const ownNationality = isTapeReplay
+    ? undefined
+    : createLmuOwnNationality({
+        transport: restTransport,
+        onChange: () => {
+          lastSessionSignature = null;
+        },
+        logger,
+      });
 
   const telemetryCallbacks = new Set<(value: Telemetry) => void>();
   const sessionCallbacks = new Set<(value: Session) => void>();
@@ -873,6 +884,7 @@ export async function publishLmuSDKEvents(
           delayMs: 0,
           rereadBody: true,
         });
+        ownNationality?.restart();
         // The same session picked up again keeps what it has learned so far,
         // and a placeholder for no track has nothing to throw away.
         if (sessionChange !== 'resumed' && sessionChange !== 'unnamed') {
@@ -899,6 +911,7 @@ export async function publishLmuSDKEvents(
         // nothing else about the grid moved, and an id already resolved,
         // remembered as a miss or in flight costs one set lookup to skip.
         ratingClient.request(gridUsernames(rawSession));
+        ownNationality?.observe(rawSession, tickTime);
         // Flags for an online grid: a burst of teams polls a second after a
         // driver arrives, until every driver on it has one or the burst runs
         // out. Offline, the watch never calls for one.
@@ -948,7 +961,8 @@ export async function publishLmuSDKEvents(
             (driverName) => ratingClient.get(driverName),
             sessionIdentity,
             sectorBoundaries.boundaries(),
-            savedNationalities?.get
+            savedNationalities?.get,
+            ownNationality?.get()
           );
           mapSessionMs = performance.now() - mapStartedAt;
           perfMetrics.markEnd('mapSession');
