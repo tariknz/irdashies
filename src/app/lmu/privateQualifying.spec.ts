@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { CarLeftRight } from '@irdashies/types';
 import type { LmuRawTelemetry } from './native';
 import { mapLmuTelemetry } from './mapTelemetry';
-import { lmuPrivateQualifying } from './privateQualifying';
+import {
+  isLaterInSameLmuEvent,
+  lmuPrivateQualifying,
+} from './privateQualifying';
 import { fixture } from './rawFixture';
 
 describe('lmuPrivateQualifying', () => {
@@ -79,5 +82,32 @@ describe('mapLmuTelemetry in a private qualifying', () => {
     const race = map(10, true);
     expect(race.LmuPrivateQualifying?.value[0]).toBe(false);
     expect(race.CarLeftRight.value[0]).toBeGreaterThan(CarLeftRight.Clear);
+  });
+});
+
+describe('isLaterInSameLmuEvent', () => {
+  const practice = {
+    trackName: 'Spa',
+    serverName: 'Server A',
+    gameMode: 2,
+    session: 1,
+  };
+
+  it('is true only when the event moves on to a later session', () => {
+    const qualifying = { ...practice, session: 5 };
+    expect(isLaterInSameLmuEvent(practice, qualifying)).toBe(true);
+    expect(isLaterInSameLmuEvent(qualifying, practice)).toBe(false);
+    expect(isLaterInSameLmuEvent(qualifying, qualifying)).toBe(false);
+    expect(isLaterInSameLmuEvent(undefined, qualifying)).toBe(false);
+  });
+
+  it.each([
+    { trackName: 'Monza' },
+    { serverName: 'Server B' },
+    { gameMode: 0 },
+  ])('is false for another event: %o', (other) => {
+    expect(
+      isLaterInSameLmuEvent(practice, { ...practice, session: 5, ...other })
+    ).toBe(false);
   });
 });

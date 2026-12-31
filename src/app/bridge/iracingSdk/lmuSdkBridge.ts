@@ -35,6 +35,10 @@ import {
 import { createLmuDataFreeze } from '../../lmu/dataFreeze';
 import { describeLmuGameState, type LmuGameState } from '../../lmu/gameState';
 import {
+  isLaterInSameLmuEvent,
+  type LmuEventStage,
+} from '../../lmu/privateQualifying';
+import {
   createLmuNationalityWatch,
   NATIONALITY_JOIN_DELAY_MS,
 } from '../../lmu/nationalityWatch';
@@ -609,8 +613,8 @@ export async function publishLmuSDKEvents(
     let unavailableSince: number | null = null;
     /** The session id moved and the snapshot naming it is not out yet. */
     let sessionDue = false;
-    /** The track the session settings were last asked for on. */
-    let settingsTrackName: string | undefined;
+    /** The session the session settings were last asked for in. */
+    let settingsStage: LmuEventStage | undefined;
     let lastSlowIterationLog = Number.NEGATIVE_INFINITY;
     let worstIteration = 0;
     let worstRead = 0;
@@ -834,10 +838,19 @@ export async function publishLmuSDKEvents(
         // The last event's setting must not hide the cars of this one. Until
         // LMU answers, everyone shows. Reread, since the answer can be the
         // same body as before.
-        if (settingsTrackName !== activeTrackName) {
-          settingsTrackName = activeTrackName;
+        const stage: LmuEventStage = {
+          trackName: raw.trackName,
+          serverName: raw.serverName,
+          gameMode: raw.gameMode,
+          session: raw.session,
+        };
+        if (
+          sessionChange !== 'resumed' &&
+          !isLaterInSameLmuEvent(settingsStage, stage)
+        ) {
           restData.session.privateQualifying = undefined;
         }
+        settingsStage = stage;
         restPoller.burst(LMU_SESSIONS_TASK_ID, {
           delayMs: 0,
           rereadBody: true,
