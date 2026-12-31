@@ -316,6 +316,7 @@ const garageNumber = (payload: unknown, key: string): number | undefined =>
 interface ParsedNationalities {
   codes: Record<string, string>;
   badges: Record<string, string>;
+  badgesReported: boolean;
   unknown: UnknownNationality[];
 }
 
@@ -347,13 +348,15 @@ const nationalities: LmuRestOutput = {
    * by the same names as the flags.
    */
   parse: (payload): ParsedNationalities | undefined => {
-    const { found, badges, unknown } = readTeamNationalities(payload);
+    const { found, badges, badgesReported, unknown } =
+      readTeamNationalities(payload);
     if (found.size === 0 && unknown.length === 0 && badges.size === 0) {
       return undefined;
     }
     return {
       codes: Object.fromEntries(found),
       badges: Object.fromEntries(badges),
+      badgesReported,
       unknown,
     };
   },
@@ -365,19 +368,22 @@ const nationalities: LmuRestOutput = {
    * only when a flag or a badge is gained, lost or changed.
    */
   unchanged: (data, value) => {
-    const { codes, badges } = value as ParsedNationalities;
+    const { codes, badges, badgesReported } = value as ParsedNationalities;
     const flagsSettled =
       Object.keys(codes).length === 0 ||
       sameCodes(data.session.nationalities, codes);
-    const badgesSettled = sameCodes(data.session.badges ?? {}, badges);
+    const badgesSettled =
+      !badgesReported || sameCodes(data.session.badges ?? {}, badges);
     return flagsSettled && badgesSettled;
   },
   apply: (data, value) => {
-    const { codes, badges } = value as ParsedNationalities;
+    const { codes, badges, badgesReported } = value as ParsedNationalities;
     if (Object.keys(codes).length > 0) {
       data.session.nationalities = codes;
     }
-    data.session.badges = badges;
+    if (badgesReported) {
+      data.session.badges = badges;
+    }
   },
   /**
    * Only the drivers who were not already without a flag in the last body, so

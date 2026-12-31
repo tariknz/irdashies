@@ -623,6 +623,25 @@ describe('multiplayer-teams task', () => {
     expect(data.session.badges).toEqual({ 'Jean Dupont': 'sr-saint' });
   });
 
+  it('keeps retained badges when a payload only reports flags', () => {
+    const data = createLmuRestData();
+    data.session.nationalities = { 'Jean Dupont': 'FR' };
+    data.session.badges = { 'Jean Dupont': 'sr-saint' };
+    const value = output().parse({
+      drivers: { 'Jean Dupont': { nationality: 'BE' } },
+    });
+
+    expect(output().unchanged?.(data, value)).toBe(false);
+    output().apply(data, value);
+    expect(data.session.nationalities).toEqual({ 'Jean Dupont': 'BE' });
+    expect(data.session.badges).toEqual({ 'Jean Dupont': 'sr-saint' });
+
+    const settled = output().parse({
+      drivers: { 'Jean Dupont': { nationality: 'BE' } },
+    });
+    expect(output().unchanged?.(data, settled)).toBe(true);
+  });
+
   it('detects the last badge being removed', () => {
     const data = createLmuRestData();
     data.session.badges = { 'Jean Dupont': 'sr-saint' };

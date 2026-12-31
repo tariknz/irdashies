@@ -139,6 +139,11 @@ export interface TeamNationalities {
    * makes this a local source for the badge column with no service involved.
    */
   badges: Map<string, string>;
+  /**
+   * True when at least one driver entry carried a `badge` field, so an empty
+   * map is an explicit removal rather than a payload without badge data.
+   */
+  badgesReported: boolean;
   /** Drivers left without a flag, so the log can say why. */
   unknown: UnknownNationality[];
 }
@@ -178,17 +183,19 @@ const isAdminEntry = (entry: Record<string, unknown>): boolean => {
 export function readTeamNationalities(payload: unknown): TeamNationalities {
   const found = new Map<string, string>();
   const badges = new Map<string, string>();
+  let badgesReported = false;
   const unknown: UnknownNationality[] = [];
   if (!payload || typeof payload !== 'object')
-    return { found, badges, unknown };
+    return { found, badges, badgesReported, unknown };
   const drivers = (payload as Record<string, unknown>).drivers;
   if (!drivers || typeof drivers !== 'object')
-    return { found, badges, unknown };
+    return { found, badges, badgesReported, unknown };
   for (const [name, entry] of Object.entries(drivers)) {
     if (!entry || typeof entry !== 'object') continue;
     const record = entry as Record<string, unknown>;
     if (isAdminEntry(record)) continue;
     const badge = record.badge;
+    if ('badge' in record) badgesReported = true;
     if (typeof badge === 'string') {
       const id = badge.trim();
       // LMU uses the literal "none" for a driver with no badge -- every
@@ -208,5 +215,5 @@ export function readTeamNationalities(payload: unknown): TeamNationalities {
       });
     }
   }
-  return { found, badges, unknown };
+  return { found, badges, badgesReported, unknown };
 }
