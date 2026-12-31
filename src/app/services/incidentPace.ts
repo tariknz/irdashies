@@ -32,6 +32,67 @@ function localSpeed(
 }
 
 export class IncidentPace {
+  // A provisional pace needs two independent passes. Retain the lower
+  // speed so one unusually fast sample cannot raise the crash threshold.
+  private sections = new Map<
+    number,
+    { first: Int32Array; speed: Float32Array; confirmed: Uint8Array }
+  >();
+  private conditions = 0;
+
+  reset() {
+    this.sections.clear();
+    this.update(undefined);
+  }
+
+  observe(
+    car: number,
+    classId: number,
+    pct: number,
+    length: number,
+    wetness: number,
+    speed: number
+  ) {
+    if (wetness !== this.conditions) {
+      this.sections.clear();
+      this.conditions = wetness;
+    }
+    if (
+      classId <= 0 ||
+      wetness <= 0 ||
+      !(pct >= 0 && pct < 1) ||
+      !(speed >= 60 && speed < 400) ||
+      !(length > 0 && length <= 100000)
+    )
+      return;
+    let section = this.sections.get(classId);
+    if (!section) {
+      const n = Math.ceil(length / 50);
+      section = {
+        first: new Int32Array(n).fill(-1),
+        speed: new Float32Array(n),
+        confirmed: new Uint8Array(n),
+      };
+      this.sections.set(classId, section);
+    }
+    const i = Math.floor(pct * section.speed.length);
+    if (section.confirmed[i]) return;
+    if (section.first[i] === -1) {
+      section.first[i] = car;
+      section.speed[i] = speed;
+    } else if (section.first[i] !== car) {
+      section.speed[i] = Math.min(section.speed[i], speed);
+      section.confirmed[i] = 1;
+    }
+  }
+
+  private provisional(classId: number, pct: number, wetness: number) {
+    const section = this.sections.get(classId);
+    if (!section || wetness !== this.conditions) return 0;
+    const i = Math.floor(pct * section.speed.length);
+    return section.confirmed[i] ? section.speed[i] : 0;
+  }
+
   private source?: ReferenceLapsSnapshot;
   private personal = new Map<number, ReferenceLap>();
   private wet = new Map<number, ReferenceLap>();
@@ -50,13 +111,15 @@ export class IncidentPace {
     classId: number,
     pct: number,
     length: number,
-    wetness: number
+    wetness: number,
+    allowProvisional = true
   ) {
     return (
       localSpeed(this.personal.get(car), pct, length, wetness) ||
       (wetness > 1
         ? localSpeed(this.wet.get(classId), pct, length, wetness)
-        : localSpeed(this.classes.get(classId), pct, length, wetness))
+        : localSpeed(this.classes.get(classId), pct, length, wetness)) ||
+      (allowProvisional ? this.provisional(classId, pct, wetness) : 0)
     );
   }
 }
