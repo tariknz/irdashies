@@ -387,7 +387,12 @@ export function mapLmuSession(
    * change on every other tick.
    */
   sessionIdentity?: LmuSessionIdentity,
-  sectorBoundaries?: readonly number[] | null
+  sectorBoundaries?: readonly number[] | null,
+  /**
+   * The country saved for a driver, for when LMU does not give one now. Never
+   * asked for an AI entry: LMU names its AI after real people.
+   */
+  savedNationality?: (driverName: string) => string | undefined
 ): Session {
   const trackLengthM = raw.lapDist;
   const playerDriver = raw.drivers.find((d) => d.isPlayer);
@@ -524,7 +529,8 @@ export function mapLmuSession(
     // `control === 1` only: an entry whose control the sim did not report
     // stays eligible rather than silently losing its rank.
     LmuRating: mergeRating(
-      lmuNationalityFor(nationalities, d.name),
+      lmuNationalityFor(nationalities, d.name) ??
+        (d.name && !isAiEntry(d) ? savedNationality?.(d.name) : undefined),
       d.name && !isAiEntry(d) ? ratingFor?.(d.name) : undefined
     ),
   }));

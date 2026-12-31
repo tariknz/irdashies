@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   deriveLmuShiftLightRpm,
   lmuGripRubber,
@@ -613,6 +613,54 @@ describe('mapLmuSession driver nationality', () => {
 
     const driver = s.DriverInfo.Drivers.find((d) => d.UserName === name);
     expect(driver?.LmuRating?.countryCode).toBe('DE');
+  });
+
+  describe('with a saved country', () => {
+    const saved = vi.fn(() => 'IT');
+    const countryOf = (
+      raw: ReturnType<typeof fixture>,
+      nationalities?: Record<string, string>
+    ) =>
+      mapLmuSession(
+        raw,
+        null,
+        { nationalities },
+        undefined,
+        undefined,
+        undefined,
+        saved
+      ).DriverInfo.Drivers.find((d) => d.UserName === nameOf(raw))?.LmuRating
+        ?.countryCode;
+    const controlled = (control: number, isPlayer: boolean) => {
+      const raw = fixture();
+      const [first, ...others] = raw.drivers;
+      return {
+        ...raw,
+        playerHasVehicle: false,
+        drivers: [
+          { ...first, control, isPlayer },
+          ...others.map((d) => ({ ...d, isPlayer: false })),
+        ],
+      };
+    };
+
+    it('shows it for a driver LMU gives none for, online or not', () => {
+      expect(countryOf(controlled(2, false), {})).toBe('IT');
+      expect(countryOf(controlled(0, true))).toBe('IT');
+    });
+
+    it('shows what LMU gives now instead', () => {
+      const raw = controlled(2, false);
+      expect(countryOf(raw, { [nameOf(raw)]: 'FR' })).toBe('FR');
+    });
+
+    it('never shows it for an AI, which may be named after a real driver', () => {
+      expect(countryOf(controlled(1, false))).toBeUndefined();
+    });
+
+    it('shows the player theirs while the AI holds their car', () => {
+      expect(countryOf(controlled(1, true))).toBe('IT');
+    });
   });
 
   it('prefers an exact name over a case-folded one', () => {

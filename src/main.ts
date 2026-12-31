@@ -91,6 +91,7 @@ import {
   flushSettingsWindowBoundsOnShutdown,
 } from './app/storage/settingsWindowBounds';
 import { flushSimulatorUsageOnShutdown } from './app/storage/simulatorUsage';
+import { flushLmuNationalitiesOnShutdown } from './app/storage/lmuNationalities';
 import { flushJsonFileStoresOnShutdown } from './app/lmu/jsonFileStore';
 import { setupChromiumFlagsBridge } from './app/bridge/chromiumFlagsBridge';
 import { getHiddenWidgets } from './app/widgetVisibility';
@@ -994,6 +995,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
       flushStorageWritesOnShutdown(),
       flushSettingsWindowBoundsOnShutdown(),
       flushSimulatorUsageOnShutdown(),
+      flushLmuNationalitiesOnShutdown(),
       flushJsonFileStoresOnShutdown(),
     ]);
   },

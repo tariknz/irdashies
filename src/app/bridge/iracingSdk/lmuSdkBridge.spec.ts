@@ -65,6 +65,14 @@ const ratingState = vi.hoisted(() => ({
   networkBuilt: false,
 }));
 
+/** Stands in for the saved nationalities, which have their own spec. */
+const nationalityState = vi.hoisted(() => ({
+  load: vi.fn(async () => undefined),
+  get: vi.fn(() => undefined),
+  learn: vi.fn(),
+  flush: vi.fn(async () => undefined),
+}));
+
 /** Shared so a spec can read the arguments the session mapper was given. */
 const mapSessionSpy = vi.hoisted(() =>
   vi.fn<(...args: unknown[]) => { drivers: []; DriverInfo: { Drivers: [] } }>(
@@ -335,6 +343,11 @@ vi.mock('../../lmu/raceos/ticket', () => ({
 // Keeps the rating cache off the filesystem.
 vi.mock('../../storage/driverRatings', () => ({
   createDriverRatingCache: () => ratingState.cache,
+}));
+
+// Keeps the saved nationalities off the filesystem.
+vi.mock('../../storage/lmuNationalities', () => ({
+  getLmuNationalities: () => nationalityState,
 }));
 
 vi.mock('../../lmu/raceos/tapeRatings', () => ({
@@ -749,6 +762,55 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     await vi.waitFor(() =>
       expect(sessionPublishCount(overlayManager)).toBeGreaterThan(afterFirst)
     );
+    bridge.stop();
+  });
+
+  it('shows the saved nationalities, republishing once they are read', async () => {
+    let read: (value: undefined) => void = () => undefined;
+    nationalityState.load.mockReturnValueOnce(
+      new Promise<undefined>((resolve) => (read = resolve))
+    );
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+    expect(mapSessionSpy.mock.calls.at(-1)?.[6]).toBe(nationalityState.get);
+
+    read(undefined);
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(2));
+    expect(nationalityState.flush).not.toHaveBeenCalled();
+    bridge.stop();
+    expect(nationalityState.flush).toHaveBeenCalledOnce();
+  });
+
+  it('saves the nationalities of each new answer once', async () => {
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+    expect(nationalityState.learn).not.toHaveBeenCalled();
+
+    const nationalities = { 'Ada Lovelace': 'GB' };
+    restState.data.session = { nationalities };
+    restState.data.revision += 1;
+    await vi.waitFor(() =>
+      expect(nationalityState.learn).toHaveBeenCalledWith(nationalities)
+    );
+
+    // Another setting changes, then LMU goes away: neither is an answer.
+    const published = sessionPublishCount(overlayManager);
+    restState.data.session = { nationalities, timeScale: 6 };
+    restState.data.revision += 1;
+    await vi.waitFor(() =>
+      expect(sessionPublishCount(overlayManager)).toBeGreaterThan(published)
+    );
+    restState.data.session = {};
+    restState.data.revision += 1;
+    await vi.waitFor(() =>
+      expect(sessionPublishCount(overlayManager)).toBeGreaterThan(published + 1)
+    );
+    expect(nationalityState.learn).toHaveBeenCalledOnce();
     bridge.stop();
   });
 
@@ -1532,6 +1594,10 @@ describe('publishLmuSDKEvents rating source on a tape replay', () => {
     // No cache either: there is nothing worth persisting from a replay, and
     // loading one would let a live session's ratings into a tape's standings.
     expect(ratingState.cache.load).not.toHaveBeenCalled();
+
+    // Nor the saved nationalities, for the same reason.
+    expect(nationalityState.load).not.toHaveBeenCalled();
+    expect(mapSessionSpy.mock.calls.at(-1)?.[6]).toBeUndefined();
 
     bridge.stop();
     expect(ratingState.cache.flush).not.toHaveBeenCalled();
