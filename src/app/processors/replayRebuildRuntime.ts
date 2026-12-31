@@ -13,6 +13,7 @@ import type { ChannelBus } from '../bridge/channelBus';
 import type { IrSdkSourceBridge } from '@irdashies/types';
 import { IncidentProcessor } from './IncidentProcessor';
 import { LapHistoryProcessor } from './LapHistoryProcessor';
+import { ReferenceLapProcessor } from './ReferenceLapProcessor';
 import { PitStopProcessor } from './PitStopProcessor';
 import { MAX_INCIDENTS_PER_SESSION } from '../eventHistory';
 import { REBUILD_SPEEDS } from './rebuildSpeeds';
@@ -103,6 +104,7 @@ export class ReplayRebuildRuntime {
   private finishing?: Promise<Error | undefined>;
   private eventId = '';
   private sweepLapProc: LapHistoryProcessor | null = null;
+  private sweepReferences: ReferenceLapProcessor | null = null;
   private sweepPitProc: PitStopProcessor | null = null;
   private sweepIncidentProc: IncidentProcessor | null = null;
 
@@ -190,6 +192,7 @@ export class ReplayRebuildRuntime {
       this.onSourceChanged();
     this.currentSession = session;
     if (this.sweepLapProc) this.sweepLapProc.init(session);
+    this.sweepReferences?.init(session);
     if (this.sweepPitProc) this.sweepPitProc.init(session);
     if (this.sweepIncidentProc) this.sweepIncidentProc.init(session);
   }
@@ -459,13 +462,20 @@ export class ReplayRebuildRuntime {
 
     this.sweepLapProc = new LapHistoryProcessor();
     this.sweepPitProc = new PitStopProcessor();
+    // Rebuild from the swept session only. Never read or replace live laps.
+    this.sweepReferences = new ReferenceLapProcessor({
+      load: () => null,
+      save: () => undefined,
+    });
     this.sweepIncidentProc = new IncidentProcessor({
+      referenceLaps: () => this.sweepReferences?.snapshot(),
       thresholds: progress.thresholds,
     });
 
     if (this.currentSession) {
       this.sweepLapProc.init(this.currentSession);
       this.sweepPitProc.init(this.currentSession);
+      this.sweepReferences.init(this.currentSession);
       this.sweepIncidentProc.init(this.currentSession);
     }
 
@@ -515,6 +525,7 @@ export class ReplayRebuildRuntime {
     if (sessionNum === targetSession) {
       this.sweepLapProc?.onFrame(frame);
       this.sweepPitProc?.onFrame(frame);
+      this.sweepReferences?.onFrame(frame);
       this.sweepIncidentProc?.onFrame(frame);
       for (const incident of this.sweepIncidentProc?.snapshot() ?? []) {
         this.recordIncident(st.progress, incident);
@@ -564,6 +575,7 @@ export class ReplayRebuildRuntime {
     logger.info(`[ReplayRebuild] Sweep done session ${targetSession}`);
 
     this.sweepLapProc = null;
+    this.sweepReferences = null;
     this.sweepPitProc = null;
     this.sweepIncidentProc = null;
     this.advanceToNextSession(st, seekNext);
@@ -673,6 +685,7 @@ export class ReplayRebuildRuntime {
     const { sessionNums, currentSessionIdx, progress } = this.state;
     logger.info(`[ReplayRebuild] Interrupted: ${reason}`);
     this.sweepLapProc = null;
+    this.sweepReferences = null;
     this.sweepPitProc = null;
     this.sweepIncidentProc = null;
     this.state = {
@@ -689,6 +702,7 @@ export class ReplayRebuildRuntime {
   private reset(): void {
     this.finishing = undefined;
     this.sweepLapProc = null;
+    this.sweepReferences = null;
     this.sweepPitProc = null;
     this.sweepIncidentProc = null;
     this.state = { kind: 'idle' };

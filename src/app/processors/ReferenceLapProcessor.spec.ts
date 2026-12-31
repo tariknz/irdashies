@@ -38,6 +38,21 @@ const runCleanLap = (
 };
 
 describe('ReferenceLapProcessor', () => {
+  it('retains a wet class reference even when a much faster dry lap exists', () => {
+    const dry = { startTime: 0, finishTime: 40 } as never;
+    const save = vi.fn();
+    const processor = new ReferenceLapProcessor({ load: () => dry, save });
+    processor.init(session());
+    runCleanLap(processor, (pct, time) =>
+      Object.assign(frame(pct, time), { TrackWetness: { value: [4] } })
+    );
+    expect(processor.snapshot().wetClassLaps?.[0][1].trackWetness).toBe(4);
+    expect(processor.snapshot().persistedLaps).toEqual([[12, dry]]);
+    expect(save).not.toHaveBeenCalled();
+    processor.onLifecycle({ type: 'sessionNumChange' });
+    expect(processor.snapshot().wetClassLaps).toBeUndefined();
+  });
+
   it('promotes and persists a complete clean lap', () => {
     const save = vi.fn();
     const processor = new ReferenceLapProcessor({ load: () => null, save });

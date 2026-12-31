@@ -95,6 +95,7 @@ export class ChannelBus {
   private readonly onDeliver?: (rendererId: number, channel: string) => void;
   private readonly deliveryEnabled: boolean;
   private readonly subscriptions = new Map<string, Map<number, Subscription>>();
+  private readonly localReaders = new Map<ChannelName, number>();
   private readonly latestSnapshots = new Map<string, unknown>();
   private readonly publicationCounts = new Map<string, number>();
   private readonly deliveryCounts = new Map<string, number>();
@@ -280,10 +281,31 @@ export class ChannelBus {
     }
   }
 
+  /** Main-process readers keep a snapshot active without an IPC target. */
+  retainSnapshot<K extends ChannelName>(channel: K) {
+    if (this.definition(channel).kind !== 'snapshot')
+      throw new Error('Expected snapshot');
+    this.localReaders.set(channel, (this.localReaders.get(channel) ?? 0) + 1);
+    this.notifySubscriberCount(channel);
+    let released = false;
+    return {
+      read: () =>
+        this.latestSnapshots.get(channel) as ChannelPayloads[K] | undefined,
+      release: () => {
+        if (released) return;
+        released = true;
+        const count = this.localReaders.get(channel) ?? 0;
+        if (count <= 1) this.localReaders.delete(channel);
+        else this.localReaders.set(channel, count - 1);
+        this.notifySubscriberCount(channel);
+      },
+    };
+  }
+
   subscriberCount(channel: string): number {
     const subscribers = this.subscriptions.get(channel);
-    if (!subscribers) return 0;
-    let count = 0;
+    let count = this.localReaders.get(channel as ChannelName) ?? 0;
+    if (!subscribers) return count;
     for (const subscription of subscribers.values()) {
       if (subscription.active) count += 1;
     }
@@ -291,7 +313,10 @@ export class ChannelBus {
   }
 
   registeredSubscriberCount(channel: string): number {
-    return this.subscriptions.get(channel)?.size ?? 0;
+    return (
+      (this.subscriptions.get(channel)?.size ?? 0) +
+      (this.localReaders.get(channel as ChannelName) ?? 0)
+    );
   }
 
   /**
@@ -355,6 +380,7 @@ export class ChannelBus {
     this.publicationCounts.clear();
     this.deliveryCounts.clear();
     this.latestSnapshots.clear();
+    this.localReaders.clear();
   }
 
   private definition(channel: string): ChannelDefinition {

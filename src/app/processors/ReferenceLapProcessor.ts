@@ -54,10 +54,12 @@ const createLap = (
   interval: number,
   sessionTime: number,
   trackPct: number,
-  clean: boolean
+  clean: boolean,
+  trackWetness: number
 ): ReferenceLap => ({
   startTime: trackPct <= interval ? sessionTime : Number.MAX_SAFE_INTEGER,
   finishTime: -1,
+  trackWetness,
   times: new Float32Array(pointsCount),
   pointPos: new Float32Array(pointsCount).fill(-1),
   tangents: new Float32Array(pointsCount),
@@ -120,6 +122,7 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
   readonly tickRateHz = 'event';
 
   private activeLaps = new Map<number, ReferenceLap>();
+  private wetClassLaps = new Map<number, ReferenceLap>();
   private bestLaps = new Map<number, ReferenceLap>();
   private persistedLaps = new Map<number, ReferenceLap>();
   private loadedClassIds = new Set<number>();
@@ -163,6 +166,7 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
     this.interval = Number.parseFloat((1 / this.pointsCount).toFixed(6));
     this.activeLaps.clear();
     this.bestLaps.clear();
+    this.wetClassLaps.clear();
     this.persistedLaps.clear();
     this.loadedClassIds.clear();
     this.loadPersistedForDrivers(session.DriverInfo?.PaceCarIdx ?? -1);
@@ -180,6 +184,7 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
       this.resetSession(sessionNum);
     }
     this.sessionNum = sessionNum;
+    const wetness = numericValue(frame, 'TrackWetness') ?? 0;
     const distances = frame.CarIdxLapDistPct?.value;
     const pitRoad = frame.CarIdxOnPitRoad?.value;
     const sessionTime = numericValue(frame, 'SessionTime');
@@ -224,11 +229,13 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
             this.interval,
             sessionTime,
             trackPct,
-            clean
+            clean,
+            wetness
           )
         );
         continue;
       }
+      if (active.trackWetness !== wetness) active.trackWetness = -1;
       if (active.lastTrackedPct > 0.95 && trackPct < 0.05) {
         active.finishTime = sessionTime;
         this.promote(driver, active);
@@ -239,7 +246,8 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
             this.interval,
             sessionTime,
             trackPct,
-            clean
+            clean,
+            wetness
           )
         );
         continue;
@@ -300,6 +308,19 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
     const persistedTime = persisted
       ? persisted.finishTime - persisted.startTime
       : null;
+    // A wet lap may be far slower than the dry class record. Keep one
+    // complete lap per class at the latest wetness without changing Relative.
+    if (classId > 0 && (lap.trackWetness ?? 0) > 1) {
+      const old = this.wetClassLaps.get(classId);
+      if (
+        !old ||
+        old.trackWetness !== lap.trackWetness ||
+        lapTime < old.finishTime - old.startTime
+      ) {
+        this.wetClassLaps.set(classId, lap);
+        this.publish();
+      }
+    }
     if (persistedTime && persistedTime / lapTime < VALID_PACE_RATIO) return;
     const best = this.bestLaps.get(driver.CarIdx);
     const bestTime = best ? best.finishTime - best.startTime : null;
@@ -364,12 +385,14 @@ export class ReferenceLapProcessor implements TelemetryProcessor<ReferenceLapsSn
   private resetSession(sessionNum: number | null): void {
     this.activeLaps.clear();
     this.bestLaps.clear();
+    this.wetClassLaps.clear();
     this.sessionNum = sessionNum;
     this.publish();
   }
 
   private publish(): void {
     this.latest = {
+      wetClassLaps: this.wetClassLaps.size ? [...this.wetClassLaps] : undefined,
       bestLaps: [...this.bestLaps],
       persistedLaps: [...this.persistedLaps],
       sessionNum: this.sessionNum,

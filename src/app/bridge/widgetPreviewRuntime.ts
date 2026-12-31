@@ -48,7 +48,9 @@ export function createWidgetPreviewRuntime(
         countsAvailable: true,
       });
   });
-  const incidents = new IncidentProcessor();
+  const incidents = new IncidentProcessor({
+    referenceLaps: () => host.snapshot('reference-laps.snapshot'),
+  });
   let pitStopsVersion = -1;
   host.enterSession(false);
   bus.publish('session.lifecycle', { type: 'enter', replay: false });

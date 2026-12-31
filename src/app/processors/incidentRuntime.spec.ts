@@ -44,6 +44,24 @@ const PIT_STEP = 0.4;
 const newMetrics = () => ({ markStart: vi.fn(), markEnd: vi.fn() });
 
 describe('IncidentRuntime', () => {
+  it('holds local demand for Relative only while Gantry is enabled', () => {
+    const bus = new ChannelBus();
+    const runtime = new IncidentRuntime(
+      bus,
+      createSessionLifecycle(),
+      newMetrics(),
+      { save: vi.fn() }
+    );
+    const count = () => bus.subscriberCount('reference-laps.snapshot');
+    expect(count()).toBe(1);
+    runtime.updateEnabled(false);
+    expect(count()).toBe(0);
+    runtime.updateEnabled(true);
+    expect(count()).toBe(1);
+    runtime.dispose();
+    expect(count()).toBe(0);
+  });
+
   it('keeps incidents through a seek and clears them on going live in an earlier phase', () => {
     const lifecycle = createSessionLifecycle();
     const bus = new ChannelBus();
