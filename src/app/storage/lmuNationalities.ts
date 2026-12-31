@@ -178,16 +178,17 @@ const decodeCountry = (code: number): string | undefined =>
       )
     : SUBDIVISIONS[code - 26 * 26];
 
-const find = ({ keys, codes }: NationalityTable, key: number) => {
+/** Where a driver is in the table, or -1. */
+const find = ({ keys }: NationalityTable, key: number): number => {
   let low = 0;
   let high = keys.length - 1;
   while (low <= high) {
     const middle = (low + high) >> 1;
-    if (keys[middle] === key) return codes[middle];
+    if (keys[middle] === key) return middle;
     if (keys[middle] < key) low = middle + 1;
     else high = middle - 1;
   }
-  return undefined;
+  return -1;
 };
 
 /** Puts a driver last, dropping the first one over the limit. */
@@ -209,20 +210,34 @@ export interface LmuNationalities {
   get(name: string): string | undefined;
   /** Takes the countries LMU gives now, by driver name. */
   learn(countries: Readonly<Record<string, string>>): void;
-  /** Writes any pending change now. */
+  /** Writes any pending change now, and who was seen last. */
   flush(): Promise<void>;
 }
 
 export const createLmuNationalities = (filePath: string): LmuNationalities => {
   let saved = NO_DRIVERS;
   let loading: Promise<void> | undefined;
-  /** Learned since the file was read, so newer than `saved`. */
+  /**
+   * Drivers `saved` does not have, last seen at the end. Never one of both, so
+   * dropping one from here cannot bring an older country back.
+   */
   const learned = new Map<number, number>();
   /** Seen since the last write, so the file can keep them in that order. */
   let seen = new Map<number, number>();
   let failureLogged = false;
 
-  const lookUp = (key: number) => learned.get(key) ?? find(saved, key);
+  const lookUp = (key: number): number | undefined => {
+    const at = find(saved, key);
+    return at < 0 ? learned.get(key) : saved.codes[at];
+  };
+
+  /** Notes a driver as the last one seen, with the country to keep. */
+  const keep = (key: number, code: number) => {
+    const at = find(saved, key);
+    if (at < 0) setLast(learned, key, code);
+    else saved.codes[at] = code;
+    setLast(seen, key, code);
+  };
 
   const writer = createDebouncedWrite(
     WRITE_DELAY_MS,
@@ -239,7 +254,10 @@ export const createLmuNationalities = (filePath: string): LmuNationalities => {
           },
         });
       } catch (error) {
-        seen = new Map([...batch, ...seen]);
+        // Under what was seen during the attempt, which is newer.
+        const newer = seen;
+        seen = batch;
+        for (const [key, code] of newer) setLast(seen, key, code);
         throw error;
       }
     },
@@ -258,6 +276,13 @@ export const createLmuNationalities = (filePath: string): LmuNationalities => {
       }).then(
         (table) => {
           saved = table ?? NO_DRIVERS;
+          // What was learned while the file was read is newer than the file.
+          for (const [key, code] of learned) {
+            const at = find(saved, key);
+            if (at < 0) continue;
+            saved.codes[at] = code;
+            learned.delete(key);
+          }
           logger.info(
             `[LmuNationalities] ${saved.keys.length} drivers' nationalities loaded`
           );
@@ -270,7 +295,7 @@ export const createLmuNationalities = (filePath: string): LmuNationalities => {
       const key = nationalityKey(name);
       const code = lookUp(key);
       if (code === undefined) return undefined;
-      setLast(seen, key, code);
+      keep(key, code);
       return decodeCountry(code);
     },
 
@@ -288,16 +313,18 @@ export const createLmuNationalities = (filePath: string): LmuNationalities => {
       let changed = false;
       for (const [key, code] of answer) {
         if (code === null) continue;
-        if (lookUp(key) !== code) {
-          setLast(learned, key, code);
-          changed = true;
-        }
-        setLast(seen, key, code);
+        if (lookUp(key) !== code) changed = true;
+        keep(key, code);
       }
       if (changed) writer.schedule();
     },
 
-    flush: () => writer.flush(),
+    flush() {
+      // A lookup alone starts no write, but the order it changes decides who
+      // is dropped once the file is full, so it is saved here.
+      if (seen.size > 0) writer.schedule();
+      return writer.flush();
+    },
   };
 };
 

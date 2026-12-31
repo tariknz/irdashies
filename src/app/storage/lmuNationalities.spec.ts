@@ -159,22 +159,102 @@ describe('LMU nationalities', () => {
     expect(await afterRestart('Ada Lovelace')).toEqual(['GB']);
   });
 
-  it('writes nothing for a grid it already knows', async () => {
+  it('writes nothing for a grid it already knows, until it is flushed', async () => {
     const store = await opened();
     store.learn(grid(3));
     await store.flush();
     const post = vi.spyOn(Worker.prototype, 'postMessage');
+    vi.useFakeTimers();
     try {
       store.learn(grid(3));
-      await store.flush();
-      const again = await opened();
-      post.mockClear();
-      again.learn(grid(3));
-      await again.flush();
+      store.get('Driver 0');
+      await vi.advanceTimersByTimeAsync(60_000);
       expect(post).not.toHaveBeenCalled();
+      vi.useRealTimers();
+      await store.flush();
+      expect(post).toHaveBeenCalledOnce();
+      await store.flush();
+      expect(post).toHaveBeenCalledOnce();
     } finally {
+      vi.useRealTimers();
       post.mockRestore();
     }
+  });
+
+  it('remembers after a restart who was only looked up', async () => {
+    const store = await opened();
+    store.learn(grid(MAX_NATIONALITIES));
+    await store.flush();
+    const looking = await opened();
+    looking.get('Driver 0');
+    await looking.flush();
+
+    const next = await opened();
+    next.learn({ Newcomer: 'IT' });
+    await next.flush();
+    expect(await afterRestart('Driver 0', 'Driver 1')).toEqual([
+      'FR',
+      undefined,
+    ]);
+  });
+
+  it('never goes back to an older country, however many drivers come', async () => {
+    const first = await opened();
+    first.learn(grid(MAX_NATIONALITIES));
+    await first.flush();
+
+    const store = await opened();
+    store.learn({ 'Driver 0': 'IT' });
+    store.learn(grid(MAX_NATIONALITIES - 1, 'DE', 1));
+    await store.flush();
+    expect(store.get('Driver 0')).toBe('IT');
+    store.learn(grid(MAX_NATIONALITIES, 'ES', MAX_NATIONALITIES));
+    await store.flush();
+    expect(store.get('Driver 0')).toBe('IT');
+    await store.flush();
+    expect(await afterRestart('Driver 0')).toEqual(['IT']);
+  });
+
+  it('keeps what LMU said while the file was being read', async () => {
+    const first = await opened();
+    first.learn({ 'Ada Lovelace': 'FR', other: 'IT' });
+    await first.flush();
+
+    const store = createLmuNationalities(filePath);
+    const loading = store.load();
+    store.learn({ 'Ada Lovelace': 'GB' });
+    await loading;
+    expect(store.get('Ada Lovelace')).toBe('GB');
+    expect(store.get('other')).toBe('IT');
+    store.learn({ 'Ada Lovelace': 'DE' });
+    expect(store.get('Ada Lovelace')).toBe('DE');
+  });
+
+  it('keeps who was seen during a write that failed', async () => {
+    const first = await opened();
+    first.learn(grid(MAX_NATIONALITIES));
+    await first.flush();
+
+    const store = await opened();
+    const moved = `${filePath}.moved`;
+    await fsp.rename(filePath, moved);
+    // A folder in the file's place: it can be neither read nor replaced.
+    await fsp.mkdir(filePath);
+    store.learn(grid(MAX_NATIONALITIES, 'DE'));
+    const failing = store.flush();
+    store.get('Driver 0');
+    await failing;
+    expect(logger.warn).toHaveBeenCalledOnce();
+    await fsp.rmdir(filePath);
+    await fsp.rename(moved, filePath);
+
+    store.learn({ Newcomer: 'IT' });
+    await store.flush();
+    expect(await afterRestart('Driver 0', 'Driver 1', 'Newcomer')).toEqual([
+      'DE',
+      undefined,
+      'IT',
+    ]);
   });
 
   it('keeps what could not be written, and writes it the next time', async () => {
