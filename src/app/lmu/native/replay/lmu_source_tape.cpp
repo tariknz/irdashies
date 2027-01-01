@@ -97,19 +97,29 @@ struct LmuSource::Impl {
    */
   std::map<std::string, std::map<std::uint32_t, RestEntry>> restBodies;
   LmuSessionTracker sessionTracker;
+  /** Session of the snapshot last published to the reader. */
   std::uint32_t currentSession = 0;
+  /** Session of the snapshot read ahead but not yet due. */
+  std::uint32_t pendingSession = 0;
   std::uint64_t nextRestRevision = 0;
 
-  const RestEntry* restForCurrentSession(const std::string& path) const {
+  const RestEntry* selectedRest(
+      const std::string& path,
+      std::uint32_t& provenance) const {
     const auto bySession = restBodies.find(path);
     if (bySession == restBodies.end()) return nullptr;
     if (currentSession != 0) {
       const auto found = bySession->second.find(currentSession);
-      if (found != bySession->second.end()) return &found->second;
+      if (found != bySession->second.end()) {
+        provenance = currentSession;
+        return &found->second;
+      }
     }
     // Session-less records (baked replay metadata, older fixture tapes).
     const auto legacy = bySession->second.find(0);
-    return legacy == bySession->second.end() ? nullptr : &legacy->second;
+    if (legacy == bySession->second.end()) return nullptr;
+    provenance = 0;
+    return &legacy->second;
   }
 
   /** Reads the next snapshot record, skipping the bookkeeping ones. */
@@ -139,6 +149,7 @@ struct LmuSource::Impl {
         startedAtMicros = nowMicros();
         sessionTracker.reset();
         currentSession = 0;
+        pendingSession = 0;
         disconnected = true;
         return false;
       }
@@ -157,13 +168,16 @@ struct LmuSource::Impl {
         startedAtMicros = nowMicros();
         sessionTracker.reset();
         currentSession = 0;
+        pendingSession = 0;
         disconnected = true;
         return false;
       }
       if (kind == RecordKind::Keyframe || kind == RecordKind::Delta) {
         pendingAtMicros = record.elapsedMicros;
         hasPending = true;
-        currentSession = sessionTracker.observe(pending.scoring.scoringInfo);
+        // Only `capture()` publishes the snapshot, so only it moves the REST
+        // selection on to the new session; this is a lookahead until then.
+        pendingSession = sessionTracker.observe(pending.scoring.scoringInfo);
         return true;
       }
       if (kind == RecordKind::Rest) {
@@ -225,6 +239,7 @@ void LmuSource::close() {
   impl_->restBodies.clear();
   impl_->sessionTracker.reset();
   impl_->currentSession = 0;
+  impl_->pendingSession = 0;
 }
 
 bool LmuSource::capture(LMUObjectOut& out) {
@@ -259,11 +274,13 @@ bool LmuSource::capture(LMUObjectOut& out) {
   impl_->latest = out;
   impl_->hasLatest = true;
   impl_->hasPending = false;
+  impl_->currentSession = impl_->pendingSession;
   return true;
 }
 
 bool LmuSource::restBody(const std::string& path, std::string& out) const {
-  const auto* entry = impl_->restForCurrentSession(path);
+  std::uint32_t provenance = 0;
+  const auto* entry = impl_->selectedRest(path, provenance);
   if (!entry) return false;
   out = entry->body;
   return true;
@@ -273,15 +290,18 @@ bool LmuSource::restRevision(
     const std::string& path,
     std::uint64_t& out) const
 {
-  const auto* entry = impl_->restForCurrentSession(path);
+  std::uint32_t provenance = 0;
+  const auto* entry = impl_->selectedRest(path, provenance);
   if (!entry) return false;
   out = entry->revision;
   return true;
 }
 
 bool LmuSource::restSession(const std::string& path, std::uint32_t& out) const {
-  if (!impl_->restForCurrentSession(path)) return false;
-  out = impl_->currentSession;
+  std::uint32_t provenance = 0;
+  const auto* entry = impl_->selectedRest(path, provenance);
+  if (!entry) return false;
+  out = provenance;
   return true;
 }
 

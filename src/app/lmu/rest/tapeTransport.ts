@@ -72,6 +72,7 @@ export function createLmuTapeRestTransport(
   const served = new Map<string, string>();
   const staleRevision = new Map<string, number>();
   const staleBody = new Map<string, string>();
+  const staleUnscopedSession = new Set<string>();
 
   const transport: LmuRestTransport = (
     path: string
@@ -87,7 +88,18 @@ export function createLmuTapeRestTransport(
       return Promise.resolve({ ok: false, reason: 'network' });
     }
     if (body === null) return Promise.resolve({ ok: false, reason: 'pending' });
-    if (source.readRestRevision) {
+    if (source.readRestSession) {
+      const session = source.readRestSession(path);
+      if (session === 0) {
+        if (staleUnscopedSession.has(path)) {
+          return Promise.resolve({ ok: false, reason: 'pending' });
+        }
+      } else {
+        // A record provenance-scoped to the current session survives the
+        // boundary; anything older is already hidden by the source.
+        staleUnscopedSession.delete(path);
+      }
+    } else if (source.readRestRevision) {
       const since = staleRevision.get(path);
       if (since !== undefined) {
         if (revision <= since) {
@@ -106,9 +118,20 @@ export function createLmuTapeRestTransport(
   };
 
   transport.invalidate = (path: string) => {
-    // A source that carries session provenance has already hidden old-session
-    // records, and a record already visible belongs to the new session.
-    if (source.readRestSession) return;
+    if (source.readRestSession) {
+      let session = 0;
+      try {
+        session = source.readRestSession(path);
+      } catch {
+        // No selected record; nothing to serve anyway.
+      }
+      // A record provenance-scoped to the current session is valid at the
+      // boundary. A session-zero fallback is unscoped and stays withheld until
+      // a current-session record replaces it.
+      if (session !== 0) return;
+      staleUnscopedSession.add(path);
+      return;
+    }
     if (source.readRestRevision) {
       let revision = 0;
       try {
@@ -136,6 +159,7 @@ export function createLmuTapeRestTransport(
     served.clear();
     staleRevision.clear();
     staleBody.clear();
+    staleUnscopedSession.clear();
   };
 
   return transport;
