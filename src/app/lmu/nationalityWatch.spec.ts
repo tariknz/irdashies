@@ -116,6 +116,16 @@ describe('lmuNationalityFor', () => {
     expect(lmuNationalityFor({ 'ANA SILVA': 'PT' }, 'Ana Silva')).toBe('PT');
   });
 
+  it('tells a name that fits several drivers from one without a country', () => {
+    const codes = { ANA: 'PT', ana: 'BR' };
+    expect(lmuNationalityFor(codes, 'Ana')).toBeNull();
+    expect(lmuNationalityFor(codes, 'Eva')).toBeUndefined();
+
+    const watch = createLmuNationalityWatch();
+    watch.observe(grid(['Ana']));
+    expect(watch.complete(codes)).toBe(false);
+  });
+
   it('does not take a name inherited from Object as an exact match', () => {
     const codes = Object.fromEntries([['CONSTRUCTOR', 'DE']]);
 

@@ -431,6 +431,13 @@ export function mapLmuSession(
     }
     return d.isPlayer || d.id === ownSlot ? ownNationality : undefined;
   };
+  const countryOf = (d: Raw['drivers'][number]) => {
+    const current = lmuNationalityFor(nationalities, d.name);
+    // Null is a name LMU has several of. The saved one goes by name too, so it
+    // could be another driver's.
+    if (current === null) return undefined;
+    return current ?? fallbackNationality(d);
+  };
 
   const drivers: Driver[] = raw.drivers.map((d) => ({
     CarIdx: d.id,
@@ -540,7 +547,7 @@ export function mapLmuSession(
     // `control === 1` only: an entry whose control the sim did not report
     // stays eligible rather than silently losing its rank.
     LmuRating: mergeRating(
-      lmuNationalityFor(nationalities, d.name) ?? fallbackNationality(d),
+      countryOf(d),
       d.name && !isAiEntry(d) ? ratingFor?.(d.name) : undefined
     ),
   }));

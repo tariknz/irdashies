@@ -665,6 +665,18 @@ describe('mapLmuSession driver nationality', () => {
       expect(countries(raw, { [nameOf(raw)]: 'FR' })[0]).toBe('FR');
     });
 
+    it('shows none when the name fits several drivers, not the saved one', () => {
+      const raw = grid(2, 2, false);
+      const name = nameOf(raw);
+      const ambiguous = {
+        [name.toUpperCase()]: 'DE',
+        [name.toLowerCase()]: 'FR',
+      };
+      expect(Object.keys(ambiguous)).toHaveLength(2);
+      expect(ambiguous).not.toHaveProperty([name]);
+      expect(countries(raw, ambiguous)[0]).toBeUndefined();
+    });
+
     it('shows only the player one offline, from LMU and not the saved one', () => {
       expect(countries(grid(0, 0, true))).toEqual(['US', ...noFlags]);
       expect(countries(grid(0, 1, true))).toEqual(['US', ...noFlags]);
