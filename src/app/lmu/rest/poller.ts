@@ -99,6 +99,10 @@ export interface LmuRestPoller {
    * stream of calls less than `delayMs` apart waits for them to stop.
    *
    * Without `isComplete` it always runs its whole length.
+   *
+   * `rereadBody` is for a new session: the next answer is read even if its body
+   * is the one seen last, and an answer still on its way is dropped, since it
+   * was asked for in the session before.
    */
   burst: (
     taskId: string,
@@ -138,6 +142,8 @@ interface TaskState {
   satisfied: boolean;
   /** The burst a `burst` task is in, or undefined when it is idle. */
   burst: BurstState | undefined;
+  /** Counts the bursts started with `rereadBody`, to spot an older answer. */
+  rereads: number;
   /**
    * What each output last parsed this activation, by output id, for a
    * `report` that has to say what is new rather than everything it sees.
@@ -164,6 +170,7 @@ export function createLmuRestPoller({
         reportedAbsent: false,
         satisfied: false,
         burst: undefined,
+        rereads: 0,
         lastParsed: new Map(),
         inFlight: false,
         timer: undefined,
@@ -342,6 +349,7 @@ export function createLmuRestPoller({
     if (task.mode === 'burst' && !state.burst) return;
     state.inFlight = true;
     const startedIn = generation;
+    const startedReread = state.rereads;
 
     let response: LmuRestResponse;
     try {
@@ -368,6 +376,14 @@ export function createLmuRestPoller({
     }
 
     if (response.ok || response.reason === 'status') answered = true;
+
+    // Asked for before a burst that starts afresh, so it can describe the event
+    // just left. That burst's first poll is either still waiting on its timer,
+    // or came due while this request was out and was skipped; then it goes now.
+    if (state.rereads !== startedReread) {
+      if (state.timer === undefined) schedule(task, 0);
+      return;
+    }
 
     if (!response.ok) {
       // Not an error: the source has nothing for this path yet. Try again at
@@ -571,8 +587,12 @@ export function createLmuRestPoller({
       const task = tasks.find((candidate) => candidate.id === taskId);
       if (stopped || !active || !task || task.mode !== 'burst') return;
       const startsAt = Date.now() + delayMs;
-      if (rereadBody) stateOf(task).hash = undefined;
-      stateOf(task).burst = {
+      const state = stateOf(task);
+      if (rereadBody) {
+        state.hash = undefined;
+        state.rereads += 1;
+      }
+      state.burst = {
         isComplete,
         startsAt,
         endsAt: startsAt + (task.burstMs ?? 0),

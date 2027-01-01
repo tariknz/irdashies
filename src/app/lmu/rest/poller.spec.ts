@@ -1223,6 +1223,59 @@ describe('createLmuRestPoller with a burst task', () => {
     expect(data.revision).toBe(afterFirst + 1);
     expect(data.session.nationalities).toEqual({ A: 'FR' });
   });
+
+  describe('with an answer still on its way when a burst starts afresh', () => {
+    const setupHeld = () => {
+      const answers: ((response: LmuRestResponse) => void)[] = [];
+      const data = createLmuRestData();
+      const poller = createLmuRestPoller({
+        data,
+        transport: () => new Promise((resolve) => answers.push(resolve)),
+        tasks: [burstTask],
+      });
+      poller.setActive(true);
+      return { poller, data, answers };
+    };
+
+    it('drops the old answer, even when nothing answers after it', async () => {
+      const { poller, data, answers } = setupHeld();
+      poller.burst('burst', { delayMs: 0 });
+      await advance(0);
+      expect(answers).toHaveLength(1);
+
+      // Another event, while the last one's request is out.
+      poller.burst('burst', { delayMs: 0, rereadBody: true });
+      await advance(0);
+      answers[0](ok('{"codes":{"OLD":"FR"}}'));
+      await advance(0);
+      expect(data.session.nationalities).toBeUndefined();
+      expect(answers).toHaveLength(2);
+
+      for (let i = 1; i < answers.length; i += 1) {
+        answers[i](fail('timeout'));
+        await advance(BURST_INTERVAL_MS);
+      }
+      expect(answers.length).toBeGreaterThan(5);
+      expect(data.session.nationalities).toBeUndefined();
+    });
+
+    it('reads the new answer, and keeps the delay the burst asked for', async () => {
+      const { poller, data, answers } = setupHeld();
+      poller.burst('burst', { delayMs: 0 });
+      await advance(0);
+
+      poller.burst('burst', { delayMs: 1000, rereadBody: true });
+      answers[0](ok('{"codes":{"OLD":"FR"}}'));
+      await advance(999);
+      expect(answers).toHaveLength(1);
+      await advance(1);
+      expect(answers).toHaveLength(2);
+
+      answers[1](ok('{"codes":{"NEW":"DE"}}'));
+      await advance(0);
+      expect(data.session.nationalities).toEqual({ NEW: 'DE' });
+    });
+  });
 });
 
 describe('createLmuRestPoller and a report that compares', () => {
