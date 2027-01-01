@@ -17,6 +17,18 @@ vi.mock('@irdashies/context', () => ({
   useDashboard: vi.fn(() => ({ currentDashboard: undefined })),
 }));
 
+const rowRenders = vi.hoisted(() => ({ count: 0 }));
+
+// A row reads the language once per render, and its cells never do.
+vi.mock('@irdashies/i18n', async (importOriginal) => {
+  const i18n = await importOriginal<typeof import('@irdashies/i18n')>();
+  const useT = (...args: Parameters<typeof i18n.useT>) => {
+    rowRenders.count += 1;
+    return i18n.useT(...args);
+  };
+  return { ...i18n, useT };
+});
+
 const baseProps = {
   hasDriverRatings: true,
   isAI: false,
@@ -48,6 +60,32 @@ const cellIds = (container: HTMLElement) =>
   Array.from(container.querySelectorAll('td[data-column]')).map((td) =>
     td.getAttribute('data-column')
   );
+
+describe('DriverInfoRow and an LMU rating', () => {
+  const row = (lmuRating: Record<string, unknown> | undefined) => (
+    <table>
+      <tbody>
+        <DriverInfoRow {...baseProps} lmuRating={lmuRating} />
+      </tbody>
+    </table>
+  );
+
+  it('redraws for a changed rating, not for an equal one in a new object', () => {
+    const rating = { countryCode: 'FR', badge: 'sr-clean' };
+    const view = render(row(rating));
+    rowRenders.count = 0;
+
+    // Every session LMU sends is copied between processes.
+    view.rerender(row({ ...rating }));
+    expect(rowRenders.count).toBe(0);
+
+    view.rerender(row({ ...rating, badge: 'sr-saint' }));
+    expect(rowRenders.count).toBe(1);
+
+    view.rerender(row(undefined));
+    expect(rowRenders.count).toBe(2);
+  });
+});
 
 describe('DriverInfoRow timing updates', () => {
   const defaults = getWidgetDefaultConfig('standings');
