@@ -113,6 +113,12 @@ bool decodeRuns(
   return written == outSize;
 }
 
+namespace {
+/** Same values as sessionIdentity.ts: over, and the paused/loading phase. */
+constexpr std::uint8_t kPhaseSessionOver = 8;
+constexpr std::uint8_t kPhasePaused = 9;
+}  // namespace
+
 std::uint32_t LmuSessionTracker::observe(const LMUScoringInfo& scoring) {
   const std::string track =
       boundedField(scoring.mTrackName, sizeof(scoring.mTrackName));
@@ -126,12 +132,19 @@ std::uint32_t LmuSessionTracker::observe(const LMUScoringInfo& scoring) {
         track != track_ || scoring.mSession != session_ ||
         (!server.empty() && !server_.empty() && server != server_);
     const bool clockReset = scoring.mCurrentET + 2.0 < clock_;
-    if (stampChanged || clockReset) ++generation_;
+    // A session that was over and is running again is a new session even when
+    // the stamp repeats and the new clock has not yet fallen behind the old.
+    const bool restart =
+        over_ && scoring.mGamePhase < kPhaseSessionOver;
+    if (stampChanged || clockReset || restart) ++generation_;
   }
   track_ = track;
   server_ = server;
   session_ = scoring.mSession;
   clock_ = scoring.mCurrentET;
+  if (scoring.mGamePhase != kPhasePaused) {
+    over_ = scoring.mGamePhase == kPhaseSessionOver;
+  }
   return generation_;
 }
 
@@ -142,6 +155,7 @@ void LmuSessionTracker::reset() {
   server_.clear();
   session_ = -1;
   clock_ = 0.0;
+  over_ = false;
 }
 
 bool TapeWriter::open(const std::filesystem::path& path, std::string& error) {

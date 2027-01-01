@@ -146,6 +146,8 @@ class LmuSessionTracker {
   std::string server_;
   std::int32_t session_ = -1;
   double clock_ = 0.0;
+  /** The last non-paused phase was the session-over phase. */
+  bool over_ = false;
 };
 
 class TapeWriter {

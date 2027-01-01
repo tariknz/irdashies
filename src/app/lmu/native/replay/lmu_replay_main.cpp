@@ -1270,12 +1270,11 @@ void anonymiseSnapshot(
   std::memset(info.mPlrFileName, 0, sizeof(info.mPlrFileName));
   // Distinct servers stay distinct, because a different server is one of the
   // boundaries the session tracker reads. A shared "SERVER" would collapse
-  // two sessions into one and make their REST records unreachable.
+  // two sessions into one and make their REST records unreachable. An empty
+  // server name is not a boundary, so leave it empty.
   const std::string originalServer =
       boundedString(info.mServerName, sizeof(info.mServerName));
-  if (originalServer.empty()) {
-    writeBounded(info.mServerName, sizeof(info.mServerName), "SERVER");
-  } else {
+  if (!originalServer.empty()) {
     const auto rewrite = serverRewrites.find(originalServer);
     writeBounded(
         info.mServerName,
