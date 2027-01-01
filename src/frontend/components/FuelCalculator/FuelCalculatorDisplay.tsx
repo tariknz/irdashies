@@ -157,7 +157,7 @@ export const FuelCalculatorDisplay = ({
     return fuelData;
   }, [fuelData]);
 
-  // Frozen snapshot of fuel data, updated only on lap changes.
+  // Frozen snapshot of fuel data, updated on lap changes and garage fuel changes.
   // Used by grid/scenarios/target widgets so pit-entry numbers stay
   // stable while live fuel level changes during refuelling.
   const [frozenFuelData, setFrozenFuelData] = useState(fuelData);
@@ -170,6 +170,7 @@ export const FuelCalculatorDisplay = ({
         // 2. The current lap has changed
         // 3. The first estimate arrives asynchronously before the first lap finishes.
         // 4. The last finished lap count has changed (crucial for catching the update after crossing the line)
+        // 5. The fuel level changed while out of the car (garage setup)
         if (
           !prev ||
           prev.rangeOnly !== fuelData.rangeOnly ||
@@ -177,14 +178,15 @@ export const FuelCalculatorDisplay = ({
           (prev.avgLaps === 0 && fuelData.avgLaps > 0) ||
           (prev.energyUnverified &&
             fuelData.avgVirtualEnergyPerLap !== undefined) ||
-          prev.lastFinishedLap !== fuelData.lastFinishedLap
+          prev.lastFinishedLap !== fuelData.lastFinishedLap ||
+          (!isOnTrack && prev.fuelLevel !== fuelData.fuelLevel)
         ) {
           return fuelData;
         }
         return prev;
       });
     }
-  }, [fuelData]);
+  }, [fuelData, isOnTrack]);
 
   // Frozen Display Data (for Grid)
   const frozenDisplayData = useMemo(() => {
