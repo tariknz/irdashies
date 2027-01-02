@@ -43,7 +43,6 @@ const config: ForgeConfig = {
     icon: path.resolve(import.meta.dirname, 'docs/assets/icons/logo'),
     extraResource: [
       path.resolve(import.meta.dirname, 'docs/assets/icons'),
-      path.resolve(import.meta.dirname, 'src/frontend/assets/font-licenses'),
       ...optionalResources,
     ],
   },

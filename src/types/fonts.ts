@@ -30,32 +30,32 @@ export const FONT_OPTIONS = [
     family: "'Chakra Petch', sans-serif",
     missingWeights: ['extrabold'],
   },
-  { id: 'exo2', label: 'Exo 2', family: "'Exo 2 Variable', sans-serif" },
+  { id: 'exo2', label: 'Exo 2', family: "'Exo 2', sans-serif" },
   {
     id: 'jetbrainsmono',
     label: 'JetBrains Mono',
-    family: "'JetBrains Mono Variable', monospace",
+    family: "'JetBrains Mono', monospace",
   },
   {
     id: 'montserrat',
     label: 'Montserrat',
-    family: "'Montserrat Variable', sans-serif",
+    family: "'Montserrat', sans-serif",
   },
   {
     id: 'opensans',
     label: 'Open Sans',
-    family: "'Open Sans Variable', sans-serif",
+    family: "'Open Sans', sans-serif",
   },
   {
     id: 'orbitron',
     label: 'Orbitron',
-    family: "'Orbitron Variable', sans-serif",
+    family: "'Orbitron', sans-serif",
     missingWeights: ['light'],
   },
   {
     id: 'oswald',
     label: 'Oswald',
-    family: "'Oswald Variable', sans-serif",
+    family: "'Oswald', sans-serif",
     missingWeights: ['extrabold'],
   },
   { id: 'poppins', label: 'Poppins', family: "'Poppins', sans-serif" },
@@ -68,10 +68,10 @@ export const FONT_OPTIONS = [
   {
     id: 'robotomono',
     label: 'Roboto Mono',
-    family: "'Roboto Mono Variable', monospace",
+    family: "'Roboto Mono', monospace",
     missingWeights: ['extrabold'],
   },
-  { id: 'saira', label: 'Saira', family: "'Saira Variable', sans-serif" },
+  { id: 'saira', label: 'Saira', family: "'Saira', sans-serif" },
   {
     id: 'sharetechmono',
     label: 'Share Tech Mono',
@@ -81,12 +81,12 @@ export const FONT_OPTIONS = [
   {
     id: 'sourcesans3',
     label: 'Source Sans 3',
-    family: "'Source Sans 3 Variable', sans-serif",
+    family: "'Source Sans 3', sans-serif",
   },
   {
     id: 'teko',
     label: 'Teko',
-    family: "'Teko Variable', sans-serif",
+    family: "'Teko', sans-serif",
     missingWeights: ['extrabold'],
   },
   {

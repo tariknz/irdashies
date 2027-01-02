@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,10 +8,8 @@ import {
   isFontType,
 } from '@irdashies/types';
 
-const frontendDir = path.resolve(process.cwd(), 'src/frontend');
-const themeCss = readFileSync(path.join(frontendDir, 'theme.css'), 'utf8');
-const bundledFontsCss = readFileSync(
-  path.join(frontendDir, 'fonts.css'),
+const themeCss = readFileSync(
+  path.resolve(process.cwd(), 'src/frontend/theme.css'),
   'utf8'
 );
 
@@ -20,20 +18,6 @@ const googleFontFamilies = new Set(
     ([, family]) => family.replaceAll('+', ' ')
   )
 );
-const bundledFontFamilies = new Set(
-  [...bundledFontsCss.matchAll(/font-family:\s*'([^']+)'/g)].map(
-    ([, family]) => family
-  )
-);
-const bundledFontFiles = [...bundledFontsCss.matchAll(/url\('([^']+)'\)/g)].map(
-  ([, file]) => file
-);
-
-const bundledFontFolders = [
-  ...new Set(bundledFontFiles.map((file) => path.basename(path.dirname(file)))),
-];
-const fontLicensesDir = path.join(frontendDir, 'assets/font-licenses');
-const fontLicenseFiles = readdirSync(fontLicensesDir);
 
 const primaryFamily = (family: string) =>
   family.split(',')[0].trim().replace(/^'|'$/g, '');
@@ -57,42 +41,11 @@ describe('overlay fonts', () => {
   );
 
   it.each(FONT_OPTIONS.map((font) => [font.id, primaryFamily(font.family)]))(
-    'loads %s (%s) from Google Fonts or the bundled font files',
+    'loads %s (%s) from Google Fonts',
     (_id, family) => {
-      expect(
-        googleFontFamilies.has(family) || bundledFontFamilies.has(family)
-      ).toBe(true);
+      expect(googleFontFamilies).toContain(family);
     }
   );
-
-  it('ships every bundled font file it declares', () => {
-    expect(bundledFontFiles.length).toBeGreaterThan(0);
-    const missing = bundledFontFiles.filter(
-      (file) => !existsSync(path.join(frontendDir, file))
-    );
-    expect(missing).toEqual([]);
-  });
-
-  it.each(bundledFontFolders)('ships the licence for %s', (folder) => {
-    expect(fontLicenseFiles).toContain(`${folder}.txt`);
-    expect(
-      readFileSync(path.join(fontLicensesDir, `${folder}.txt`), 'utf8')
-    ).toContain('SIL Open Font License, Version 1.1');
-  });
-
-  it('only keeps licences for bundled fonts', () => {
-    expect(fontLicenseFiles.toSorted()).toEqual(
-      bundledFontFolders.map((folder) => `${folder}.txt`).toSorted()
-    );
-  });
-
-  it('packages the font licences with the app', () => {
-    const forgeConfig = readFileSync(
-      path.resolve(process.cwd(), 'forge.config.mts'),
-      'utf8'
-    );
-    expect(forgeConfig).toContain("'src/frontend/assets/font-licenses'");
-  });
 
   it('recognises registered fonts only', () => {
     expect(isFontType('teko')).toBe(true);
