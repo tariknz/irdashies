@@ -414,10 +414,6 @@ Track Map and Flat Track Map can show the projected rejoin point and its range.
 
 We’re evaluating prediction accuracy. Please [share feedback on Discord](https://discord.gg/YMAqduF2Ft) with the simulator, car, track layout, stop details, and predicted versus actual rejoin. Screenshots or replay clips help.
 
-#### Community estimates
-
-Community data can provide starting estimates for fuel use and LMU virtual energy before your first lap, plus pit markers where local data is missing. Manual adjustments and confirmed crossings take priority. Sharing defaults on, respects existing opt-outs, and pauses when analytics is disabled.
-
 **Features:**
 
 - Fuel units: Liters (L) or Gallons (gal)
