@@ -139,7 +139,9 @@ std::uint32_t LmuSessionTracker::observe(const LMUScoringInfo& scoring) {
     if (stampChanged || clockReset || restart) ++generation_;
   }
   track_ = track;
-  server_ = server;
+  // Blank while the sim is filling it in, which must not forget the server
+  // before it: sessionIdentity.ts compares against the last one named.
+  if (!server.empty()) server_ = server;
   session_ = scoring.mSession;
   clock_ = scoring.mCurrentET;
   if (scoring.mGamePhase != kPhasePaused) {

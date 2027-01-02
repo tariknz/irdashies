@@ -185,7 +185,12 @@ struct LmuSource::Impl {
         // playing when the record was consumed.
         const std::uint32_t session =
             record.flags != 0 ? record.flags : currentSession;
-        restBodies[restPath][session] = {restBody, ++nextRestRevision};
+        const RestEntry entry{restBody, ++nextRestRevision};
+        restBodies[restPath][session] = entry;
+        // Their recorder wrote a body once however many sessions it stood for,
+        // so it stays the fallback for the sessions that follow. Served with
+        // no provenance, which is what keeps a reset task from accepting it.
+        if (record.flags == 0) restBodies[restPath][0] = entry;
         continue;
       }
       // Any other kind is bookkeeping; keep reading.

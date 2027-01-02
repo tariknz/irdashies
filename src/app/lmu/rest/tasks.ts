@@ -798,6 +798,10 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
     baseIntervalMs: 10_000,
     // LMU serves this only once a session is live.
     optional: true,
+    // But not cleared after one miss. A request that times out behind another
+    // on the single socket says nothing about the grid, and clearing for it
+    // would flip every car to its livery number until the next poll lands.
+    clearAfterFailures: 3,
     outputs: [
       {
         id: 'teamNames',

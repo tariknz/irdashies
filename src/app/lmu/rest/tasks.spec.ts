@@ -871,6 +871,11 @@ describe('watch-standings task', () => {
     expect(data.session.carNumbers).toEqual({ 5: '77', 8: '21' });
   });
 
+  it('keeps the grid through a single miss, and clears it after three', () => {
+    // One timeout on the shared socket must not flip every car number.
+    expect(taskById('watch-standings').clearAfterFailures).toBe(3);
+  });
+
   it('drops the last standings so a new event cannot reuse its grid data', () => {
     for (const output of taskById('watch-standings').outputs) {
       const data = createLmuRestData();

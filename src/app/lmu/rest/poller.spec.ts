@@ -739,6 +739,31 @@ describe('createLmuRestPoller with a pending source', () => {
     expect(calls).toHaveLength(first + 2);
   });
 
+  it('does not make a slow task wait its whole interval for a body', async () => {
+    // The standings poll every ten seconds. Reset at a session boundary, they
+    // are asked for just before the tape reaches the new session's record.
+    let body: string | null = null;
+    const { transport } = makeTransport(() =>
+      body === null
+        ? { ok: false, reason: 'pending' as const }
+        : { ok: true, body }
+    );
+    const data = createLmuRestData();
+    const poller = createLmuRestPoller({
+      data,
+      transport,
+      tasks: [{ ...repeatTask, baseIntervalMs: 10_000 }],
+    });
+
+    poller.setActive(true);
+    await advance(0);
+    body = '{"total":41}';
+    await advance(REST_RETRY_DELAY_MS);
+
+    expect(data.cells.pitStopTime?.value[0]).toBe(41);
+    poller.stop();
+  });
+
   it('starts serving as soon as the tape produces a body', async () => {
     let body: string | null = null;
     const { transport } = makeTransport(() =>

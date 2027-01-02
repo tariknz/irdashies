@@ -372,8 +372,8 @@ export function createLmuRestPoller({
     if (response.ok || response.reason === 'status') answered = true;
 
     if (!response.ok) {
-      // Not an error: the source has nothing for this path yet. Try again at
-      // the base rate without spending a retry. A burst's window starts over
+      // Not an error: the source has nothing for this path yet. Try again
+      // without spending a retry or backing off. A burst's window starts over
       // with it: a tape reaches its first teams record when it does, and a
       // burst that spent its sixteen seconds waiting would end before the
       // record it was started for.
@@ -381,8 +381,14 @@ export function createLmuRestPoller({
         if (state.burst) {
           state.burst.startsAt = Date.now() + task.baseIntervalMs;
           state.burst.endsAt = state.burst.startsAt + (task.burstMs ?? 0);
+          schedule(task, task.baseIntervalMs);
+          return;
         }
-        schedule(task, task.baseIntervalMs);
+        // Sooner than a slow task's base rate. A task reset at a session
+        // boundary asks before the tape reaches the new session's first
+        // record, and the standings would then stay cleared for ten seconds.
+        // Only a tape answers `pending`, so asking again costs no request.
+        schedule(task, Math.min(task.baseIntervalMs, REST_RETRY_DELAY_MS));
         return;
       }
 
