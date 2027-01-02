@@ -22,7 +22,6 @@ Install the Windows .exe and run it. The application will automatically update w
 - [Introduction](#introduction)
 - [Supported simulators](#supported-simulators)
 - [Available overlays](#available-overlays)
-  - [Pit exit and rejoin estimates (beta)](#pit-exit-and-rejoin-estimates-beta)
 - [iRacePlan and endurance strategy](#iraceplan-and-endurance-strategy)
 - [The Gantry](#the-gantry)
 - [Broadcast overlays](#broadcast-overlays)
@@ -318,7 +317,6 @@ Displays a track map with the current position of the cars on track and the trac
 - Pit lane highlighting with "P" indicators for cars in the pits
 - Optional pit road display on supported iRacing layouts
 - Driver status rings for repairs, penalties, and slowdowns
-- Optional [pit exit estimate](#pit-exit-and-rejoin-estimates-beta) showing the projected rejoin point and its range
 - Show/hide car numbers on driver circles
 - Configurable driver and player circle sizes (10-100px)
 - Configurable track line width (1-100px) and outline width (1-150px)
@@ -341,7 +339,6 @@ Displays a simplified horizontal track map showing driver positions along a flat
 **Features:**
 
 - Real-time car positions on horizontal track line
-- Optional [pit exit estimate](#pit-exit-and-rejoin-estimates-beta) showing the projected rejoin point and its range
 - Start/finish line with checkered flag
 - Show/hide car numbers on driver circles
 - Configurable driver and player circle sizes (10-100px)
@@ -405,14 +402,6 @@ Shows faster cars approaching from behind with their class position, time gap, a
 ### Fuel Calculator
 
 Displays comprehensive fuel management information including current fuel level, fuel consumption per lap (min, max, averages), pit window timing, fuel required to finish, and consumption history graphs. Features a complete redesign with visual layout editing and real-time consumption calculations.
-
-#### Pit exit and rejoin estimates (beta)
-
-**Pit Now** shows estimated time loss, position change, and gaps to nearby cars in class order or track order. When only optional repairs remain, it compares leaving now with finishing repairs.
-
-Track Map and Flat Track Map can show the projected rejoin point and its range.
-
-We’re evaluating prediction accuracy. Please [share feedback on Discord](https://discord.gg/YMAqduF2Ft) with the simulator, car, track layout, stop details, and predicted versus actual rejoin. Screenshots or replay clips help.
 
 **Features:**
 
