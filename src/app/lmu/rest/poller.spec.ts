@@ -284,6 +284,81 @@ describe('createLmuRestPoller', () => {
     expect(calls.filter((p) => p === '/rest/sessions')).toHaveLength(2);
   });
 
+  it('resets a task, clearing its outputs and rereading the same body', async () => {
+    const data = createLmuRestData();
+    const cleared = vi.fn();
+    const gridTask: LmuRestTask = {
+      id: 'grid',
+      path: '/rest/watch/standings',
+      mode: 'repeat',
+      baseIntervalMs: BASE_MS,
+      outputs: [
+        {
+          id: 'carNumbers',
+          target: 'session',
+          parse: (payload) =>
+            typeof payload === 'object' && payload !== null
+              ? (payload as { number?: string }).number
+              : undefined,
+          unchanged: (current, value) =>
+            current.session.carNumbers?.[0] === value,
+          apply: (current, value) => {
+            current.session.carNumbers = { 0: value as string };
+          },
+          clear: (current) => {
+            delete current.session.carNumbers;
+            cleared();
+          },
+        },
+      ],
+    };
+    const { transport, calls } = makeTransport(() => ok('{"number":"1"}'));
+    const poller = createLmuRestPoller({
+      data,
+      transport,
+      tasks: [gridTask],
+    });
+
+    poller.setActive(true);
+    await advance(0);
+    expect(data.session.carNumbers).toEqual({ 0: '1' });
+    const revision = data.revision;
+
+    poller.resetTask('grid');
+    expect(data.session.carNumbers).toBeUndefined();
+    expect(cleared).toHaveBeenCalledTimes(1);
+    expect(data.revision).toBe(revision + 1);
+    await advance(0);
+
+    expect(calls).toHaveLength(2);
+    expect(data.session.carNumbers).toEqual({ 0: '1' });
+    poller.stop();
+  });
+
+  it('invalidates the transport for a reset task and on deactivation', async () => {
+    const invalidate = vi.fn();
+    const resetTransport = vi.fn();
+    const { transport } = makeTransport(() => ok('{"total":30}'));
+    const invalidatedTransport: LmuRestTransport = Object.assign(transport, {
+      invalidate,
+      reset: resetTransport,
+    });
+    const poller = createLmuRestPoller({
+      data: createLmuRestData(),
+      transport: invalidatedTransport,
+      tasks: [repeatTask],
+    });
+
+    poller.setActive(true);
+    await advance(0);
+    poller.resetTask('repeat');
+    expect(invalidate).toHaveBeenCalledWith('/rest/strategy/pitstop-estimate');
+
+    poller.setActive(false);
+    expect(resetTransport).toHaveBeenCalledTimes(1);
+    poller.stop();
+  });
+
   it('drops a response requested before invalidateOnce and asks again', async () => {
     const data = createLmuRestData();
     const pending: ((response: LmuRestResponse) => void)[] = [];
@@ -663,6 +738,31 @@ describe('createLmuRestPoller with a pending source', () => {
     expect(calls).toHaveLength(first + 1);
     await advance(BASE_MS);
     expect(calls).toHaveLength(first + 2);
+  });
+
+  it('does not make a slow task wait its whole interval for a body', async () => {
+    // The standings poll every ten seconds. Reset at a session boundary, they
+    // are asked for just before the tape reaches the new session's record.
+    let body: string | null = null;
+    const { transport } = makeTransport(() =>
+      body === null
+        ? { ok: false, reason: 'pending' as const }
+        : { ok: true, body }
+    );
+    const data = createLmuRestData();
+    const poller = createLmuRestPoller({
+      data,
+      transport,
+      tasks: [{ ...repeatTask, baseIntervalMs: 10_000 }],
+    });
+
+    poller.setActive(true);
+    await advance(0);
+    body = '{"total":41}';
+    await advance(REST_RETRY_DELAY_MS);
+
+    expect(data.cells.pitStopTime?.value[0]).toBe(41);
+    poller.stop();
   });
 
   it('starts serving as soon as the tape produces a body', async () => {

@@ -125,6 +125,31 @@ void xorInto(
     std::size_t size,
     std::uint8_t* out);
 
+/**
+ * Tracks a monotonic session number from snapshot session fields.
+ *
+ * The recorder stamps each Rest record with the session it was captured in,
+ * and replay runs the same rule over snapshots to select records belonging to
+ * the current session. A Rest record can therefore arrive just before its
+ * session's first snapshot without being mistaken for the previous event.
+ */
+class LmuSessionTracker {
+ public:
+  std::uint32_t observe(const LMUScoringInfo& scoring);
+  std::uint32_t current() const { return generation_; }
+  void reset();
+
+ private:
+  bool seen_ = false;
+  std::uint32_t generation_ = 0;
+  std::string track_;
+  std::string server_;
+  std::int32_t session_ = -1;
+  double clock_ = 0.0;
+  /** The last non-paused phase was the session-over phase. */
+  bool over_ = false;
+};
+
 class TapeWriter {
  public:
   bool open(const std::filesystem::path& path, std::string& error);
@@ -145,7 +170,8 @@ class TapeWriter {
       const std::string& path,
       const std::string& body,
       std::uint64_t elapsedMicros,
-      std::string& error);
+      std::string& error,
+      std::uint32_t sessionId = 0);
 
   bool finish(std::string& error);
 
@@ -156,7 +182,8 @@ class TapeWriter {
       RecordKind kind,
       std::uint64_t elapsedMicros,
       const std::vector<std::uint8_t>& payload,
-      std::string& error);
+      std::string& error,
+      std::uint32_t flags = 0);
 
   std::fstream stream_;
   TapeFileHeader header_{};

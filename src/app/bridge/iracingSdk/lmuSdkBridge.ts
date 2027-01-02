@@ -73,6 +73,7 @@ import {
   LMU_TEAMS_BURST_MS,
   LMU_TEAMS_TASK_ID,
   LMU_TRACKMAP_TASK_ID,
+  LMU_WATCH_STANDINGS_TASK_ID,
 } from '../../lmu/rest/tasks';
 import { createLmuTapeRestTransport } from '../../lmu/rest/tapeTransport';
 import { createLmuLiveStandings } from '../../lmu/liveStandings/client';
@@ -738,7 +739,8 @@ export async function publishLmuSDKEvents(
         unavailableSince = null;
       }
 
-      if (raw.trackName !== activeTrackName) {
+      const trackChangedThisTick = raw.trackName !== activeTrackName;
+      if (trackChangedThisTick) {
         activeTrackName = raw.trackName;
         trackWidth.setTrack(activeTrackName);
         worldTracks.setTrack(activeTrackName, raw.lapDist);
@@ -769,6 +771,9 @@ export async function publishLmuSDKEvents(
         // The forecast is fetched once per activation, and a new track means a
         // new session.
         restPoller.invalidateOnce();
+        // The old event's grid must not keep naming cars or teams in the new
+        // one while its standings are unavailable.
+        restPoller.resetTask(LMU_WATCH_STANDINGS_TASK_ID);
         // A new event, so its grid's flags are asked for afresh.
         nationalityWatch.reset();
         resetLmuLapDistanceState(lapDistanceState);
@@ -912,6 +917,8 @@ export async function publishLmuSDKEvents(
           mapRegistration.restart();
           worldTracks.restart();
           sampleGate.reset();
+          if (!trackChangedThisTick)
+            restPoller.resetTask(LMU_WATCH_STANDINGS_TASK_ID);
         }
         // Nothing else in the log would say why every consumer just reset, or
         // why one did not.

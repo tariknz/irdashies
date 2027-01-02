@@ -991,3 +991,181 @@ describeIfBuilt('lmu_replay anonymise', () => {
     expect(result.output).toMatch(/Failed to open names file/);
   });
 });
+
+describeIfBuilt('REST records across sessions of a tape', () => {
+  const SESSIONS = '/rest/sessions';
+  const HEADER_SIZE = 80;
+  const RECORD_HEADER_SIZE = 32;
+  const KEYFRAME = 1;
+  const END = 4;
+  const REST = 5;
+
+  const varint = (value: number): Buffer => {
+    const bytes: number[] = [];
+    let rest = value;
+    while (rest >= 0x80) {
+      bytes.push((rest & 0x7f) | 0x80);
+      rest >>>= 7;
+    }
+    bytes.push(rest);
+    return Buffer.from(bytes);
+  };
+
+  const fnv1a = (bytes: Buffer): number => {
+    let hash = 2166136261;
+    for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619);
+    return hash >>> 0;
+  };
+
+  const tapeRecord = (
+    kind: number,
+    elapsedMicros: number,
+    payload: Buffer,
+    flags = 0
+  ): Buffer => {
+    const header = Buffer.alloc(RECORD_HEADER_SIZE);
+    header.writeUInt32LE(kind, 0);
+    header.writeUInt32LE(RECORD_HEADER_SIZE, 4);
+    header.writeUInt32LE(payload.length, 8);
+    header.writeUInt32LE(flags, 12);
+    header.writeBigUInt64LE(BigInt(elapsedMicros), 16);
+    header.writeUInt32LE(payload.length > 0 ? fnv1a(payload) : 0, 24);
+    return Buffer.concat([header, payload]);
+  };
+
+  /** Undoes the recorder's run encoding for one keyframe. */
+  const decodeKeyframe = (payload: Buffer, size: number): Buffer => {
+    const out = Buffer.alloc(size);
+    let offset = 0;
+    let written = 0;
+    const next = () => {
+      let value = 0;
+      let shift = 0;
+      let byte: number;
+      do {
+        byte = payload[offset++];
+        value |= (byte & 0x7f) << shift;
+        shift += 7;
+      } while (byte & 0x80);
+      return value;
+    };
+    while (offset < payload.length) {
+      written += next();
+      const literals = next();
+      payload.copy(out, written, offset, offset + literals);
+      offset += literals;
+      written += literals;
+    }
+    return out;
+  };
+
+  type Step = { server: string } | { body: string; session: number };
+
+  /**
+   * A tape of whole snapshots that differ only in their server, which is one
+   * of the session boundaries, with REST records between them.
+   */
+  const writeSteps = (name: string, steps: Step[]): string => {
+    const fixture = tapeFor(`${name}-fixture`);
+    writeFixture(fixture, 1);
+    const source = fs.readFileSync(fixture);
+    const snapshot = decodeKeyframe(
+      source.subarray(
+        HEADER_SIZE + RECORD_HEADER_SIZE,
+        HEADER_SIZE + RECORD_HEADER_SIZE + source.readUInt32LE(HEADER_SIZE + 8)
+      ),
+      source.readUInt32LE(24)
+    );
+    const serverAt = snapshot.indexOf('Synthetic Server');
+    expect(serverAt).toBeGreaterThan(0);
+
+    const parts: Buffer[] = [source.subarray(0, HEADER_SIZE)];
+    steps.forEach((step, index) => {
+      const elapsed = index * 1_000_000;
+      if ('server' in step) {
+        const frame = Buffer.from(snapshot);
+        frame.fill(0, serverAt, serverAt + 'Synthetic Server'.length);
+        frame.write(step.server, serverAt);
+        const payload = Buffer.concat([varint(0), varint(frame.length), frame]);
+        parts.push(tapeRecord(KEYFRAME, elapsed, payload));
+        return;
+      }
+      const sizes = Buffer.alloc(8);
+      sizes.writeUInt32LE(SESSIONS.length, 0);
+      sizes.writeUInt32LE(step.body.length, 4);
+      const payload = Buffer.concat([
+        sizes,
+        Buffer.from(SESSIONS),
+        Buffer.from(step.body),
+      ]);
+      parts.push(tapeRecord(REST, elapsed, payload, step.session));
+    });
+    parts.push(tapeRecord(END, steps.length * 1_000_000, Buffer.alloc(0)));
+
+    const tape = tapeFor(name);
+    fs.writeFileSync(tape, Buffer.concat(parts));
+    return tape;
+  };
+
+  /** What the addon served for the path on the tape's last snapshot. */
+  const lastServed = (tape: string) => {
+    const script = [
+      'const { LmuSdkNode } = require(process.argv[1]);',
+      'const path = process.argv[2];',
+      'const sdk = new LmuSdkNode();',
+      'sdk.start();',
+      'let last = null;',
+      'const deadline = Date.now() + 5000;',
+      'while (Date.now() < deadline) {',
+      '  const raw = sdk.read();',
+      '  if (raw?.running) last = { server: raw.serverName,',
+      '    body: sdk.readRest(path), session: sdk.readRestSession(path) };',
+      '  else if (last) break;',
+      '}',
+      'sdk.stop();',
+      'process.stdout.write(JSON.stringify(last));',
+    ].join('\n');
+    return JSON.parse(
+      execFileSync(process.execPath, ['-e', script, addonPath, SESSIONS], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          IRDASHIES_LMU_REPLAY: tape,
+          IRDASHIES_LMU_REPLAY_SPEED: '100',
+          IRDASHIES_LMU_REPLAY_LOOP: '0',
+        },
+      })
+    ) as { server: string; body: string | null; session: number };
+  };
+
+  it('keeps serving an older tape a body its recorder wrote only once', () => {
+    // No provenance on the record: the recorder that wrote it dropped an
+    // unchanged body whatever session it came from.
+    const tape = writeSteps('legacy-sessions', [
+      { server: 'A' },
+      { body: '{"n":1}', session: 0 },
+      { server: 'A' },
+      { server: 'B' },
+      { server: 'B' },
+    ]);
+
+    expect(lastServed(tape)).toEqual({
+      server: 'B',
+      body: '{"n":1}',
+      session: 0,
+    });
+  });
+
+  it('starts a new session for another server named after a blank one', () => {
+    const tape = writeSteps('blank-server', [
+      { server: 'A' },
+      { body: '{"n":1}', session: 1 },
+      { server: 'A' },
+      { server: '' },
+      { server: 'B' },
+      { server: 'B' },
+    ]);
+
+    expect(lastServed(tape)).toEqual({ server: 'B', body: null, session: 0 });
+  });
+});

@@ -94,6 +94,7 @@ const restState = vi.hoisted(() => ({
   poller: {
     setActive: vi.fn(),
     invalidateOnce: vi.fn(),
+    resetTask: vi.fn(),
     burst: vi.fn(),
     stop: vi.fn(),
   },
@@ -645,6 +646,40 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     restState.data.session = {};
     worldTrackState.map = null;
     sdkState.playerYaw = undefined;
+  });
+
+  it('resets the session-scoped standings when the track changes', async () => {
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+    restState.poller.resetTask.mockClear();
+
+    sdkState.trackName = 'Next Track';
+    try {
+      await vi.waitFor(() =>
+        expect(restState.poller.resetTask).toHaveBeenCalledWith(
+          'watch-standings'
+        )
+      );
+    } finally {
+      sdkState.trackName = 'Test Track';
+      bridge.stop();
+    }
+  });
+
+  it('resets the session-scoped standings when a new session starts on the same track', async () => {
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+    restState.poller.resetTask.mockClear();
+
+    sdkState.currentET = 0;
+    await vi.waitFor(() =>
+      expect(restState.poller.resetTask).toHaveBeenCalledWith('watch-standings')
+    );
+    bridge.stop();
   });
 
   it('asks for the world track once LMU is up, reading the body afresh', async () => {

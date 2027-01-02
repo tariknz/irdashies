@@ -4,6 +4,14 @@ import type { LmuRestResponse, LmuRestTransport } from './poller';
 export interface LmuTapeRestSource {
   /** The latest recorded body for a path, or null if the tape has none. */
   readRest: (path: string) => string | null;
+  /** Monotonic revision of the latest Rest record for a path, or 0. */
+  readRestRevision?: (path: string) => number;
+  /**
+   * Session provenance of the body `readRest` serves for a path, or 0 when
+   * none. Its presence means the source already scopes bodies to the current
+   * session, so a valid new-session record must not be invalidated.
+   */
+  readRestSession?: (path: string) => number;
 }
 
 /**
@@ -61,16 +69,98 @@ const recordedFailure = (body: string): LmuRestResponse | undefined => {
 export function createLmuTapeRestTransport(
   source: LmuTapeRestSource
 ): LmuRestTransport {
-  return (path: string): Promise<LmuRestResponse> => {
+  const served = new Map<string, string>();
+  const staleRevision = new Map<string, number>();
+  const staleBody = new Map<string, string>();
+  const staleUnscopedSession = new Set<string>();
+
+  const transport: LmuRestTransport = (
+    path: string
+  ): Promise<LmuRestResponse> => {
     let body: string | null;
+    let revision: number;
     try {
       body = source.readRest(path);
+      revision = source.readRestRevision?.(path) ?? 0;
     } catch {
       // A tape that cannot be read is not something to retry around; the
       // snapshot path will be reporting the same trouble far more loudly.
       return Promise.resolve({ ok: false, reason: 'network' });
     }
     if (body === null) return Promise.resolve({ ok: false, reason: 'pending' });
+    if (source.readRestSession) {
+      const session = source.readRestSession(path);
+      if (session === 0) {
+        if (staleUnscopedSession.has(path)) {
+          return Promise.resolve({ ok: false, reason: 'pending' });
+        }
+      } else {
+        // A record provenance-scoped to the current session survives the
+        // boundary; anything older is already hidden by the source.
+        staleUnscopedSession.delete(path);
+      }
+    } else if (source.readRestRevision) {
+      const since = staleRevision.get(path);
+      if (since !== undefined) {
+        if (revision <= since) {
+          return Promise.resolve({ ok: false, reason: 'pending' });
+        }
+        staleRevision.delete(path);
+      }
+    } else {
+      if (staleBody.get(path) === body) {
+        return Promise.resolve({ ok: false, reason: 'pending' });
+      }
+      staleBody.delete(path);
+    }
+    served.set(path, body);
     return Promise.resolve(recordedFailure(body) ?? { ok: true, body });
   };
+
+  transport.invalidate = (path: string) => {
+    if (source.readRestSession) {
+      let session = 0;
+      try {
+        session = source.readRestSession(path);
+      } catch {
+        // No selected record; nothing to serve anyway.
+      }
+      // A record provenance-scoped to the current session is valid at the
+      // boundary. A session-zero fallback is unscoped and stays withheld until
+      // a current-session record replaces it.
+      if (session !== 0) return;
+      staleUnscopedSession.add(path);
+      return;
+    }
+    if (source.readRestRevision) {
+      let revision = 0;
+      try {
+        revision = source.readRestRevision(path);
+      } catch {
+        // Treat an unreadable revision as the start of the tape.
+      }
+      // Only a Rest record appended after this boundary is fresh; a body
+      // already in the cache, even a changed one, may still be the old event.
+      staleRevision.set(path, revision);
+      return;
+    }
+    const last = served.get(path);
+    if (last === undefined) return;
+    let current: string | null;
+    try {
+      current = source.readRest(path);
+    } catch {
+      current = null;
+    }
+    if (current === last) staleBody.set(path, last);
+  };
+
+  transport.reset = () => {
+    served.clear();
+    staleRevision.clear();
+    staleBody.clear();
+    staleUnscopedSession.clear();
+  };
+
+  return transport;
 }

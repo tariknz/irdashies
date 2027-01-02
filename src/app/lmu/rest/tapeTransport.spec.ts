@@ -58,6 +58,159 @@ describe('createLmuTapeRestTransport', () => {
     });
   });
 
+  describe('session invalidation', () => {
+    it('withholds an old-session body that reached the cache before invalidation', async () => {
+      let body: string | null = '{"0":"1"}';
+      let revision = 1;
+      const transport = createLmuTapeRestTransport({
+        readRest: () => body,
+        readRestRevision: () => revision,
+      });
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"1"}',
+      });
+
+      // A late old-session record lands after the last poll, before reset.
+      body = '{"0":"9"}';
+      revision = 2;
+      transport.invalidate?.('/rest/watch/standings');
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: false,
+        reason: 'pending',
+      });
+
+      // Only a record appended after the boundary is fresh, even if unchanged.
+      body = '{"0":"2"}';
+      revision = 3;
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"2"}',
+      });
+    });
+
+    it('withholds an unscoped fallback until a current-session record replaces it', async () => {
+      let body: string | null = '{"0":"1"}';
+      let revision = 1;
+      let session = 0;
+      const transport = createLmuTapeRestTransport({
+        readRest: () => body,
+        readRestRevision: () => revision,
+        readRestSession: () => session,
+      });
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"1"}',
+      });
+
+      transport.invalidate?.('/rest/watch/standings');
+      body = '{"0":"9"}';
+      revision = 2;
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: false,
+        reason: 'pending',
+      });
+
+      session = 2;
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"9"}',
+      });
+    });
+
+    it('keeps a new-session record that was already applied at the boundary', async () => {
+      let body: string | null = '{"0":"2"}';
+      let revision = 2;
+      const transport = createLmuTapeRestTransport({
+        readRest: () => body,
+        readRestRevision: () => revision,
+        readRestSession: () => 2,
+      });
+      transport.invalidate?.('/rest/watch/standings');
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"2"}',
+      });
+
+      // The source hides old-session records itself until a current record lands.
+      body = null;
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: false,
+        reason: 'pending',
+      });
+      body = '{"0":"3"}';
+      revision = 3;
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"3"}',
+      });
+    });
+
+    it('accepts a fresh record after invalidation even when its body is unchanged', async () => {
+      let revision = 1;
+      const transport = createLmuTapeRestTransport({
+        readRest: () => '{"0":"1"}',
+        readRestRevision: () => revision,
+      });
+      await transport('/rest/watch/standings');
+      transport.invalidate?.('/rest/watch/standings');
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: false,
+        reason: 'pending',
+      });
+
+      revision = 2;
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"1"}',
+      });
+    });
+
+    it('withholds a cached changed body until a new record revision arrives', async () => {
+      let body: string | null = '{"0":"1"}';
+      let revision = 1;
+      const transport = createLmuTapeRestTransport({
+        readRest: () => body,
+        readRestRevision: () => revision,
+      });
+      await transport('/rest/watch/standings');
+      transport.invalidate?.('/rest/watch/standings');
+
+      body = '{"0":"2"}';
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: false,
+        reason: 'pending',
+      });
+
+      revision = 2;
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"2"}',
+      });
+    });
+
+    it('forgets stale state on reset, so a looped replay starts clean', async () => {
+      let revision = 1;
+      const transport = createLmuTapeRestTransport({
+        readRest: () => '{"0":"1"}',
+        readRestRevision: () => revision,
+      });
+      await transport('/rest/watch/standings');
+      transport.invalidate?.('/rest/watch/standings');
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: false,
+        reason: 'pending',
+      });
+
+      transport.reset?.();
+      await expect(transport('/rest/watch/standings')).resolves.toEqual({
+        ok: true,
+        body: '{"0":"1"}',
+      });
+      revision = 2;
+    });
+  });
+
   describe('a recorded failure', () => {
     const served = (body: string) =>
       createLmuTapeRestTransport({ readRest: () => body })(

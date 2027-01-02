@@ -26,6 +26,8 @@ private:
     Napi::Value Read(const Napi::CallbackInfo &info);
     Napi::Value ReadSession(const Napi::CallbackInfo &info);
     Napi::Value ReadRest(const Napi::CallbackInfo &info);
+    Napi::Value ReadRestRevision(const Napi::CallbackInfo &info);
+    Napi::Value ReadRestSession(const Napi::CallbackInfo &info);
 
     int GetClassId(const char *className) const;
     const LMUVehicleTelemetry *GetPlayerTelemetry() const;

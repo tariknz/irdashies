@@ -70,7 +70,16 @@ export type LmuRestResponse =
     };
 
 /** Injected so specs drive the poller with no server and no sockets. */
-export type LmuRestTransport = (path: string) => Promise<LmuRestResponse>;
+export interface LmuRestTransport {
+  (path: string): Promise<LmuRestResponse>;
+  /**
+   * Drops any cached body for a path when its task is reset at a session
+   * boundary, so a replay cannot serve the previous session's answer again.
+   */
+  invalidate?: (path: string) => void;
+  /** Forgets per-session cache state when the sim disconnects. */
+  reset?: () => void;
+}
 
 export interface LmuRestPollerLogger {
   info: (message: string) => void;
@@ -89,6 +98,11 @@ export interface LmuRestPoller {
   setActive: (active: boolean) => void;
   /** Re-runs the one-shot tasks, for a track or session change. */
   invalidateOnce: () => void;
+  /**
+   * Clears a task's outputs and asks it again at once, for a new event or
+   * session whose grid data must not stand on the previous one's.
+   */
+  resetTask: (taskId: string) => void;
   /**
    * Starts a `burst` task polling, or starts it over.
    *
@@ -386,8 +400,8 @@ export function createLmuRestPoller({
     }
 
     if (!response.ok) {
-      // Not an error: the source has nothing for this path yet. Try again at
-      // the base rate without spending a retry. A burst's window starts over
+      // Not an error: the source has nothing for this path yet. Try again
+      // without spending a retry or backing off. A burst's window starts over
       // with it: a tape reaches its first teams record when it does, and a
       // burst that spent its sixteen seconds waiting would end before the
       // record it was started for.
@@ -398,8 +412,14 @@ export function createLmuRestPoller({
             state.burst,
             Date.now() + task.baseIntervalMs
           );
+          schedule(task, task.baseIntervalMs);
+          return;
         }
-        schedule(task, task.baseIntervalMs);
+        // Sooner than a slow task's base rate. A task reset at a session
+        // boundary asks before the tape reaches the new session's first
+        // record, and the standings would then stay cleared for ten seconds.
+        // Only a tape answers `pending`, so asking again costs no request.
+        schedule(task, Math.min(task.baseIntervalMs, REST_RETRY_DELAY_MS));
         return;
       }
 
@@ -564,6 +584,7 @@ export function createLmuRestPoller({
         tasks.forEach((task) => {
           stateOf(task).intervalMs = task.baseIntervalMs;
         });
+        transport.reset?.();
         return;
       }
       startAll();
@@ -580,6 +601,27 @@ export function createLmuRestPoller({
         state.hash = undefined;
         if (active) schedule(task, 0);
       });
+    },
+
+    /** Clears a task's outputs and asks it again at once, for a new event. */
+    resetTask: (taskId) => {
+      if (stopped || !active) return;
+      const task = tasks.find((candidate) => candidate.id === taskId);
+      if (!task) return;
+      generation += 1;
+      transport.invalidate?.(task.path);
+      for (const output of task.outputs) {
+        if (!output.clear) continue;
+        output.clear(data);
+        if (output.target === 'session') data.revision += 1;
+      }
+      const state = stateOf(task);
+      state.hash = undefined;
+      state.failures = 0;
+      state.intervalMs = task.baseIntervalMs;
+      state.reportedAbsent = false;
+      state.satisfied = false;
+      schedule(task, 0);
     },
 
     /** Starts a burst or starts it over; see LmuRestPoller.burst. */

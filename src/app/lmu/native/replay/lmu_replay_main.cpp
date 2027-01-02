@@ -42,6 +42,7 @@ namespace {
 
 using irdashies::lmu_replay::HttpResult;
 using irdashies::lmu_replay::RecordKind;
+using irdashies::lmu_replay::LmuSessionTracker;
 using irdashies::lmu_replay::TapeReader;
 using irdashies::lmu_replay::TapeReadResult;
 using irdashies::lmu_replay::TapeRecordHeader;
@@ -51,6 +52,8 @@ using irdashies::lmu_replay::TapeWriter;
 const wchar_t* kMappingName = L"LMU_Data";
 
 std::atomic<bool> gStopRequested{false};
+/** Session generation from the main capture loop, read by the REST thread. */
+std::atomic<std::uint32_t> gRecorderSession{0};
 
 BOOL WINAPI consoleHandler(DWORD signal) {
   if (signal == CTRL_C_EVENT || signal == CTRL_BREAK_EVENT ||
@@ -311,6 +314,7 @@ struct PendingRest {
   std::string path;
   std::string body;
   std::uint64_t elapsedMicros;
+  std::uint32_t sessionId;
 };
 
 /**
@@ -330,7 +334,9 @@ std::vector<PendingRest> gRestQueue;
  * Unchanged bodies are dropped here rather than written and deduplicated
  * later: at a 200 ms poll over a four-path set, most responses are identical
  * to the one before, and storing them all would bloat a tape for nothing.
- * "Changed" is by restRecordKey, which for GetGameState is its state.
+ * "Changed" is by restRecordKey, which for GetGameState is its state, and the
+ * session generation is part of the key so an unchanged body is still worth
+ * one record in a new session.
  */
 void restCaptureLoop(
     const std::string& host,
@@ -344,13 +350,18 @@ void restCaptureLoop(
     return;
   }
 
-  std::map<std::string, std::string> lastKey;
+  std::map<std::string, std::map<std::uint32_t, std::string>> lastKey;
   bool announced = false;
   bool reportedAbsent = false;
 
-  // Queues a body unless it says nothing the last one for its path did not.
-  const auto record = [&](const char* path, const std::string& body) {
-    auto& previous = lastKey[path];
+  // Queues a body unless it says nothing the last one for its path and
+  // session generation did not. The generation is part of the key, so an
+  // unchanged body still earns one record in a new session.
+  const auto record = [&](
+                         const char* path,
+                         const std::string& body,
+                         std::uint32_t sessionId) {
+    auto& previous = lastKey[path][sessionId];
     std::string key = restRecordKey(path, body);
     if (previous == key) return;
     previous = std::move(key);
@@ -360,7 +371,11 @@ void restCaptureLoop(
       std::cout << "REST API found; recording its responses too.\n";
     }
     std::lock_guard<std::mutex> guard(gRestMutex);
-    gRestQueue.push_back({path, body, nowMicros() - startedAt});
+    gRestQueue.push_back({
+        path,
+        body,
+        nowMicros() - startedAt,
+        sessionId});
   };
   /**
    * How long to wait before probing again once nothing is serving the API.
@@ -383,6 +398,11 @@ void restCaptureLoop(
     bool refused = false;
     for (const char* path : kRestPaths) {
       if (gStopRequested) break;
+      // The session a request belongs to is the one live when it starts. A
+      // response that lands after a session switch is dropped rather than
+      // labelled with the new session; the next poll records it there.
+      const std::uint32_t sessionAtRequest =
+          gRecorderSession.load(std::memory_order_relaxed);
       std::string body;
       int status = 0;
       const HttpResult result = irdashies::lmu_replay::httpGet(
@@ -399,12 +419,17 @@ void restCaptureLoop(
         refused = true;
         break;
       }
+      const bool sessionChanged =
+          gRecorderSession.load(std::memory_order_relaxed) !=
+          sessionAtRequest;
       if (result == HttpResult::Ok) {
-        record(path, body);
+        if (!sessionChanged) record(path, body, sessionAtRequest);
       } else if (
           result == HttpResult::Status &&
           std::strcmp(path, kGameStatePath) == 0) {
-        record(path, restFailureBody("status", status, body));
+        if (!sessionChanged) {
+          record(path, restFailureBody("status", status, body), sessionAtRequest);
+        }
       }
     }
     if (gStopRequested) break;
@@ -414,7 +439,10 @@ void restCaptureLoop(
       // a replay, given the refusal. Not before it ever answered: a refusal
       // first thing is the app's cue that there is no API at all.
       if (announced) {
-        record(kGameStatePath, restFailureBody("refused", 0, ""));
+        record(
+            kGameStatePath,
+            restFailureBody("refused", 0, ""),
+            gRecorderSession.load(std::memory_order_relaxed));
       }
       // Slept in slices so a stop request is still acted on promptly.
       for (int waited = 0; waited < absentRetryMs && !gStopRequested;
@@ -495,6 +523,7 @@ int runRecord(const Options& options) {
   }
 
   std::uint64_t restRecords = 0;
+  LmuSessionTracker sessionTracker;
 
   while (!gStopRequested) {
     if (options.durationSeconds > 0.0) {
@@ -550,6 +579,9 @@ int runRecord(const Options& options) {
           continue;
         }
 
+        const std::uint32_t sessionId =
+            sessionTracker.observe(snapshot.scoring.scoringInfo);
+        gRecorderSession.store(sessionId, std::memory_order_relaxed);
         if (!writer.appendSnapshot(
                 snapshot, nowMicros() - startedAt, error)) {
           std::cerr << error << "\n";
@@ -578,7 +610,11 @@ int runRecord(const Options& options) {
       }
       for (const auto& entry : pending) {
         if (!writer.appendRest(
-                entry.path, entry.body, entry.elapsedMicros, error)) {
+                entry.path,
+                entry.body,
+                entry.elapsedMicros,
+                error,
+                entry.sessionId)) {
           std::cerr << error << "\n";
           gStopRequested = true;
           break;
@@ -605,7 +641,11 @@ int runRecord(const Options& options) {
     }
     for (const auto& entry : pending) {
       if (writer.appendRest(
-              entry.path, entry.body, entry.elapsedMicros, error)) {
+              entry.path,
+              entry.body,
+              entry.elapsedMicros,
+              error,
+              entry.sessionId)) {
         ++restRecords;
       }
     }
@@ -1197,7 +1237,8 @@ std::string contactsWithoutNames(const std::string& results) {
 void anonymiseSnapshot(
     LMUObjectOut& snapshot,
     NamePool& pool,
-    SteamIdPool& steamPool) {
+    SteamIdPool& steamPool,
+    const std::map<std::string, std::string>& serverRewrites) {
   for (std::size_t i = 0; i < LMU_MAX_VEHICLES; ++i) {
     auto& vehicle = snapshot.scoring.vehScoringInfo[i];
     // Done for every occupied slot, including one whose name is empty: an id
@@ -1227,7 +1268,19 @@ void anonymiseSnapshot(
         info.mPlayerName, sizeof(info.mPlayerName), pool.pseudonymFor(player));
   }
   std::memset(info.mPlrFileName, 0, sizeof(info.mPlrFileName));
-  writeBounded(info.mServerName, sizeof(info.mServerName), "SERVER");
+  // Distinct servers stay distinct, because a different server is one of the
+  // boundaries the session tracker reads. A shared "SERVER" would collapse
+  // two sessions into one and make their REST records unreachable. An empty
+  // server name is not a boundary, so leave it empty.
+  const std::string originalServer =
+      boundedString(info.mServerName, sizeof(info.mServerName));
+  if (!originalServer.empty()) {
+    const auto rewrite = serverRewrites.find(originalServer);
+    writeBounded(
+        info.mServerName,
+        sizeof(info.mServerName),
+        rewrite == serverRewrites.end() ? "SERVER" : rewrite->second);
+  }
   // The host's address, which identifies a server and the people on it just as
   // plainly as a name does. Nothing in the app reads either, and an offline
   // capture leaves them zero -- so they went unnoticed until an online one was
@@ -1253,6 +1306,17 @@ void anonymiseSnapshot(
       snapshot.scoring.scoringStreamSize,
       0,
       sizeof(snapshot.scoring.scoringStreamSize));
+}
+
+/** Collects the server a snapshot carries, in order, without changing it. */
+void collectServerName(const LMUObjectOut& snapshot, std::vector<std::string>& out) {
+  const auto& info = snapshot.scoring.scoringInfo;
+  const std::string server =
+      boundedString(info.mServerName, sizeof(info.mServerName));
+  if (server.empty()) return;
+  if (std::find(out.begin(), out.end(), server) == out.end()) {
+    out.push_back(server);
+  }
 }
 
 /** Collects the names a snapshot carries, in order, without changing it. */
@@ -1326,6 +1390,7 @@ int runAnonymise(const Options& options) {
 
   std::vector<std::string> originals;
   std::vector<std::string> realSteamIds;
+  std::vector<std::string> serverNames;
   while (true) {
     const auto result =
         reader.readNext(record, snapshot, restPath, restBody, error);
@@ -1338,6 +1403,7 @@ int runAnonymise(const Options& options) {
     if (kind == RecordKind::Keyframe || kind == RecordKind::Delta) {
       collectNames(snapshot, originals);
       collectSteamIds(snapshot, realSteamIds);
+      collectServerName(snapshot, serverNames);
     }
   }
 
@@ -1368,6 +1434,18 @@ int runAnonymise(const Options& options) {
   // the ids they will carry.
   SteamIdPool steamPool;
   for (const auto& realId : realSteamIds) steamPool.fakeFor(realId);
+
+  // Servers are anonymised without collapsing one into another: a new server
+  // is a session boundary, and REST records are selected by it.
+  std::map<std::string, std::string> serverRewrites;
+  for (const auto& server : serverNames) {
+    if (serverRewrites.find(server) != serverRewrites.end()) continue;
+    const std::string replacement =
+        serverRewrites.empty()
+            ? "SERVER"
+            : "SERVER " + std::to_string(serverRewrites.size() + 1);
+    serverRewrites.emplace(server, replacement);
+  }
 
   TapeWriter writer;
   if (!writer.open(options.outputPath, error)) {
@@ -1439,7 +1517,7 @@ int runAnonymise(const Options& options) {
     switch (static_cast<RecordKind>(record.kind)) {
       case RecordKind::Keyframe:
       case RecordKind::Delta:
-        anonymiseSnapshot(snapshot, pool, steamPool);
+        anonymiseSnapshot(snapshot, pool, steamPool, serverRewrites);
         ok = writer.appendSnapshot(snapshot, record.elapsedMicros, error);
         ++snapshots;
         break;
@@ -1475,7 +1553,12 @@ int runAnonymise(const Options& options) {
           }
           break;
         }
-        ok = writer.appendRest(restPath, rewritten, record.elapsedMicros, error);
+        ok = writer.appendRest(
+            restPath,
+            rewritten,
+            record.elapsedMicros,
+            error,
+            record.flags);
         ++restRecords;
         break;
       }

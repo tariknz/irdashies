@@ -814,6 +814,21 @@ describe('mapLmuSession driver nationality', () => {
     expect(driver?.CarNumberRaw).toBe(32);
   });
 
+  it('prefers the number the session assigns over the entry-name number', () => {
+    // Online races assign 1..N by slot; the entry name still carries the
+    // livery number (#32 here). The game shows the assigned number.
+    const raw = fixture();
+    const s = mapLmuSession(raw, null, {
+      carNumbers: { [raw.drivers[0].id]: '1' },
+    });
+
+    const driver = s.DriverInfo.Drivers.find(
+      (d) => d.CarIdx === raw.drivers[0].id
+    );
+    expect(driver?.CarNumber).toBe('1');
+    expect(driver?.CarNumberRaw).toBe(1);
+  });
+
   it('falls back to the slot for an entry with no number in its name', () => {
     // Real recordings carry these: an AI entry named after its car alone.
     const raw = fixture();

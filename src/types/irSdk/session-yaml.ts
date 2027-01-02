@@ -130,6 +130,15 @@ export interface LmuRestSession {
    */
   teamNames?: Record<number, string>;
   /**
+   * The car number the session assigns each entry, keyed by CarIdx, from
+   * `carNumber` on `/rest/watch/standings`.
+   *
+   * Online races assign numbers by slot (1..N) that differ from the livery
+   * number in the entry name, and the game shows this one. Absent offline,
+   * where the entry-name number is used instead.
+   */
+  carNumbers?: Record<number, string>;
+  /**
    * The session's compounds in index order, from
    * `/rest/garage/UIScreen/TireManagement`.
    *
