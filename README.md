@@ -13,9 +13,9 @@ For bug reports, feature requests, or to get involved, join our [Discord](https:
 
 ## Try it out
 
-Download the Windows installer from the [latest release](https://github.com/tariknz/irdashies/releases/latest).
+You can try it out by downloading the latest release from the [releases page](https://github.com/tariknz/irdashies/releases).
 
-Run the downloaded installer and launch irDashies. The application will automatically update when a new version is available. For overlays to appear over the simulator, use windowed or borderless mode.
+Install the Windows .exe and run it. The application will automatically update when a new version is available. For overlays to appear over the simulator, use windowed or borderless mode.
 
 ## Table of Contents
 
@@ -45,7 +45,7 @@ Run the downloaded installer and launch irDashies. The application will automati
 
 This project is built with React and Electron and retrieves live telemetry from iRacing and Le Mans Ultimate to power configurable overlays and race utilities.
 
-Choose from 15 language options under **Settings > General > Language**. Set **App language** for settings, menus, and dialogs, and **Overlay language** for overlays, Gantry, and browser sources. Both choices apply across profiles.
+The app and overlays support 15 language options. You can use separate languages for the app and overlays across all profiles.
 
 See the [latest release notes](https://github.com/tariknz/irdashies/releases/latest) for recent changes.
 
@@ -69,9 +69,9 @@ Choose **Auto**, **iRacing**, or **Le Mans Ultimate** in **Settings > General > 
 **LMU behavior and limitations**
 
 - Standings use class colors and manufacturer badges, with best-lap ordering in practice and position ordering in races. The Rating column shows LMU driver and safety ranks and marks AI entries. Country flags and ranks can take a few seconds to appear after drivers join. Team names and car numbers come from LMU. Standings and Relative show finish, DNF, and disqualification badges, and can display LMU track-limits points.
-- In Standings or Relative, enable **Display > LMU Badge** to show badges supplied by LMU without enabling RaceOS. **Country Flags** can show your own flag offline.
+- Standings and Relative show driver badges supplied by LMU without requiring RaceOS. Country flags can show your own flag offline.
 - During private qualifying, Relative, maps, and traffic warnings hide other cars. Standings, Gantry, and broadcast overlays retain the full field.
-- For energy-limited Hypercar and LMDh entries, enable **Fuel Calculator > Options > Show Virtual Energy**. The calculator tracks energy use and top-ups, recommends a fuel ratio, and considers both fuel and energy when estimating pit windows and stint length.
+- For energy-limited Hypercar and LMDh entries, the Fuel Calculator tracks virtual energy use and top-ups, recommends a fuel ratio, and considers both fuel and energy when estimating pit windows and stint length.
 - Corner Names depends on available LMU track data. Without it, Lap Trace takes the corners from the track map, or detects them from your braking until there is one. Unnamed turns use turn numbers where provided.
 - Lap Trace saves clean LMU laps once the official lap time arrives. Reference imports support iRacing `.ibt` files and Garage 61 CSV laps.
 - Input and Lap Trace need your own car's telemetry, which can be unavailable while spectating or in the garage. Overlays set to show only while driving stay visible when you pause on track and hide when you return to the session monitor.
@@ -81,7 +81,7 @@ Choose **Auto**, **iRacing**, or **Le Mans Ultimate** in **Settings > General > 
 
 ## Available overlays
 
-See [Supported simulators](#supported-simulators) for widget availability and LMU limitations. Settings paths below start in the app’s Settings window.
+See [Supported simulators](#supported-simulators) for widget availability and LMU limitations.
 
 Screenshots show example layouts. Each widget's appearance and visible information can be configured in Settings.
 
@@ -102,8 +102,8 @@ Displays the throttle, clutch, and brake input traces, as well as the current ge
 - Current gear display with speed (auto/mph/km/h units) and dynamic sizing to fit container
 - Optional speed-first gear layout
 - Steering wheel visualization with multiple styles (default, formula, LMP, NASCAR, U-shape, ring) and color themes (light/dark)
-- Adjust **Input > Options > Bar > Bar Width** from 50% to 300% where space allows
-- Upload a steering wheel PNG under **Input > Options > Steer > Wheel Style > Custom**
+- Adjustable input bar width from 50% to 300% where space allows
+- Custom steering wheel image (PNG)
 - Customizable display order for all components
 - Drag-and-drop layout editor to arrange traces, bars, steering, gear, and ABS indicators
 - Multiple Input widgets with independent layouts, including a gear-only layout for a detached gear indicator
@@ -125,7 +125,6 @@ Compares your current lap against a saved reference to show where you gain or lo
 - Compare throttle, braking, and gear changes against the reference, with ABS activity where available
 - Configurable audio or visual countdowns to reference braking points, with audio-device selection and a minimum brake-pressure filter adjustable from 0% to 25%
 - Corner feedback showing time gained or lost, braking distance, minimum speed, and top speed before braking. On tracks without corner data, corners come from the shape of the track map. Without a map, they are detected from your braking over three clean laps, or from an imported reference lap until then
-- Add **Last Corner** in **Lap Trace > Layout**, then enable **Corner > Last Corner > Top Braking Speed Delta** to compare approach speeds
 - Layout editor to arrange Trace, Last Corner, and Countdown Bars in rows or columns and omit panels you do not need
 
 <img src="./docs/assets/laptrace.png" alt="Lap Trace with corner feedback, reference traces, and braking countdown bars arranged side by side" width="660">
@@ -178,12 +177,12 @@ Displays your car's in-car adjustments in one compact widget.
 
 Displays standings information for the current session.
 
-Standings and [Relative](#relative) share these controls. Open **Display** in either overlay, enable the column, and expand its row.
+Standings and [Relative](#relative) share the following features.
 
-- **Tire Compound > Tire History** shows the current compound and up to three earlier entries. Choose **All pit stops** or **Changes only**, then pick **Stack**, **Trail**, or **Dots**. A repeated compound does not confirm a fresh set.
-- **Tire Compound > Show Pit Stop Count** counts completed stall visits and excludes drive-throughs.
-- **Car Manufacturer > Manufacturer logo style** offers colored SVG, monochrome SVG, and original PNG logos.
-- **Hide when empty** hides a supported column until a displayed driver has data for it.
+- Tire history showing the current compound and up to three earlier entries in Stack, Trail, or Dots layouts. History can include all pit stops or only compound changes. A repeated compound does not confirm a fresh set.
+- Optional pit stop count for completed stall visits, excluding drive-throughs
+- Manufacturer logos in colored SVG, monochrome SVG, or original PNG
+- Option to hide empty columns until a displayed driver has data
 
 **Features:**
 
@@ -317,9 +316,9 @@ Displays a track map with the current position of the cars on track and the trac
   - Toggleable high contrast backgrounds for turn name labels
   - Adjustable turn name font sizes
 - Pit lane highlighting with "P" indicators for cars in the pits
-- Enable **Track > Show Pit Road** to follow cars through pit lane on supported iRacing layouts
-- Enable **Drivers > Driver Circles > Show driver status** for repair, penalty, and slowdown rings
-- Enable **Track > Pit Exit Estimate** for a [projected rejoin marker](#pit-exit-and-rejoin-estimates-beta)
+- Optional pit road display on supported iRacing layouts
+- Driver status rings for repairs, penalties, and slowdowns
+- Optional [pit exit estimate](#pit-exit-and-rejoin-estimates-beta) showing the projected rejoin point and its range
 - Show/hide car numbers on driver circles
 - Configurable driver and player circle sizes (10-100px)
 - Configurable track line width (1-100px) and outline width (1-150px)
@@ -342,7 +341,7 @@ Displays a simplified horizontal track map showing driver positions along a flat
 **Features:**
 
 - Real-time car positions on horizontal track line
-- Enable **Track > Pit Exit Estimate** for a [projected rejoin marker](#pit-exit-and-rejoin-estimates-beta)
+- Optional [pit exit estimate](#pit-exit-and-rejoin-estimates-beta) showing the projected rejoin point and its range
 - Start/finish line with checkered flag
 - Show/hide car numbers on driver circles
 - Configurable driver and player circle sizes (10-100px)
@@ -405,21 +404,21 @@ Shows faster cars approaching from behind with their class position, time gap, a
 
 ### Fuel Calculator
 
-Track fuel use and plan stops using your current fuel level, recent laps, and target consumption.
+Displays comprehensive fuel management information including current fuel level, fuel consumption per lap (min, max, averages), pit window timing, fuel required to finish, and consumption history graphs. Features a complete redesign with visual layout editing and real-time consumption calculations.
 
 #### Pit exit and rejoin estimates (beta)
 
-Add **Pit Now** in **Fuel Calculator > Layout > Layout Editor** to see estimated time loss, position change, and gaps to nearby cars. Under **Fuel Calculator > Options > Pit Now**, choose **My class (race order)** or **All classes (track order)**. When only optional repairs remain, compare leaving now with finishing repairs.
+**Pit Now** shows estimated time loss, position change, and gaps to nearby cars in class order or track order. When only optional repairs remain, it compares leaving now with finishing repairs.
 
-On **Track Map** or **Flat Track Map**, enable **Track > Pit Exit Estimate** to see the projected rejoin point and its range. Use **Show Pit Exit Estimate** to choose when it appears.
+Track Map and Flat Track Map can show the projected rejoin point and its range.
 
 We’re evaluating prediction accuracy. Please [share feedback on Discord](https://discord.gg/YMAqduF2Ft) with the simulator, car, track layout, stop details, and predicted versus actual rejoin. Screenshots or replay clips help.
 
 #### Community estimates
 
-Community data can provide starting estimates for fuel use and LMU virtual energy before your first lap, plus pit markers where local data is missing. Manual adjustments and confirmed crossings take priority. Manage sharing under **About > Community data sharing**. Sharing defaults on, respects existing opt-outs, and pauses when analytics is disabled.
+Community data can provide starting estimates for fuel use and LMU virtual energy before your first lap, plus pit markers where local data is missing. Manual adjustments and confirmed crossings take priority. Sharing defaults on, respects existing opt-outs, and pauses when analytics is disabled.
 
-#### Fuel display and strategy
+**Features:**
 
 - Fuel units: Liters (L) or Gallons (gal)
 - Compact mode: Three levels (Off, Compact, Ultra) for information density
@@ -541,11 +540,11 @@ The indicator counts down to a gap in approaching traffic. Cars arriving less th
 
 For example, with a two-second Care Gap, cars due in one, two, and three seconds form a single group. A fourth car due in five seconds leaves a two-second opening, so the countdown ends with the third car.
 
-Configure the indicator under **Rejoin Indicator > Options**.
+**Features:**
 
-- Choose **Display Mode > Closing Bar** to see markers for approaching cars, or keep the default **Classic** view.
-- Set **Care Gap** and **Stop Gap** in seconds. The nearest car determines the warning. The indicator shows **Hold** while a car is alongside.
-- Adjust the speed threshold (30 km/h by default). The indicator hides in the garage, in your pit stall, on pit road, and during standing starts.
+- Classic view (default) or Closing Bar with markers for approaching cars
+- Configurable Care Gap and Stop Gap in seconds. The nearest car determines the warning. The indicator shows **Hold** while a car is alongside.
+- Configurable speed threshold (default 30 km/h). The indicator hides in the garage, in your pit stall, on pit road, and during standing starts.
 
 <img src="./docs/assets/rejoin-indicator.png" alt="Rejoin Indicator" width="300px">
 
@@ -565,7 +564,8 @@ Helps you manage your pit stops with clear visual guidance. It assists with spee
 - Fully resizable with theme-matching background
 - Early Warning: Alerts you if your pitbox is located near the pit entry.
 - Pit limiter alerts: Flashing warnings if you enter the pits without your limiter active (auto-disabled for series with automatic limiters).
-- Under **Pitlane Helper > Calibration**, review or reset pit entry and exit markers. Two crossings within five meters confirm each marker independently. Manual edits take priority.
+- Automatic calibration of pit entry and exit markers after two crossings within five meters of each other. Manual edits take priority.
+- Calibration controls in Settings: View and reset learned pit-lane positions for the current track, or open and reload the calibration file after manual edits.
 
 <img src="./docs/assets/pitlanehelper.png" alt="Pitlane Helper" width="324">
 
@@ -738,7 +738,7 @@ A resizable race control window with live standings, an automatic incident feed,
 - Optional always-on-top mode, controlled from the tab bar or settings for windowed or borderless simulators
 - Dock Fuel Calculator, Track Map, Flat Track Map, or Strategy Timeline panels beneath the incident feed, side by side or in tabs, with optional Gantry-only fuel layouts
 - In a saved iRacing replay, select **Rebuild event log** in the replay banner to scan incidents, lap crossings, and pit stops at 16×. A replay can miss live events, so Gantry keeps the rebuilt log separate from any original history recorded on this PC.
-- After a replay jump, use **Go live** to catch up, **Make current live** to continue from the current frame, or **Return to cutaway** to restore the original camera and playback speed. Assign a shortcut under **Key Bindings > Gantry: Back to Program**.
+- Replay controls to return to live coverage, continue from the current frame, or restore the original camera and playback speed
 - In LMU, the incident feed includes contacts, off-track excursions, and penalties.
 - Final standings and lap graphs remain available after iRacing closes, including when switching tabs, until the next session loads or irDashies closes
 - Standings list
@@ -785,11 +785,11 @@ A resizable race control window with live standings, an automatic incident feed,
 
 ### Broadcast overlays
 
-TV-style overlays for iRacing and LMU streams, configured together in **Settings > Broadcast**. Each is an independent widget with its own position and browser-source URL.
+TV-style overlays for iRacing and LMU streams. Each is an independent widget with its own position and browser-source URL.
 
 **Features:**
 
-- **Starting Grid** presents qualifying order by class or across the field. Choose the field under **Starting Grid > Grid** and transitions under **Playback**. Use Gantry to page through the grid. It closes at green and can be recalled until the leader starts lap two.
+- **Starting Grid** presents qualifying order by class or across the field, with scrolling and page transitions controlled from Gantry. It closes at green and can be recalled until the leader starts lap two.
 - **Tower** shows multi-class standings with rotating or fixed pages for names, gaps, position changes, pit stops, tires, last laps, and best laps. It also has optional pre-race and post-race screens and a focused-driver card with its own last- and best-lap controls.
 - **Ticker:** A scrolling standings strip for the bottom of your broadcast
 - **Events:** Timed alerts for incidents, flags, fastest laps, pit stops, and race milestones, with selectable event types
@@ -812,7 +812,7 @@ TV-style overlays for iRacing and LMU streams, configured together in **Settings
 **Features:**
 
 - League rosters
-  - Use **League > Load from file** to create a league from a CSV roster or restore a complete league from JSON.
+  - Import a CSV roster as a new league or restore a complete league from JSON.
   - In saved iRacing replays, irDashies looks up missing class names by class ID so league rules can still match.
 - Profile Management
   - Save and switch between different dashboard configurations
@@ -833,9 +833,9 @@ TV-style overlays for iRacing and LMU streams, configured together in **Settings
   - Transparent backgrounds: All overlays are designed to look great on top of your game or stream.
   - Reduced GPU usage: Overlay windows are sized to fit only the widgets on each display, rather than covering the full screen.
 - Customization & Themes
-  - Adjust **General > Overlay appearance > Corner Radius** or use **Override Corner Radius** beside an overlay’s scale controls.
-  - Enable **General > Edit Mode > Resizing Scales Widgets** to scale content when dragging a widget’s edge.
-  - In Standings or Relative, enable **Options > Background > Row Separators** to add lines without changing row height.
+  - Adjustable corner radius for all overlays or individual widget corners.
+  - Optional scaling of widget contents when resizing.
+  - Optional row separators in Standings and Relative without changing row height.
   - Per-widget scaling: Scale any widget's text and content from 50% to 200% independently in its settings, then resize its container to fit your layout.
   - Color themes: Choose from built-in themes or create your own custom look.
   - Highlight color: Pick a custom color that is used across all widgets to match your branding or preference.
