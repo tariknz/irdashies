@@ -604,6 +604,56 @@ describe('mapLmuSession driver nationality', () => {
     expect(driver?.LmuRating?.countryCode).toBe('FR');
   });
 
+  it('attaches a badge on its own, with no country and no rating', () => {
+    const raw = fixture();
+    const s = mapLmuSession(raw, null, {
+      badges: { [nameOf(raw)]: 'sr-saint' },
+    });
+
+    const driver = s.DriverInfo.Drivers.find((d) => d.UserName === nameOf(raw));
+    expect(driver?.LmuRating).toEqual({ badge: 'sr-saint' });
+  });
+
+  it('gives the sim badge precedence over the rating service one', () => {
+    const raw = fixture();
+    const s = mapLmuSession(
+      raw,
+      null,
+      { badges: { [nameOf(raw)]: 'sr-saint' } },
+      () => ({ badge: 'from-service' })
+    );
+
+    const driver = s.DriverInfo.Drivers.find((d) => d.UserName === nameOf(raw));
+    expect(driver?.LmuRating?.badge).toBe('sr-saint');
+    expect(driver?.LmuRating?.countryCode).toBeUndefined();
+  });
+
+  it('shows nobody offline a badge the last online grid was given', () => {
+    const raw = { ...fixture(), gameMode: 0 };
+    const badges = Object.fromEntries(
+      raw.drivers.map((d) => [d.name, 'sr-saint'])
+    );
+    const s = mapLmuSession(raw, null, { badges });
+
+    expect(s.DriverInfo.Drivers.every((d) => d.LmuRating === undefined)).toBe(
+      true
+    );
+  });
+
+  it('shows no badge when the name fits several drivers', () => {
+    const raw = fixture();
+    const name = nameOf(raw);
+    const s = mapLmuSession(raw, null, {
+      badges: {
+        [name.toUpperCase()]: 'sr-saint',
+        [name.toLowerCase()]: 'sr-clean',
+      },
+    });
+
+    const driver = s.DriverInfo.Drivers.find((d) => d.UserName === name);
+    expect(driver?.LmuRating).toBeUndefined();
+  });
+
   it('matches nationality when the teams payload differs only by case', () => {
     const raw = fixture();
     const name = nameOf(raw);

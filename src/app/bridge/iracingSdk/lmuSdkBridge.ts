@@ -70,6 +70,7 @@ import { createLmuRestPoller } from '../../lmu/rest/poller';
 import { createLmuRestData } from '../../lmu/rest/state';
 import {
   LMU_SESSIONS_TASK_ID,
+  LMU_TEAMS_BURST_MS,
   LMU_TEAMS_TASK_ID,
   LMU_TRACKMAP_TASK_ID,
 } from '../../lmu/rest/tasks';
@@ -457,6 +458,19 @@ export async function publishLmuSDKEvents(
    * only when one arrives. See nationalityWatch.ts.
    */
   const nationalityWatch = createLmuNationalityWatch();
+  /**
+   * Until when the teams are asked for whatever flags are already held, by
+   * performance.now(). Badges come with the flags and change from one session
+   * to the next, so every flag being there says nothing about them.
+   */
+  let badgesDueUntil = Number.NEGATIVE_INFINITY;
+  const pollTeams = () =>
+    restPoller.burst(LMU_TEAMS_TASK_ID, {
+      delayMs: NATIONALITY_JOIN_DELAY_MS,
+      isComplete: () =>
+        performance.now() >= badgesDueUntil &&
+        nationalityWatch.complete(restData.session.nationalities),
+    });
   let activeTrackName = '';
   let activeLapDistM: number | undefined;
   let trackMap: LmuTrackMap | null = null;
@@ -885,6 +899,12 @@ export async function publishLmuSDKEvents(
           rereadBody: true,
         });
         ownNationality?.restart();
+        // The same drivers carry over, so no arrival would ask for the badges
+        // of this session.
+        if ((raw.gameMode ?? 0) !== 0) {
+          badgesDueUntil = tickTime + LMU_TEAMS_BURST_MS;
+          pollTeams();
+        }
         // The same session picked up again keeps what it has learned so far,
         // and a placeholder for no track has nothing to throw away.
         if (sessionChange !== 'resumed' && sessionChange !== 'unnamed') {
@@ -915,13 +935,7 @@ export async function publishLmuSDKEvents(
         // Flags for an online grid: a burst of teams polls a second after a
         // driver arrives, until every driver on it has one or the burst runs
         // out. Offline, the watch never calls for one.
-        if (nationalityWatch.observe(rawSession)) {
-          restPoller.burst(LMU_TEAMS_TASK_ID, {
-            delayMs: NATIONALITY_JOIN_DELAY_MS,
-            isComplete: () =>
-              nationalityWatch.complete(restData.session.nationalities),
-          });
-        }
+        if (nationalityWatch.observe(rawSession)) pollTeams();
         const signature = lmuSessionSignature(rawSession);
         // Only the roster is gated. Anything else that moves -- a position, a
         // lap time, the weather -- rebuilds at once as it always did, because

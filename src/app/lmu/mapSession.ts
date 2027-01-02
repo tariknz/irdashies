@@ -346,20 +346,25 @@ function buildLmuResults(raw: Raw, isRace: boolean): SessionResults[] {
 }
 
 /**
- * Combines the two sources of per-driver identity into one optional value.
+ * Combines the three sources of per-driver identity into one optional value.
  *
- * Returns undefined when neither answered, so LmuRating stays absent rather
+ * Returns undefined when none answered, so LmuRating stays absent rather
  * than present-and-empty -- the renderer branches on its presence to decide
  * whether this is an LMU driver at all.
  */
 function mergeRating(
   countryCode: string | undefined,
+  badge: string | undefined,
   rating: LmuDriverRating | undefined
 ): LmuDriverRating | undefined {
-  if (!rating) return countryCode ? { countryCode } : undefined;
-  // The service also reports a country; the sim's own answer wins, being
-  // first-party and present for everyone in the session.
-  return { ...rating, countryCode: countryCode ?? rating.countryCode };
+  if (!rating) return countryCode || badge ? { countryCode, badge } : undefined;
+  // The service also reports a country and a badge; the sim's own answers
+  // win, being first-party and present for everyone in the session.
+  return {
+    ...rating,
+    countryCode: countryCode ?? rating.countryCode,
+    badge: badge ?? rating.badge,
+  };
 }
 
 export function mapLmuSession(
@@ -411,6 +416,9 @@ export function mapLmuSession(
   // last online grid's behind, and an AI can be named after someone on it.
   const isOnline = (raw.gameMode ?? 0) !== 0;
   const nationalities = isOnline ? rest?.nationalities : undefined;
+  // Badges from the same payload, keyed the same way, so the same by-name
+  // lookup and the same online-only rule serve both.
+  const badges = isOnline ? rest?.badges : undefined;
   // Keyed by CarIdx, from /rest/watch/standings. Absent until that endpoint
   // has answered, which is what the entry-name parse below covers.
   const teamNames = rest?.teamNames;
@@ -529,25 +537,29 @@ export function mapLmuSession(
     DivisionID: 0,
     CurDriverIncidentCount: 0,
     TeamIncidentCount: 0,
-    // Only the country is populated here. Rank and badge come from the
-    // rating service and are merged in by the bridge when available, so a
-    // driver can carry a flag with no rating and vice versa. Both join on the
-    // name the sim reports, from two different sources.
-    // Country and rank arrive by different routes -- the sim's own teams
-    // endpoint and the rating service -- so a driver can have either, both
-    // or neither. Merged rather than one overriding the other.
-    // The rank is withheld from an AI entry; the country is not. The country
-    // is the sim's own statement about the entry, while the rank comes from a
-    // service that is asked by name and cannot tell an AI named after a real
-    // driver from that driver -- so merging one here would show a stranger's
-    // rank on an AI's row. The bridge already keeps AI names out of the
-    // lookup; this is the half that also covers an answer already cached for
-    // a human of the same name, which needs no lookup to arrive.
+    // Only the country and the badge are populated here. Rank comes from the
+    // rating service and is merged in by the bridge when available, so a
+    // driver can carry a flag or a badge with no rating and vice versa. All
+    // join on the name the sim reports, from two different sources.
+    // Country, badge and rank arrive by different routes -- the sim's own
+    // teams endpoint for the first two, the rating service for the rank --
+    // so a driver can have any combination. Merged rather than one
+    // overriding the other.
+    // The rank is withheld from an AI entry; the country and the badge are
+    // not. Both are the sim's own statement about the entry, while the rank
+    // comes from a service that is asked by name and cannot tell an AI
+    // named after a real driver from that driver -- so merging one here
+    // would show a stranger's rank on an AI's row. The bridge already keeps
+    // AI names out of the lookup; this is the half that also covers an
+    // answer already cached for a human of the same name, which needs no
+    // lookup to arrive.
     //
     // `control === 1` only: an entry whose control the sim did not report
     // stays eligible rather than silently losing its rank.
     LmuRating: mergeRating(
       countryOf(d),
+      // Null is a name LMU has several of, so the badge could be another's.
+      lmuNationalityFor(badges, d.name) ?? undefined,
       d.name && !isAiEntry(d) ? ratingFor?.(d.name) : undefined
     ),
   }));
