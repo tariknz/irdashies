@@ -8,7 +8,7 @@
  * skips whatever is already cached, so a rebuild works on a fresh clone. Only
  * the sheets and their positions file are committed; the SVGs are not.
  *
- * The art arrives from Studio 397 as 37 separate SVGs. Bundling them
+ * The art arrives from Studio 397 as 42 separate SVGs. Bundling them
  * individually meant a standings row drew up to sixty images, and an SVG is
  * re-rasterised whenever its rendered size changes -- so every size change
  * discarded every cached raster, on an overlay sharing a GPU with the sim.
@@ -61,6 +61,13 @@ const POSITIONS_OUT = path.resolve(
  */
 const BADGE_ALIASES = [
   {
+    name: 'sr-rookie',
+    of: 'sr-noob',
+    comment: [
+      'The sim calls both "Rookie" and serves the same image for each.',
+    ],
+  },
+  {
     name: 'sr-danger',
     of: 'sr-warning',
     comment: [
@@ -84,7 +91,7 @@ const BADGE_COLS = 5;
 /** Detail headroom, so the art survives being drawn larger than its source. */
 const SCALE = 2;
 
-/** Long enough for 37 small rasterisations, short enough to not look hung. */
+/** Long enough for 42 small rasterisations, short enough to not look hung. */
 const TIMEOUT_MS = 60_000;
 
 /**
@@ -187,15 +194,18 @@ async function main() {
     if (fs.existsSync(file)) fs.rmSync(file);
   }
 
+  // Quoted only where needed, which is how Prettier wants the file.
+  const key = (name) => (/^[a-z]\w*$/i.test(name) ? name : `'${name}'`);
+
   const asRecord = (positions, aliases = []) =>
     positions
       .flatMap(({ name, col, row }) => [
-        `  '${name}': [${col}, ${row}],`,
+        `  ${key(name)}: [${col}, ${row}],`,
         ...aliases
           .filter((alias) => alias.of === name)
           .flatMap((alias) => [
             ...alias.comment.map((line) => `  // ${line}`),
-            `  '${alias.name}': [${col}, ${row}],`,
+            `  ${key(alias.name)}: [${col}, ${row}],`,
           ]),
       ])
       .join('\n');
