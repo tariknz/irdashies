@@ -128,6 +128,7 @@ const Ferrari296GT3 = () => {
         <Tachometer
           rpm={rpm}
           maxRpm={7360}
+          shiftRpm={7300}
           showRpmText={true}
           rpmOrientation="bottom"
           gearRpmThresholds={ferrariGear1Rpm}
@@ -251,6 +252,22 @@ const TemperatureDemo = () => {
 
 export const Temperatures: Story = {
   render: () => <TemperatureDemo />,
+};
+
+// Pit limiter: LEDs alternate red and blue down the bar while the limiter
+// is engaged, swapping at a slower cadence than the shift blink.
+export const PitLimiter: Story = {
+  render: () => (
+    <div className="h-30 w-150">
+      <Tachometer
+        rpm={4000}
+        maxRpm={8000}
+        shiftRpm={7000}
+        showRpmText={true}
+        engineWarnings={EngineWarnings.PitSpeedLimiter}
+      />
+    </div>
+  ),
 };
 
 export const CustomShiftPointDemo: Story = {

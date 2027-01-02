@@ -22,7 +22,7 @@ export const Tachometer = () => {
       gear={tachometerData.gear}
       maxRpm={tachometerData.maxRpm}
       shiftRpm={tachometerData.shiftRpm}
-      blinkRpm={tachometerData.blinkRpm}
+      shiftRpmIsEstimate={tachometerData.shiftRpmIsEstimate}
       showRpmText={settings?.showRpmText ?? false}
       rpmOrientation={settings?.rpmOrientation ?? 'bottom'}
       gearRpmThresholds={tachometerData.gearRpmThresholds}

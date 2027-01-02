@@ -27,6 +27,9 @@ export const useTachometerData = () => {
     const driver = drivers.find((d) => d.CarIdx === driverCarIdx);
     return driver?.CarPath;
   });
+  const shiftRpmIsEstimate = useSessionStore((state) =>
+    Boolean(state.session?.DriverInfo?.DriverCarSLShiftRPMIsEstimate)
+  );
 
   // Use car-specific maximum RPM from multiple sources in order of preference
   const maxRpm =
@@ -35,15 +38,14 @@ export const useTachometerData = () => {
     7500; // Conservative fallback for safety
 
   // iRacing shift-light thresholds projected from session data
-  const shiftRpm = snapshot?.shiftRpm ?? 0; // Purple LEDs
-  const blinkRpm = snapshot?.blinkRpm ?? 0; // Blinking LEDs
+  const shiftRpm = snapshot?.shiftRpm ?? 0; // Blink purple LEDs
 
   return {
     rpm,
     gear,
     maxRpm,
     shiftRpm,
-    blinkRpm,
+    shiftRpmIsEstimate,
     oilTemp,
     waterTemp,
     engineWarnings,

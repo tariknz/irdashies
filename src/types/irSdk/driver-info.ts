@@ -107,6 +107,11 @@ export interface DriverInfo {
   DriverCarGearReverse: number;
   DriverCarSLFirstRPM: number;
   DriverCarSLShiftRPM: number;
+  /**
+   * True when DriverCarSLShiftRPM is the 95% fallback rather than a known
+   * shift point. LMU sets this; iRacing leaves it unset.
+   */
+  DriverCarSLShiftRPMIsEstimate?: boolean;
   DriverCarSLLastRPM: number;
   DriverCarSLBlinkRPM: number;
   DriverCarVersion: string;

@@ -403,12 +403,13 @@ export function mapLmuSession(
 ): Session {
   const trackLengthM = raw.lapDist;
   const playerDriver = raw.drivers.find((d) => d.isPlayer);
+  const knownShiftPointRpm = lmuShiftPointRpm(
+    lmuCanonicalClass(playerDriver?.className),
+    playerDriver?.vehicleModel ?? playerDriver?.vehicleName
+  );
   const shiftLights = deriveLmuShiftLightRpm(
     raw.engineMaxRPM,
-    lmuShiftPointRpm(
-      lmuCanonicalClass(playerDriver?.className),
-      playerDriver?.vehicleModel ?? playerDriver?.vehicleName
-    )
+    knownShiftPointRpm
   );
 
   // Keyed by the name the sim reports, which is the only handle
@@ -776,6 +777,7 @@ export function mapLmuSession(
       DriverCarGearReverse: -1,
       DriverCarSLFirstRPM: shiftLights.first,
       DriverCarSLShiftRPM: shiftLights.shift,
+      DriverCarSLShiftRPMIsEstimate: knownShiftPointRpm === undefined,
       DriverCarSLLastRPM: shiftLights.last,
       DriverCarSLBlinkRPM: shiftLights.blink,
       DriverCarVersion: '',
