@@ -45,6 +45,11 @@ export const IGNORE: readonly IgnoreRule[] = [
   },
   {
     reason: 'Product, service, series and font names',
+    file: /src\/types\/fonts\.ts$/,
+    usage: /^(field:family|shown:label)$/,
+  },
+  {
+    reason: 'Product, service, series and font names',
     file: /^site\//,
     text: /^(GitHub|Discord|LMU)$/,
   },

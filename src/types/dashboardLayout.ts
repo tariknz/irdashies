@@ -1,4 +1,5 @@
 import type { SimulatorPreference } from './simulators';
+import type { FontType } from './fonts';
 import type { ProfileLeague } from './league';
 
 /**
@@ -92,7 +93,7 @@ export interface DriverTagSettings {
   presetOverrides?: Record<string, Partial<TagGroup>>;
 }
 
-export type FontType = 'lato' | 'notosans' | 'figtree' | 'inter' | 'roboto';
+export type { FontType };
 export type FontSize =
   | '4xs'
   | '3xs'

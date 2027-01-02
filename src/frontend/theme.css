@@ -1,9 +1,25 @@
 @import url('https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&display=swap')
 layer(base);
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,100..900;1,100..900&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,100..900;1,100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,300..900;1,300..900&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,100..900;1,100..900&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100..900;1,100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500;1,600;1,700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,100..900;1,100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300..800;1,300..800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Oswald:wght@200..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:ital,wght@0,100..700;1,100..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Saira:ital,wght@0,100..900;1,100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,200..900;1,200..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Teko:wght@300..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Titillium+Web:ital,wght@0,200;0,300;0,400;0,600;0,700;0,900;1,200;1,300;1,400;1,600;1,700&display=swap');
 
 @import 'tailwindcss';
 
@@ -419,6 +435,102 @@ html {
 .overlay-window.overlay-theme-font-face-roboto {
   font-family:
     'Roboto' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-barlowcondensed {
+  font-family:
+    'Barlow Condensed' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-chakrapetch {
+  font-family:
+    'Chakra Petch' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-exo2 {
+  font-family:
+    'Exo 2' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-jetbrainsmono {
+  font-family:
+    'JetBrains Mono' var(--font-script-fallback,),
+    monospace;
+}
+
+.overlay-window.overlay-theme-font-face-montserrat {
+  font-family:
+    'Montserrat' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-opensans {
+  font-family:
+    'Open Sans' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-orbitron {
+  font-family:
+    'Orbitron' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-oswald {
+  font-family:
+    'Oswald' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-poppins {
+  font-family:
+    'Poppins' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-rajdhani {
+  font-family:
+    'Rajdhani' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-robotomono {
+  font-family:
+    'Roboto Mono' var(--font-script-fallback,),
+    monospace;
+}
+
+.overlay-window.overlay-theme-font-face-saira {
+  font-family:
+    'Saira' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-sharetechmono {
+  font-family:
+    'Share Tech Mono' var(--font-script-fallback,),
+    monospace;
+}
+
+.overlay-window.overlay-theme-font-face-sourcesans3 {
+  font-family:
+    'Source Sans 3' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-teko {
+  font-family:
+    'Teko' var(--font-script-fallback,),
+    sans-serif;
+}
+
+.overlay-window.overlay-theme-font-face-titilliumweb {
+  font-family:
+    'Titillium Web' var(--font-script-fallback,),
     sans-serif;
 }
 
