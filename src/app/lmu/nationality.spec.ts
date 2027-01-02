@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { normaliseNationality, readTeamNationalities } from './nationality';
 
 describe('normaliseNationality', () => {
+  it('takes the United Nations flag as no nationality', () => {
+    expect(normaliseNationality('UN')).toBeUndefined();
+    expect(normaliseNationality('un')).toBeUndefined();
+  });
+
   it('passes an alpha-2 code through, upper-cased', () => {
     expect(normaliseNationality('fr')).toBe('FR');
     expect(normaliseNationality('GB')).toBe('GB');

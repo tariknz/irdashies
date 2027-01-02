@@ -61,13 +61,15 @@ export const lmuRosterSignature = (session: LmuRawSession): string => {
  * flags stale until some other tracked field happened to move. `place` is here
  * for the same reason: without it an overtake changed nothing the signature
  * could see, so the standings held their old order until somebody completed a
- * lap.
+ * lap. `gameMode` is here because which flags are shown depends on being online.
  */
 export const lmuStateSignature = (session: LmuRawSession): string => {
   let out = '';
   out += session.trackName;
   out += SEP;
   out += session.session;
+  out += SEP;
+  out += session.gameMode;
   out += SEP;
   out += session.playerHasVehicle ? session.playerVehicleIdx : -1;
   out += SEP;

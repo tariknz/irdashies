@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   deriveLmuShiftLightRpm,
   lmuGripRubber,
@@ -613,6 +613,82 @@ describe('mapLmuSession driver nationality', () => {
 
     const driver = s.DriverInfo.Drivers.find((d) => d.UserName === name);
     expect(driver?.LmuRating?.countryCode).toBe('DE');
+  });
+
+  describe('when LMU gives a driver none', () => {
+    const saved = vi.fn(() => 'IT');
+    const countries = (
+      raw: ReturnType<typeof fixture>,
+      nationalities?: Record<string, string>
+    ) =>
+      mapLmuSession(
+        raw,
+        null,
+        { nationalities },
+        undefined,
+        undefined,
+        undefined,
+        saved,
+        'US'
+      ).DriverInfo.Drivers.map((d) => d.LmuRating?.countryCode);
+    /** The first driver as given, and an AI for each of the others. */
+    const grid = (gameMode: number, control: number, isPlayer: boolean) => {
+      const raw = fixture();
+      return {
+        ...raw,
+        gameMode,
+        playerHasVehicle: false,
+        drivers: raw.drivers.map((d, i) =>
+          i === 0
+            ? { ...d, control, isPlayer }
+            : { ...d, control: 1, isPlayer: false }
+        ),
+      };
+    };
+    const noFlags = fixture()
+      .drivers.slice(1)
+      .map(() => undefined);
+
+    beforeEach(() => saved.mockClear());
+
+    it('shows the saved one online, but not for an AI', () => {
+      expect(countries(grid(2, 2, false), {})).toEqual(['IT', ...noFlags]);
+      expect(countries(grid(2, 1, false))[0]).toBeUndefined();
+    });
+
+    it('shows the player the saved one online, even with the AI in their car', () => {
+      expect(countries(grid(2, 1, true))).toEqual(['IT', ...noFlags]);
+    });
+
+    it('shows what LMU gives now instead', () => {
+      const raw = grid(2, 2, false);
+      expect(countries(raw, { [nameOf(raw)]: 'FR' })[0]).toBe('FR');
+    });
+
+    it('shows none when the name fits several drivers, not the saved one', () => {
+      const raw = grid(2, 2, false);
+      const name = nameOf(raw);
+      const ambiguous = {
+        [name.toUpperCase()]: 'DE',
+        [name.toLowerCase()]: 'FR',
+      };
+      expect(Object.keys(ambiguous)).toHaveLength(2);
+      expect(ambiguous).not.toHaveProperty([name]);
+      expect(countries(raw, ambiguous)[0]).toBeUndefined();
+    });
+
+    it('shows only the player one offline, from LMU and not the saved one', () => {
+      expect(countries(grid(0, 0, true))).toEqual(['US', ...noFlags]);
+      expect(countries(grid(0, 1, true))).toEqual(['US', ...noFlags]);
+      expect(countries(grid(0, 2, false))[0]).toBeUndefined();
+      expect(saved).not.toHaveBeenCalled();
+    });
+
+    it('shows nobody offline what the last online grid was given', () => {
+      const raw = grid(0, 0, true);
+      const online = Object.fromEntries(raw.drivers.map((d) => [d.name, 'FR']));
+      expect(countries(raw, online)).toEqual(['US', ...noFlags]);
+    });
   });
 
   it('prefers an exact name over a case-folded one', () => {
