@@ -47,7 +47,7 @@ This project is built with React and Electron and retrieves live telemetry from 
 
 Choose from 15 language options under **Settings > General > Language**. Set **App language** for settings, menus, and dialogs, and **Overlay language** for overlays, Gantry, and browser sources. Both choices apply across profiles.
 
-See the [v3.4.0 release notes](https://github.com/tariknz/irdashies/releases/tag/v3.4.0) for screenshots and setup examples.
+See the [latest release notes](https://github.com/tariknz/irdashies/releases/latest) for recent changes.
 
 ## Supported simulators
 
