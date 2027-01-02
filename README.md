@@ -24,6 +24,8 @@ Install the Windows .exe and run it. The application will automatically update w
 - [Available overlays](#available-overlays)
 - [iRacePlan and endurance strategy](#iraceplan-and-endurance-strategy)
 - [The Gantry](#the-gantry)
+- [Broadcast overlays](#broadcast-overlays)
+- [Other features](#other-features)
 - [Prerequisites](#prerequisites-for-development)
 - [Installation](#installation-for-development)
 - [Usage](#usage-for-development)
@@ -42,6 +44,8 @@ Install the Windows .exe and run it. The application will automatically update w
 
 This project is built with React and Electron and retrieves live telemetry from iRacing and Le Mans Ultimate to power configurable overlays and race utilities.
 
+The app and overlays support 15 language options. You can use separate languages for the app and overlays across all profiles.
+
 See the [latest release notes](https://github.com/tariknz/irdashies/releases/latest) for recent changes.
 
 ## Supported simulators
@@ -55,9 +59,18 @@ Choose **Auto**, **iRacing**, or **Le Mans Ultimate** in **Settings > General > 
 1. In LMU, enable **Settings > Gameplay > Enable Plugins**, then restart the simulator.
 2. Start irDashies and load into an LMU session to receive telemetry.
 
-**Supported overlays** include Standings, Relative, Input, Lap Trace, Pitlane Helper, Corner Names, Battle, Flag, Information Bar, Faster Cars From Behind, Slow Car Ahead, Shift Light, Sector Delta, Weather, Lap Timer, Delta Speed, Garage Cover, Heart Rate, and Stream Chat. Telemetry Inspector is also available for diagnostics. The Gantry, the iRacePlan widgets, Broadcast overlays, Fuel Calculator, both track maps, Radar, Car Systems, and Tachometer are iRacing-only.
+| Simulator       | Overlays                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Both (examples) | Standings, Relative, Input, Lap Trace, Fuel Calculator, Pitlane Helper, both track maps, Radar, Rejoin Indicator, Car Systems, Tachometer, Gantry, and broadcast overlays |
+| LMU only        | Damage, Friction Circle, Suspension Position, Tire Panel                                                                                                                  |
+| iRacing only    | Blind Spot Monitor, Stint Plan, Strategy Timeline, Track Clock, Wind                                                                                                      |
+
+**LMU behavior and limitations**
 
 - Standings use class colors and manufacturer badges, with best-lap ordering in practice and position ordering in races. The Rating column shows LMU driver and safety ranks and marks AI entries. Country flags and ranks can take a few seconds to appear after drivers join. Team names and car numbers come from LMU. Standings and Relative show finish, DNF, and disqualification badges, and can display LMU track-limits points.
+- Standings and Relative show driver badges supplied by LMU without requiring RaceOS. Country flags can show your own flag offline.
+- During private qualifying, Relative, maps, and traffic warnings hide other cars. Standings, Gantry, and broadcast overlays retain the full field.
+- For energy-limited Hypercar and LMDh entries, the Fuel Calculator tracks virtual energy use and top-ups, recommends a fuel ratio, and considers both fuel and energy when estimating pit windows and stint length.
 - Corner Names depends on available LMU track data. Without it, Lap Trace takes the corners from the track map, or detects them from your braking until there is one. Unnamed turns use turn numbers where provided.
 - Lap Trace saves clean LMU laps once the official lap time arrives. Reference imports support iRacing `.ibt` files and Garage 61 CSV laps.
 - Input and Lap Trace need your own car's telemetry, which can be unavailable while spectating or in the garage. Overlays set to show only while driving stay visible when you pause on track and hide when you return to the session monitor.
@@ -67,7 +80,7 @@ Choose **Auto**, **iRacing**, or **Le Mans Ultimate** in **Settings > General > 
 
 ## Available overlays
 
-The features below describe iRacing support. See [Supported simulators](#supported-simulators) for LMU availability and limitations.
+See [Supported simulators](#supported-simulators) for widget availability and LMU limitations.
 
 Screenshots show example layouts. Each widget's appearance and visible information can be configured in Settings.
 
@@ -88,6 +101,8 @@ Displays the throttle, clutch, and brake input traces, as well as the current ge
 - Current gear display with speed (auto/mph/km/h units) and dynamic sizing to fit container
 - Optional speed-first gear layout
 - Steering wheel visualization with multiple styles (default, formula, LMP, NASCAR, U-shape, ring) and color themes (light/dark)
+- Adjustable input bar width from 50% to 300% where space allows
+- Custom steering wheel image (PNG)
 - Customizable display order for all components
 - Drag-and-drop layout editor to arrange traces, bars, steering, gear, and ABS indicators
 - Multiple Input widgets with independent layouts, including a gear-only layout for a detached gear indicator
@@ -160,6 +175,13 @@ Displays your car's in-car adjustments in one compact widget.
 ### Standings
 
 Displays standings information for the current session.
+
+Standings and [Relative](#relative) share the following features.
+
+- Tire history showing the current compound and up to three earlier entries in Stack, Trail, or Dots layouts. History can include all pit stops or only compound changes. A repeated compound does not confirm a fresh set.
+- Optional pit stop count for completed stall visits, excluding drive-throughs
+- Manufacturer logos in colored SVG, monochrome SVG, or original PNG
+- Option to hide empty columns until a displayed driver has data
 
 **Features:**
 
@@ -293,6 +315,8 @@ Displays a track map with the current position of the cars on track and the trac
   - Toggleable high contrast backgrounds for turn name labels
   - Adjustable turn name font sizes
 - Pit lane highlighting with "P" indicators for cars in the pits
+- Optional pit road display on supported iRacing layouts
+- Driver status rings for repairs, penalties, and slowdowns
 - Show/hide car numbers on driver circles
 - Configurable driver and player circle sizes (10-100px)
 - Configurable track line width (1-100px) and outline width (1-150px)
@@ -497,24 +521,15 @@ Displays a custom image overlay when you are in the garage. Perfect for streamin
 
 ### Rejoin Indicator
 
-Displays a safety indicator showing the gap to the car behind and whether it's safe to rejoin the track after leaving the pits or garage. Provides clear visual feedback with color-coded status (Clear/Caution/Do Not Rejoin).
+The indicator counts down to a gap in approaching traffic. Cars arriving less than **Care Gap** apart share one countdown. The car count drops as each passes, and the timer runs to the last car in the group.
+
+For example, with a two-second Care Gap, cars due in one, two, and three seconds form a single group. A fourth car due in five seconds leaves a two-second opening, so the countdown ends with the third car.
 
 **Features:**
 
-- Real-time gap calculation to the nearest on-track car behind
-- Color-coded status indicators:
-  - Green (Clear): Safe to rejoin (gap above care threshold)
-  - Amber (Caution): Exercise caution when rejoining (gap between care and stop thresholds)
-  - Red (Do Not Rejoin): Not safe to rejoin (gap below stop threshold)
-- Configurable speed threshold (default: 30 km/h) - only shows when at or below this speed
-- Configurable gap thresholds:
-  - Care gap: Distance where caution is needed
-  - Stop gap: Distance where rejoining is unsafe
-- Automatically hides when:
-  - Player is in garage, pit stall, or on pit road
-  - No valid on-track car is detected behind
-  - During standing start (pre-race session states)
-- Only displays when driving and on track
+- Classic view (default) or Closing Bar with markers for approaching cars
+- Configurable Care Gap and Stop Gap in seconds. The nearest car determines the warning. The indicator shows **Hold** while a car is alongside.
+- Configurable speed threshold (default 30 km/h). The indicator hides in the garage, in your pit stall, on pit road, and during standing starts.
 
 <img src="./docs/assets/rejoin-indicator.png" alt="Rejoin Indicator" width="300px">
 
@@ -534,6 +549,7 @@ Helps you manage your pit stops with clear visual guidance. It assists with spee
 - Fully resizable with theme-matching background
 - Early Warning: Alerts you if your pitbox is located near the pit entry.
 - Pit limiter alerts: Flashing warnings if you enter the pits without your limiter active (auto-disabled for series with automatic limiters).
+- Automatic calibration of pit entry and exit markers after two crossings within five meters of each other. Manual edits take priority.
 - Calibration controls in Settings: View and reset learned pit-lane positions for the current track, or open and reload the calibration file after manual edits.
 
 <img src="./docs/assets/pitlanehelper.png" alt="Pitlane Helper" width="324">
@@ -706,7 +722,9 @@ A resizable race control window with live standings, an automatic incident feed,
 - Standings and incidents shown side by side with a draggable divider, plus a separate Lap Graph tab
 - Optional always-on-top mode, controlled from the tab bar or settings for windowed or borderless simulators
 - Dock Fuel Calculator, Track Map, Flat Track Map, or Strategy Timeline panels beneath the incident feed, side by side or in tabs, with optional Gantry-only fuel layouts
-- Review recorded incidents and lap history while watching an iRacing replay; history follows the selected replay session and requires recordings made by irDashies on this PC
+- In a saved iRacing replay, select **Rebuild event log** in the replay banner to scan incidents, lap crossings, and pit stops at 16×. A replay can miss live events, so Gantry keeps the rebuilt log separate from any original history recorded on this PC.
+- Replay controls to return to live coverage, continue from the current frame, or restore the original camera and playback speed
+- In LMU, the incident feed includes contacts, off-track excursions, and penalties.
 - Final standings and lap graphs remain available after iRacing closes, including when switching tabs, until the next session loads or irDashies closes
 - Standings list
   - Grouped by car class: position, car number, driver name, tire compound, iRating, pit/DNF status
@@ -752,10 +770,11 @@ A resizable race control window with live standings, an automatic incident feed,
 
 ### Broadcast overlays
 
-TV-style overlays for iRacing streams, configured together in **Settings > Broadcast**. Each is an independent widget with its own position and browser-source URL.
+TV-style overlays for iRacing and LMU streams. Each is an independent widget with its own position and browser-source URL.
 
 **Features:**
 
+- **Starting Grid** presents qualifying order by class or across the field, with scrolling and page transitions controlled from Gantry. It closes at green and can be recalled until the leader starts lap two.
 - **Tower** shows multi-class standings with rotating or fixed pages for names, gaps, position changes, pit stops, tires, last laps, and best laps. It also has optional pre-race and post-race screens and a focused-driver card with its own last- and best-lap controls.
 - **Ticker:** A scrolling standings strip for the bottom of your broadcast
 - **Events:** Timed alerts for incidents, flags, fastest laps, pit stops, and race milestones, with selectable event types
@@ -777,6 +796,9 @@ TV-style overlays for iRacing streams, configured together in **Settings > Broad
 
 **Features:**
 
+- League rosters
+  - Import a CSV roster as a new league or restore a complete league from JSON.
+  - In saved iRacing replays, irDashies looks up missing class names by class ID so league rules can still match.
 - Profile Management
   - Save and switch between different dashboard configurations
   - Multiple profiles for different racing scenarios or streaming setups
@@ -796,6 +818,9 @@ TV-style overlays for iRacing streams, configured together in **Settings > Broad
   - Transparent backgrounds: All overlays are designed to look great on top of your game or stream.
   - Reduced GPU usage: Overlay windows are sized to fit only the widgets on each display, rather than covering the full screen.
 - Customization & Themes
+  - Adjustable corner radius for all overlays or individual widget corners.
+  - Optional scaling of widget contents when resizing.
+  - Optional row separators in Standings and Relative without changing row height.
   - Per-widget scaling: Scale any widget's text and content from 50% to 200% independently in its settings, then resize its container to fit your layout.
   - Color themes: Choose from built-in themes or create your own custom look.
   - Highlight color: Pick a custom color that is used across all widgets to match your branding or preference.
