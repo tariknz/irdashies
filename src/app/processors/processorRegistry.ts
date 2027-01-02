@@ -1,3 +1,4 @@
+import { PitStrategyProcessor } from './PitStrategyProcessor';
 import type {
   LapTimesSnapshot,
   RadarProcessorTuning,
@@ -236,6 +237,16 @@ export const createProcessorDefinitions = ({
     create: ({ snapshot }) =>
       new SessionTimingProcessor(
         () => (snapshot('lap-times.snapshot') ?? noLapTimes).lapTimes
+      ),
+  }),
+  defineProcessor({
+    channel: 'pit-strategy.snapshot',
+    dependencies: ['standings.snapshot', 'session-timing.snapshot'],
+    metricsPrefix: 'pitStrategy',
+    create: (context) =>
+      new PitStrategyProcessor(
+        context,
+        pitStopEstimate ? () => pitStopEstimate.persistence.read() : undefined
       ),
   }),
   defineProcessor({

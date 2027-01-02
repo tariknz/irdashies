@@ -1755,6 +1755,7 @@ export interface WidgetConfigMap {
   damage: DamageConfig;
   stintplan: StintPlanConfig;
   strategytimeline: StrategyTimelineConfig;
+  pitstrategy: import('./pitStrategy').PitStrategyConfig;
 }
 
 export type TypedDashboardWidget<
