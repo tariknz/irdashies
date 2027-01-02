@@ -159,6 +159,7 @@
   "sessionType.offlineTesting": "オフラインテスト",
   "sessionType.openQualify": "オープン予選",
   "sessionType.practice": "練習走行",
+  "sessionType.privateQualify": "プライベート予選",
   "sessionType.race": "レース",
   "sessionType.unknown": "不明なセッション",
   "sessionType.warmup": "ウォームアップ",

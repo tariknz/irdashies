@@ -49,6 +49,7 @@ export interface LmuWeatherNode {
 export interface LmuRestSession {
   /** Race time multiplier. A scaled session makes real-time projections wrong. */
   timeScale?: number;
+  /** The event's qualifying is private. Says so in its practice and race too. */
   privateQualifying?: boolean;
   /**
    * The car's virtual-energy budget. Hypercars and LMDh are energy-limited

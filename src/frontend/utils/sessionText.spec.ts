@@ -10,6 +10,7 @@ describe('sessionText', () => {
     'Practice',
     'Open Qualify',
     'Lone Qualify',
+    'Private Qualify',
     'Warmup',
     'Race',
     'PRACTICE',

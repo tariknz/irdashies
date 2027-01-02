@@ -72,6 +72,26 @@ describe('RelativeGapProcessor', () => {
     expect(processor.snapshot().version).toBe(version + 2);
   });
 
+  it('keeps only the focus car in a private qualifying', () => {
+    const processor = new RelativeGapProcessor({ snapshot: emptyReferences });
+    processor.init(session());
+    processor.onFrame({
+      ...frame(),
+      LmuPrivateQualifying: { value: [true] },
+    });
+    expect(processor.snapshot()).toMatchObject({
+      focusCarIdx: 0,
+      relativePcts: [0, null, null],
+      deltas: [0, null, null],
+    });
+
+    processor.onFrame({
+      ...frame({ sessionTime: 2 }),
+      LmuPrivateQualifying: { value: [false] },
+    });
+    expect(processor.snapshot().deltas).toEqual([0, 5, -6]);
+  });
+
   it('updates immediately when the camera focus changes while time is paused', () => {
     const processor = new RelativeGapProcessor({ snapshot: emptyReferences });
     processor.init(session());

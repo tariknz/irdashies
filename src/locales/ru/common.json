@@ -168,6 +168,7 @@
   "sessionType.offlineTesting": "Офлайн-тесты",
   "sessionType.openQualify": "Общая квалификация",
   "sessionType.practice": "Практика",
+  "sessionType.privateQualify": "Приватная квалификация",
   "sessionType.race": "Гонка",
   "sessionType.unknown": "Неизвестная сессия",
   "sessionType.warmup": "Разминка",

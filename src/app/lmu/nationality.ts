@@ -111,14 +111,16 @@ const SUBDIVISIONS: Record<string, string> = {
 /**
  * Returns an upper-case alpha-2 (or a `GB-XXX` subdivision), or undefined.
  *
- * Accepts alpha-2 as-is without validating it against a list: the alpha-2
- * space is dense, the renderer degrades to no flag on an unknown class, and
- * maintaining a second 250-entry table to catch typos is not worth it.
+ * Accepts any alpha-2 but `UN` as-is without validating it against a list: the
+ * alpha-2 space is dense, the renderer degrades to no flag on an unknown class,
+ * and maintaining a second 250-entry table to catch typos is not worth it.
  */
 export function normaliseNationality(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const code = value.trim().toUpperCase();
   if (!/^[A-Z]{2,3}$/.test(code)) return undefined;
+  // The United Nations flag, which LMU uses for an account with none set.
+  if (code === 'UN') return undefined;
   if (code.length === 2) return code;
   return SUBDIVISIONS[code] ?? ALPHA3_TO_ALPHA2[code];
 }

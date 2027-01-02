@@ -322,6 +322,7 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
         )
       : null;
     const lmuOffTrack = valuesOf(frame, 'LmuCarIdxOffTrack');
+    const alone = valuesOf(frame, 'LmuPrivateQualifying')[0] === true;
 
     const cars: RadarCar[] = [];
     let formation: Formation | null = null;
@@ -334,7 +335,9 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
         const pct = numberAt(pcts, carIdx);
         const surface = numberAt(surfaces, carIdx);
         dists[carIdx] =
-          pct < 0 || surface === TrackLocation.NotInWorld
+          pct < 0 ||
+          surface === TrackLocation.NotInWorld ||
+          (alone && carIdx !== focus)
             ? NaN
             : wrapDelta(pct, playerPct) * this.trackLength;
       }
@@ -452,6 +455,7 @@ export class RadarProcessor implements TelemetryProcessor<RadarSnapshot> {
       excluded: this.excluded,
       settling: time < this.speedsSettleUntil,
       quiet:
+        alone ||
         focus < 0 ||
         playerPct < 0 ||
         formation !== null ||

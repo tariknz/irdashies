@@ -12,8 +12,7 @@ import {
 /**
  * The bundled LMU rank and badge artwork, as two sprite sheets.
  *
- * The sim's own UI and LMUTraceHUB fetch these from Studio 397's bucket at
- * render time. Here they are committed and bundled, because the alternative is
+ * The sim's own UI fetches these from a public image host at render time. Here they are committed and bundled, because the alternative is
  * a standings row reaching the network once per driver per session --
  * `tools/fetch-lmu-rank-art.ts` downloads them and
  * `tools/build-lmu-sprite.cjs` composes the sheets.
@@ -24,7 +23,8 @@ import {
  * re-rasterised whenever its rendered size changes -- ~260 vector paths, on
  * every font-size, widget-scale or DPI change, on an overlay sharing a GPU
  * with the sim -- where a bitmap is decoded once and scaling it afterwards is
- * a resample. It is also smaller: 96 KB and 37 KB against 174 KB of SVG.
+ * a resample. It is no larger either: 96 KB and 80 KB
+ * against 182 KB of SVG.
  *
  * Authored at twice the source size, so being drawn larger than native does
  * not soften it. This is how the car-manufacturer logos have always worked

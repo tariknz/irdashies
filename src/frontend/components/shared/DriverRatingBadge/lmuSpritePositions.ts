@@ -12,7 +12,7 @@ export const PLATE_GRID = {
 
 /** Cell size of badges-sprite.png. */
 export const BADGE_CELL = { width: 128, height: 128 } as const;
-export const BADGE_GRID = { cols: 5, rows: 1 } as const;
+export const BADGE_GRID = { cols: 5, rows: 2 } as const;
 
 export const PLATE_POSITIONS: Record<string, readonly [number, number]> = {
   'dr-Bronze0': [0, 0],
@@ -51,6 +51,8 @@ export const PLATE_POSITIONS: Record<string, readonly [number, number]> = {
 
 export const BADGE_POSITIONS: Record<string, readonly [number, number]> = {
   'sr-noob': [0, 0],
+  // The sim calls both "Rookie" and serves the same image for each.
+  'sr-rookie': [0, 0],
   'sr-saint': [1, 0],
   'sr-clean': [2, 0],
   'sr-warning': [3, 0],
@@ -59,4 +61,9 @@ export const BADGE_POSITIONS: Record<string, readonly [number, number]> = {
   // entry, a driver carrying it would get no badge at all.
   'sr-danger': [3, 0],
   'sr-probation': [4, 0],
+  'content-creator': [0, 1],
+  s397: [1, 1],
+  'irl-driver': [2, 1],
+  'early-access': [3, 1],
+  'test-driver': [4, 1],
 };
