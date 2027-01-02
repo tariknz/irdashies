@@ -23,6 +23,7 @@ import { REJOIN_UPDATE_RATE_HZ } from '../widgetRuntimeDefinition';
 const selectTraffic = (state: TrackStateSnapshot): RejoinTraffic => ({
   sessionNum: state.sessionNum,
   carLeftRight: state.carLeftRight,
+  privateQualifying: state.privateQualifying,
   carIdxOnPitRoad: state.carIdxOnPitRoad,
   carIdxTrackSurface: state.carIdxTrackSurface,
 });
@@ -30,6 +31,7 @@ const selectTraffic = (state: TrackStateSnapshot): RejoinTraffic => ({
 const sameTraffic = (a: RejoinTraffic, b: RejoinTraffic) =>
   a.sessionNum === b.sessionNum &&
   a.carLeftRight === b.carLeftRight &&
+  a.privateQualifying === b.privateQualifying &&
   shallow(a.carIdxOnPitRoad, b.carIdxOnPitRoad) &&
   shallow(a.carIdxTrackSurface, b.carIdxTrackSurface);
 

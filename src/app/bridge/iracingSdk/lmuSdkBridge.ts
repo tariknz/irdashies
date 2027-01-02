@@ -35,6 +35,10 @@ import {
 import { createLmuDataFreeze } from '../../lmu/dataFreeze';
 import { describeLmuGameState, type LmuGameState } from '../../lmu/gameState';
 import {
+  isLaterInSameLmuEvent,
+  type LmuEventStage,
+} from '../../lmu/privateQualifying';
+import {
   createLmuNationalityWatch,
   NATIONALITY_JOIN_DELAY_MS,
 } from '../../lmu/nationalityWatch';
@@ -65,6 +69,8 @@ import { createLmuRestTransport } from '../../lmu/rest/httpJson';
 import { createLmuRestPoller } from '../../lmu/rest/poller';
 import { createLmuRestData } from '../../lmu/rest/state';
 import {
+  LMU_SESSIONS_TASK_ID,
+  LMU_TEAMS_BURST_MS,
   LMU_TEAMS_TASK_ID,
   LMU_TRACKMAP_TASK_ID,
   LMU_WATCH_STANDINGS_TASK_ID,
@@ -91,6 +97,8 @@ import { createLmuTapeRatingClient } from '../../lmu/raceos/tapeRatings';
 import { createRaceosTransport } from '../../lmu/raceos/httpsJson';
 import { createTicketFetcher } from '../../lmu/raceos/ticket';
 import { RACEOS_ENABLED } from '../../lmu/raceos/enabled';
+import { createLmuOwnNationality } from '../../lmu/ownNationality';
+import { getLmuNationalities } from '../../storage/lmuNationalities';
 import {
   createDriverRatingCache,
   type DriverRatingCache,
@@ -337,6 +345,12 @@ export async function publishLmuSDKEvents(
     },
   });
   let lastRestRevision = restData.revision;
+  // The nationalities of earlier sessions, for a driver LMU gives none for
+  // now. A tape neither shows nor adds any: its drivers are not today's.
+  const savedNationalities = isTapeReplay
+    ? undefined
+    : getLmuNationalities(app.getPath('userData'));
+  let learnedNationalities = restData.session.nationalities;
 
   // Which penalty each car is serving, from LMU's UI websocket -- the only
   // source that names a kind, and the only one that names it for a car other
@@ -445,6 +459,19 @@ export async function publishLmuSDKEvents(
    * only when one arrives. See nationalityWatch.ts.
    */
   const nationalityWatch = createLmuNationalityWatch();
+  /**
+   * Until when the teams are asked for whatever flags are already held, by
+   * performance.now(). Badges come with the flags and change from one session
+   * to the next, so every flag being there says nothing about them.
+   */
+  let badgesDueUntil = Number.NEGATIVE_INFINITY;
+  const pollTeams = () =>
+    restPoller.burst(LMU_TEAMS_TASK_ID, {
+      delayMs: NATIONALITY_JOIN_DELAY_MS,
+      isComplete: () =>
+        performance.now() >= badgesDueUntil &&
+        nationalityWatch.complete(restData.session.nationalities),
+    });
   let activeTrackName = '';
   let activeLapDistM: number | undefined;
   let trackMap: LmuTrackMap | null = null;
@@ -519,6 +546,22 @@ export async function publishLmuSDKEvents(
       },
     });
   }
+
+  // Not awaited: the first grid is published without the saved flags rather
+  // than held for them, and again once they are here.
+  void savedNationalities?.load().then(() => {
+    lastSessionSignature = null;
+  });
+  // A tape does not hold it: the answer names the player.
+  const ownNationality = isTapeReplay
+    ? undefined
+    : createLmuOwnNationality({
+        transport: restTransport,
+        onChange: () => {
+          lastSessionSignature = null;
+        },
+        logger,
+      });
 
   const telemetryCallbacks = new Set<(value: Telemetry) => void>();
   const sessionCallbacks = new Set<(value: Session) => void>();
@@ -609,6 +652,8 @@ export async function publishLmuSDKEvents(
     let unavailableSince: number | null = null;
     /** The session id moved and the snapshot naming it is not out yet. */
     let sessionDue = false;
+    /** The session the session settings were last asked for in. */
+    let settingsStage: LmuEventStage | undefined;
     let lastSlowIterationLog = Number.NEGATIVE_INFINITY;
     let worstIteration = 0;
     let worstRead = 0;
@@ -723,8 +768,8 @@ export async function publishLmuSDKEvents(
         mapRecorder.reset(activeTrackName);
         activeLapDistM = raw.lapDist;
         sectorBoundaries.reset(activeTrackName, activeLapDistM);
-        // Session settings and the forecast are fetched once per activation,
-        // and a new track means a new session.
+        // The forecast is fetched once per activation, and a new track means a
+        // new session.
         restPoller.invalidateOnce();
         // The old event's grid must not keep naming cars or teams in the new
         // one while its standings are unavailable.
@@ -764,6 +809,11 @@ export async function publishLmuSDKEvents(
       if (restData.revision !== lastRestRevision) {
         lastRestRevision = restData.revision;
         lastSessionSignature = null;
+        const { nationalities } = restData.session;
+        if (nationalities !== learnedNationalities) {
+          learnedNationalities = nationalities;
+          if (nationalities) savedNationalities?.learn(nationalities);
+        }
       }
 
       let session: Session | null = null;
@@ -833,6 +883,33 @@ export async function publishLmuSDKEvents(
         sessionDue = true;
         lastSessionSignature = null;
         rosterGate.reset();
+        // The last event's setting must not hide the cars of this one. Until
+        // LMU answers, everyone shows. Reread, since the answer can be the
+        // same body as before.
+        const stage: LmuEventStage = {
+          trackName: raw.trackName,
+          serverName: raw.serverName,
+          gameMode: raw.gameMode,
+          session: raw.session,
+        };
+        if (
+          sessionChange !== 'resumed' &&
+          !isLaterInSameLmuEvent(settingsStage, stage)
+        ) {
+          restData.session.privateQualifying = undefined;
+        }
+        settingsStage = stage;
+        restPoller.burst(LMU_SESSIONS_TASK_ID, {
+          delayMs: 0,
+          rereadBody: true,
+        });
+        ownNationality?.restart();
+        // The same drivers carry over, so no arrival would ask for the badges
+        // of this session.
+        if ((raw.gameMode ?? 0) !== 0) {
+          badgesDueUntil = tickTime + LMU_TEAMS_BURST_MS;
+          pollTeams();
+        }
         // The same session picked up again keeps what it has learned so far,
         // and a placeholder for no track has nothing to throw away.
         if (sessionChange !== 'resumed' && sessionChange !== 'unnamed') {
@@ -861,16 +938,11 @@ export async function publishLmuSDKEvents(
         // nothing else about the grid moved, and an id already resolved,
         // remembered as a miss or in flight costs one set lookup to skip.
         ratingClient.request(gridUsernames(rawSession));
+        ownNationality?.observe(rawSession, tickTime);
         // Flags for an online grid: a burst of teams polls a second after a
         // driver arrives, until every driver on it has one or the burst runs
         // out. Offline, the watch never calls for one.
-        if (nationalityWatch.observe(rawSession)) {
-          restPoller.burst(LMU_TEAMS_TASK_ID, {
-            delayMs: NATIONALITY_JOIN_DELAY_MS,
-            isComplete: () =>
-              nationalityWatch.complete(restData.session.nationalities),
-          });
-        }
+        if (nationalityWatch.observe(rawSession)) pollTeams();
         const signature = lmuSessionSignature(rawSession);
         // Only the roster is gated. Anything else that moves -- a position, a
         // lap time, the weather -- rebuilds at once as it always did, because
@@ -909,7 +981,9 @@ export async function publishLmuSDKEvents(
             restData.session,
             (driverName) => ratingClient.get(driverName),
             sessionIdentity,
-            sectorBoundaries.boundaries()
+            sectorBoundaries.boundaries(),
+            savedNationalities?.get,
+            ownNationality?.get()
           );
           mapSessionMs = performance.now() - mapStartedAt;
           perfMetrics.markEnd('mapSession');
@@ -1001,7 +1075,8 @@ export async function publishLmuSDKEvents(
         gameState,
         sessionLengthState,
         dataFreeze.clockStopped(),
-        contacts
+        contacts,
+        restData.session.privateQualifying
       );
       lifecycle?._onTelemetry(telemetry);
       perfMetrics.markEnd('lifecycleTelemetry');
@@ -1302,6 +1377,7 @@ export async function publishLmuSDKEvents(
       unsubscribeOverlayReady?.();
       unsubscribeLeague();
       restPoller.stop();
+      void savedNationalities?.flush();
       trackWidth.flush();
       void Promise.all([
         mapStorage.close(),

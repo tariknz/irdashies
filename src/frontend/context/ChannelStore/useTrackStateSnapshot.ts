@@ -18,6 +18,8 @@ export const trackStateSelectors = {
   isReplayPlaying: (snapshot: TrackStateSnapshot) => snapshot.isReplayPlaying,
   lapDistPct: (snapshot: TrackStateSnapshot) => snapshot.lapDistPct,
   notInSession: (snapshot: TrackStateSnapshot) => snapshot.notInSession,
+  privateQualifying: (snapshot: TrackStateSnapshot) =>
+    snapshot.privateQualifying,
   sessionFlags: (snapshot: TrackStateSnapshot) => snapshot.sessionFlags,
   sessionNum: (snapshot: TrackStateSnapshot) => snapshot.sessionNum,
   sessionTime: (snapshot: TrackStateSnapshot) => snapshot.sessionTime,

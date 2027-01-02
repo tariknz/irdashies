@@ -54,6 +54,7 @@ const samples = Array.from({ length: duration * rate + 1 }, (_, tick) => {
       ],
       carIdxOnPitRoad: Array(cars.length + 1).fill(false),
       carLeftRight: alongside ? CarLeftRight.CarLeft : CarLeftRight.Clear,
+      privateQualifying: false,
     },
     0,
     -1,

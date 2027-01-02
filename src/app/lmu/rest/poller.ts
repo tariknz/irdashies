@@ -111,12 +111,18 @@ export interface LmuRestPoller {
    * true, or until its `burstMs` has passed since that first poll. A call
    * while a burst is waiting or running replaces it, delay and all, so a
    * stream of calls less than `delayMs` apart waits for them to stop.
+   *
+   * Without `isComplete` it always runs its whole length.
+   *
+   * `rereadBody` is for a new session: the next answer is read even if its body
+   * is the one seen last, and an answer still on its way is dropped, since it
+   * was asked for in the session before.
    */
   burst: (
     taskId: string,
     options: {
       delayMs: number;
-      isComplete: () => boolean;
+      isComplete?: () => boolean;
       rereadBody?: boolean;
     }
   ) => void;
@@ -124,7 +130,7 @@ export interface LmuRestPoller {
 }
 
 interface BurstState {
-  isComplete: () => boolean;
+  isComplete: (() => boolean) | undefined;
   /** When the first poll was due, by Date.now(). */
   startsAt: number;
   /** No poll is sent that would land after this. */
@@ -150,6 +156,8 @@ interface TaskState {
   satisfied: boolean;
   /** The burst a `burst` task is in, or undefined when it is idle. */
   burst: BurstState | undefined;
+  /** Counts the bursts started with `rereadBody`, to spot an older answer. */
+  rereads: number;
   /**
    * What each output last parsed this activation, by output id, for a
    * `report` that has to say what is new rather than everything it sees.
@@ -176,6 +184,7 @@ export function createLmuRestPoller({
         reportedAbsent: false,
         satisfied: false,
         burst: undefined,
+        rereads: 0,
         lastParsed: new Map(),
         inFlight: false,
         timer: undefined,
@@ -301,6 +310,16 @@ export function createLmuRestPoller({
       task.maxIntervalMs ?? REST_MAX_INTERVAL_MS
     );
 
+  /** Gives a burst its full length again, counted from `startsAt`. */
+  const restartBurstWindow = (
+    task: LmuRestTask,
+    burst: BurstState,
+    startsAt: number
+  ) => {
+    burst.startsAt = startsAt;
+    burst.endsAt = startsAt + (task.burstMs ?? 0);
+  };
+
   /**
    * After a poll in a burst: ends it once the caller's check passes on an
    * answer, or once another poll would land past its end; otherwise polls
@@ -317,7 +336,7 @@ export function createLmuRestPoller({
     burst.polls += 1;
     const elapsed = () =>
       `${burst.polls} polls, ${((Date.now() - burst.startsAt) / 1000).toFixed(1)}s`;
-    if (answered && burst.isComplete()) {
+    if (answered && burst.isComplete?.()) {
       state.burst = undefined;
       logger?.info(`[lmuRest] ${task.path}: complete after ${elapsed()}`);
       return;
@@ -325,7 +344,7 @@ export function createLmuRestPoller({
     if (Date.now() + task.baseIntervalMs > burst.endsAt) {
       state.burst = undefined;
       logger?.info(
-        `[lmuRest] ${task.path}: stopped incomplete after ${elapsed()}`
+        `[lmuRest] ${task.path}: ${burst.isComplete ? 'stopped incomplete' : 'finished'} after ${elapsed()}`
       );
       return;
     }
@@ -344,6 +363,7 @@ export function createLmuRestPoller({
     if (task.mode === 'burst' && !state.burst) return;
     state.inFlight = true;
     const startedIn = generation;
+    const startedReread = state.rereads;
 
     let response: LmuRestResponse;
     try {
@@ -371,6 +391,14 @@ export function createLmuRestPoller({
 
     if (response.ok || response.reason === 'status') answered = true;
 
+    // Asked for before a burst that starts afresh, so it can describe the event
+    // just left. That burst's first poll is either still waiting on its timer,
+    // or came due while this request was out and was skipped; then it goes now.
+    if (state.rereads !== startedReread) {
+      if (state.timer === undefined) schedule(task, 0);
+      return;
+    }
+
     if (!response.ok) {
       // Not an error: the source has nothing for this path yet. Try again
       // without spending a retry or backing off. A burst's window starts over
@@ -379,8 +407,11 @@ export function createLmuRestPoller({
       // record it was started for.
       if (response.reason === 'pending') {
         if (state.burst) {
-          state.burst.startsAt = Date.now() + task.baseIntervalMs;
-          state.burst.endsAt = state.burst.startsAt + (task.burstMs ?? 0);
+          restartBurstWindow(
+            task,
+            state.burst,
+            Date.now() + task.baseIntervalMs
+          );
           schedule(task, task.baseIntervalMs);
           return;
         }
@@ -506,9 +537,13 @@ export function createLmuRestPoller({
     tasks.forEach((task) => {
       const state = stateOf(task);
       // A burst task runs only when asked, but one that was asked and then
-      // stalled behind the absent latch picks up where it was.
+      // stalled behind the absent latch runs now. Its window ran out during
+      // the wait, so it starts over, or the burst would end after one poll.
       if (task.mode === 'burst') {
-        if (state.burst) schedule(task, 0);
+        if (state.burst) {
+          restartBurstWindow(task, state.burst, Date.now());
+          schedule(task, 0);
+        }
         return;
       }
       if (state.missing || (task.mode === 'once' && state.satisfied)) return;
@@ -594,8 +629,12 @@ export function createLmuRestPoller({
       const task = tasks.find((candidate) => candidate.id === taskId);
       if (stopped || !active || !task || task.mode !== 'burst') return;
       const startsAt = Date.now() + delayMs;
-      if (rereadBody) stateOf(task).hash = undefined;
-      stateOf(task).burst = {
+      const state = stateOf(task);
+      if (rereadBody) {
+        state.hash = undefined;
+        state.rereads += 1;
+      }
+      state.burst = {
         isComplete,
         startsAt,
         endsAt: startsAt + (task.burstMs ?? 0),

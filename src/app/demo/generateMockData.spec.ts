@@ -14,6 +14,27 @@ import { defineDemoTimeline } from './timeline';
 
 const demoSession = createDemoSession(recordedSession as unknown as Session);
 
+describe('createDemoSession badges', () => {
+  it('gives every demo driver a badge the sheet can draw', () => {
+    for (const driver of demoSession.DriverInfo.Drivers) {
+      expect([
+        'sr-noob',
+        'sr-saint',
+        'sr-clean',
+        'sr-warning',
+        'sr-probation',
+      ]).toContain(driver.LmuRating?.badge);
+    }
+  });
+
+  it('carries no ranks, so the Rating column keeps the recorded licence', () => {
+    for (const driver of demoSession.DriverInfo.Drivers) {
+      expect(driver.LmuRating?.driverRank).toBeUndefined();
+      expect(driver.LmuRating?.safetyRank).toBeUndefined();
+    }
+  });
+});
+
 describe('generateMockData', () => {
   beforeEach(() => {
     vi.useFakeTimers();

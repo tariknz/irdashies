@@ -39,6 +39,14 @@ describe('useSessionVisibility', () => {
     expect(visibleIn('Open Qualify')).toBe(false);
   });
 
+  it("follows Lone Qualify in LMU's private qualifying", () => {
+    const loneOnly = { ...visibility, loneQualify: true };
+    expect(visibleIn('Private Qualify', loneOnly)).toBe(true);
+    expect(
+      visibleIn('Private Qualify', { ...visibility, openQualify: true })
+    ).toBe(false);
+  });
+
   it('follows warmup when the widget offers it', () => {
     expect(visibleIn('Warmup', { ...visibility, warmup: false })).toBe(false);
   });

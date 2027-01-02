@@ -35,6 +35,19 @@ export const DEMO_GT3_CLASS = {
   CarScreenNameShort: 'AMG GT3 2020',
 } as const satisfies Partial<Driver>;
 
+/**
+ * Safety badges for the demo grid, so the LMU badge column has something to
+ * show before a session is joined. Only values the badge sheet carries; see
+ * BADGE_POSITIONS in lmuSpritePositions.ts.
+ */
+const DEMO_BADGES = [
+  'sr-saint',
+  'sr-clean',
+  'sr-noob',
+  'sr-warning',
+  'sr-probation',
+] as const;
+
 const classEstimates = (drivers: readonly Driver[], playerCarIdx: number) => {
   const estimates = new Map<number, number>();
   for (const driver of drivers) {
@@ -48,11 +61,14 @@ const classEstimates = (drivers: readonly Driver[], playerCarIdx: number) => {
 
 export function createDemoSession(base: Session): Session {
   const playerCarIdx = base.DriverInfo.DriverCarIdx;
-  const drivers = base.DriverInfo.Drivers.map((driver) =>
-    DEMO_GT3_CAR_IDXS.includes(driver.CarIdx)
-      ? { ...driver, ...DEMO_GT3_CLASS }
-      : driver
-  );
+  const drivers = base.DriverInfo.Drivers.map((driver, index) => ({
+    ...driver,
+    ...(DEMO_GT3_CAR_IDXS.includes(driver.CarIdx) ? DEMO_GT3_CLASS : {}),
+    // A badge and nothing else, so the LMU badge column shows what one looks
+    // like while the Rating column keeps drawing the recorded licence: the
+    // rank pair only takes over from a rating that carries ranks.
+    LmuRating: { badge: DEMO_BADGES[index % DEMO_BADGES.length] },
+  }));
   const estimates = classEstimates(drivers, playerCarIdx);
   // Demo mode: override CarID for P2P demo drivers
   return {

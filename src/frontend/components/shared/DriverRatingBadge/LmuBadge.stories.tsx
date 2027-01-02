@@ -19,10 +19,17 @@ export const AllBadges: Story = {
       {(
         [
           'sr-noob',
+          'sr-rookie',
           'sr-saint',
           'sr-clean',
           'sr-warning',
+          'sr-danger',
           'sr-probation',
+          'content-creator',
+          's397',
+          'irl-driver',
+          'early-access',
+          'test-driver',
         ] as const
       ).map((badge) => (
         <div key={badge} className="flex flex-col items-center gap-1">

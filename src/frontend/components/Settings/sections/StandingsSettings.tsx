@@ -93,6 +93,11 @@ const sortableSettings: SortableSetting[] = [
     labelKey: 'common:settingsPage.driverTag',
     configKey: 'driverTag',
   },
+  {
+    id: 'lmuBadge',
+    labelKey: 'common:settingsPage.lmuBadge',
+    configKey: 'lmuBadge',
+  },
   { id: 'badge', labelKey: 'common:settingsPage.rating', configKey: 'badge' },
   {
     id: 'iratingChange',

@@ -804,6 +804,34 @@ describe('RadarProcessor with LMU world positions', () => {
     expect(car.lane).toBeLessThan(-1);
   });
 
+  it('shows no car, hazard or formation in a private qualifying', () => {
+    const run = (alone: boolean) => {
+      const processor = createProcessor();
+      for (let step = 0; step <= 80; step += 1) {
+        const time = 1 + step * 0.1;
+        processor.onFrame({
+          ...worldFrame(
+            { time, pcts: [0.2 + m(step * 5), 0.2, 0.2 + m(600)] },
+            { 1: { lateral: -3, longitudinal: 1.5 } }
+          ),
+          LmuPrivateQualifying: { value: [alone] },
+        });
+      }
+      return processor.snapshot();
+    };
+
+    const open = run(false);
+    expect(open.cars.map((car) => car.carIdx)).toContain(1);
+    expect(open.hazards.map((hazard) => hazard.carIdx)).toContain(2);
+
+    const alone = run(true);
+    expect(alone.cars).toEqual([]);
+    expect(alone.hazards).toEqual([]);
+    expect(alone.formation).toBeNull();
+    expect(alone.focusCarIdx).toBe(0);
+    expect(alone.playerSpeed).toBeGreaterThan(0);
+  });
+
   it('keeps a passing car in its own lane instead of pushing it in line', () => {
     const processor = createProcessor();
     processor.onFrame(

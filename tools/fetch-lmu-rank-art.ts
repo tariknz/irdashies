@@ -8,16 +8,16 @@
  * `npm run build-lmu-sprite` runs this first, so it rarely needs running on
  * its own.
  *
- * The art lives on Studio 397's public bucket, which is also where the sim's
- * own UI and LMUTraceHUB read it from. It is never requested at runtime: the
- * alternative is a standings row reaching the network per driver per session,
+ * The art lives on the public image host the sim's own UI reads it from. It is
+ * never requested at runtime: the alternative is a standings row reaching the
+ * network per driver per session,
  * which is not a trade an overlay should make. What the app ships is the two
  * sprite sheets built from it, and only those are committed. The SVGs land in
  * a gitignored cache and are fetched again whenever the sprites are rebuilt on
  * a machine that does not have them.
  *
- * One request per second. There are 37 files in total, so the whole run is
- * well under a minute, and a public bucket being asked for a few dozen small
+ * One request per second. There are 42 files in total, so the whole run is
+ * well under a minute, and a public host being asked for a few dozen small
  * files at walking pace needs no more justification than that.
  */
 

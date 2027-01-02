@@ -5,6 +5,8 @@ export type SessionType =
   | 'Race'
   | 'Lone Qualify'
   | 'Open Qualify'
+  // LMU's name for a lone qualify.
+  | 'Private Qualify'
   | 'Practice'
   | 'Offline Testing'
   | 'Warmup'

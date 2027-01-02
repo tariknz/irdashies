@@ -464,9 +464,13 @@ export const applyFuelSettings = (
 
   const isQualifyingOrPractice =
     sessionType &&
-    ['Lone Qualify', 'Open Qualify', 'Practice', 'Offline Testing'].includes(
-      sessionType
-    );
+    [
+      'Lone Qualify',
+      'Private Qualify',
+      'Open Qualify',
+      'Practice',
+      'Offline Testing',
+    ].includes(sessionType);
 
   const effectiveStatusThresholds = isQualifyingOrPractice
     ? { green: 20, amber: 10, red: 5 }
