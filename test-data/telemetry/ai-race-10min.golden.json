@@ -11235,7 +11235,7 @@
       "name": "track-state",
       "schemaVersion": 3,
       "frameCount": 36000,
-      "rollingHash": "9523bc9a0d16ebd786477f4cf01057832d233fb0d2ca319c478f69aa4a4d0522",
+      "rollingHash": "c313a2cfb500e5a05d926c02de7d9cdd6405310c85ace2526c34e782ce6ab9d8",
       "checkpoints": {
         "firstFrame": {
           "focusCarIdx": 0,
@@ -11540,6 +11540,7 @@
           "dataStale": false,
           "notInSession": false,
           "outOfCar": false,
+          "privateQualifying": false,
           "playerCarInPitStall": false,
           "playerTrackSurface": 3,
           "onPitRoad": false,
@@ -11863,6 +11864,7 @@
           "dataStale": false,
           "notInSession": false,
           "outOfCar": false,
+          "privateQualifying": false,
           "playerCarInPitStall": false,
           "playerTrackSurface": 3,
           "onPitRoad": false,

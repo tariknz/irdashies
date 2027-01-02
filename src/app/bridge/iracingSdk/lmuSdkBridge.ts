@@ -35,6 +35,10 @@ import {
 import { createLmuDataFreeze } from '../../lmu/dataFreeze';
 import { describeLmuGameState, type LmuGameState } from '../../lmu/gameState';
 import {
+  isLaterInSameLmuEvent,
+  type LmuEventStage,
+} from '../../lmu/privateQualifying';
+import {
   createLmuNationalityWatch,
   NATIONALITY_JOIN_DELAY_MS,
 } from '../../lmu/nationalityWatch';
@@ -64,7 +68,11 @@ import { lmuRestOrigin } from '../../lmu/rest/constants';
 import { createLmuRestTransport } from '../../lmu/rest/httpJson';
 import { createLmuRestPoller } from '../../lmu/rest/poller';
 import { createLmuRestData } from '../../lmu/rest/state';
-import { LMU_TEAMS_TASK_ID, LMU_TRACKMAP_TASK_ID } from '../../lmu/rest/tasks';
+import {
+  LMU_SESSIONS_TASK_ID,
+  LMU_TEAMS_TASK_ID,
+  LMU_TRACKMAP_TASK_ID,
+} from '../../lmu/rest/tasks';
 import { createLmuTapeRestTransport } from '../../lmu/rest/tapeTransport';
 import { createLmuLiveStandings } from '../../lmu/liveStandings/client';
 import { lmuLivePenaltyChannels } from '../../lmu/liveStandings/penalties';
@@ -605,6 +613,8 @@ export async function publishLmuSDKEvents(
     let unavailableSince: number | null = null;
     /** The session id moved and the snapshot naming it is not out yet. */
     let sessionDue = false;
+    /** The session the session settings were last asked for in. */
+    let settingsStage: LmuEventStage | undefined;
     let lastSlowIterationLog = Number.NEGATIVE_INFINITY;
     let worstIteration = 0;
     let worstRead = 0;
@@ -718,8 +728,8 @@ export async function publishLmuSDKEvents(
         mapRecorder.reset(activeTrackName);
         activeLapDistM = raw.lapDist;
         sectorBoundaries.reset(activeTrackName, activeLapDistM);
-        // Session settings and the forecast are fetched once per activation,
-        // and a new track means a new session.
+        // The forecast is fetched once per activation, and a new track means a
+        // new session.
         restPoller.invalidateOnce();
         // A new event, so its grid's flags are asked for afresh.
         nationalityWatch.reset();
@@ -825,6 +835,26 @@ export async function publishLmuSDKEvents(
         sessionDue = true;
         lastSessionSignature = null;
         rosterGate.reset();
+        // The last event's setting must not hide the cars of this one. Until
+        // LMU answers, everyone shows. Reread, since the answer can be the
+        // same body as before.
+        const stage: LmuEventStage = {
+          trackName: raw.trackName,
+          serverName: raw.serverName,
+          gameMode: raw.gameMode,
+          session: raw.session,
+        };
+        if (
+          sessionChange !== 'resumed' &&
+          !isLaterInSameLmuEvent(settingsStage, stage)
+        ) {
+          restData.session.privateQualifying = undefined;
+        }
+        settingsStage = stage;
+        restPoller.burst(LMU_SESSIONS_TASK_ID, {
+          delayMs: 0,
+          rereadBody: true,
+        });
         // The same session picked up again keeps what it has learned so far,
         // and a placeholder for no track has nothing to throw away.
         if (sessionChange !== 'resumed' && sessionChange !== 'unnamed') {
@@ -991,7 +1021,8 @@ export async function publishLmuSDKEvents(
         gameState,
         sessionLengthState,
         dataFreeze.clockStopped(),
-        contacts
+        contacts,
+        restData.session.privateQualifying
       );
       lifecycle?._onTelemetry(telemetry);
       perfMetrics.markEnd('lifecycleTelemetry');

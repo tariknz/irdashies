@@ -12,6 +12,8 @@ import {
   useWeekendInfoNumCarClasses,
   useCarIdxSpeed,
   useTrackStateSnapshot,
+  useTrackStateSelector,
+  trackStateSelectors,
   useSessionStore,
 } from '@irdashies/context';
 import { useT, type Translate } from '@irdashies/i18n';
@@ -326,6 +328,9 @@ export const Battle = () => {
   const paceCarIdx =
     useSessionStore((s) => s.session?.DriverInfo?.PaceCarIdx) ?? -1;
 
+  const alone =
+    useTrackStateSelector(trackStateSelectors.privateQualifying) ?? false;
+
   const pitLaps = usePitLap();
   const carLaps = useCarLap();
 
@@ -386,6 +391,15 @@ export const Battle = () => {
         behindEntry: undefined,
       };
 
+    // Alone on track in a private qualifying: there is nobody to battle.
+    if (alone)
+      return {
+        playerEntry: sameClass[playerIdx],
+        aheadEntry: undefined,
+        behindEntry: undefined,
+        positionFor,
+      };
+
     return {
       playerEntry: sameClass[playerIdx],
       aheadEntry: playerIdx > 0 ? sameClass[playerIdx - 1] : undefined,
@@ -393,7 +407,7 @@ export const Battle = () => {
         playerIdx < sameClass.length - 1 ? sameClass[playerIdx + 1] : undefined,
       positionFor,
     };
-  }, [allStandings, liveClassPositions, paceCarIdx]);
+  }, [allStandings, liveClassPositions, paceCarIdx, alone]);
 
   // Live gaps from the reference-lap-interpolated deltas (updates every frame).
   // relatives delta: positive = car is ahead of player, negative = car is behind.

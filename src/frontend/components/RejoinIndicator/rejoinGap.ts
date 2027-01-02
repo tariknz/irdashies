@@ -48,7 +48,11 @@ export const findOpening = (
 
 export type RejoinTraffic = Pick<
   TrackStateSnapshot,
-  'sessionNum' | 'carIdxTrackSurface' | 'carIdxOnPitRoad' | 'carLeftRight'
+  | 'sessionNum'
+  | 'carIdxTrackSurface'
+  | 'carIdxOnPitRoad'
+  | 'carLeftRight'
+  | 'privateQualifying'
 >;
 
 export function getRejoinGap(
@@ -60,6 +64,7 @@ export function getRejoinGap(
   hiddenCars?: ReadonlySet<number>
 ): RejoinGap | null {
   if (
+    traffic.privateQualifying ||
     gaps.sessionNum !== traffic.sessionNum ||
     gaps.focusCarIdx !== playerIndex ||
     gaps.relativePcts[playerIndex] !== 0

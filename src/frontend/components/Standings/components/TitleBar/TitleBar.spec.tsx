@@ -66,6 +66,7 @@ const trackSnapshot = (
     dataStale: false,
     notInSession: false,
     outOfCar: false,
+    privateQualifying: false,
     playerCarInPitStall: false,
     playerTrackSurface: 0,
     onPitRoad: false,

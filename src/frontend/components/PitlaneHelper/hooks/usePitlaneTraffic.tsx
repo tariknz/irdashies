@@ -9,13 +9,14 @@ export interface PitlaneTrafficResult {
   totalCars: number;
 }
 
-const EMPTY_TRAFFIC: readonly [readonly boolean[], readonly number[]] = [
-  [],
-  [],
-];
+const NO_FLAGS: readonly boolean[] = [];
+const NO_POSITIONS: readonly number[] = [];
+const EMPTY_TRAFFIC = [NO_FLAGS, NO_POSITIONS] as const;
 
 const selectTraffic = (snapshot: TrackStateSnapshot) =>
-  [snapshot.carIdxOnPitRoad, snapshot.carIdxLapDistPct] as const;
+  snapshot.privateQualifying
+    ? EMPTY_TRAFFIC
+    : ([snapshot.carIdxOnPitRoad, snapshot.carIdxLapDistPct] as const);
 
 const trafficEqual = (
   previous: ReturnType<typeof selectTraffic>,

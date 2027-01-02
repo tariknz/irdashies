@@ -142,6 +142,17 @@ describe('useSlowCarAhead', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('warns of nobody in a private qualifying', () => {
+    setup([player(), { carIdx: 3, pct: 0.6, speed: 30 }]);
+    const { result } = renderHook(() => useSlowCarAhead());
+
+    publish({ privateQualifying: true });
+    expect(result.current).toBeNull();
+
+    publish({ privateQualifying: false });
+    expect(result.current?.driver.CarIdx).toBe(3);
+  });
+
   it('returns a slow car within range with its distance', () => {
     setup([player(), { carIdx: 3, pct: 0.6, speed: 30 }]);
 

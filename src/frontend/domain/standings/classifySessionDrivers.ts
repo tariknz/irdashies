@@ -29,6 +29,7 @@ export const classifySessionDrivers = (
   const usesQualifyingResults =
     sessionType === 'Race' ||
     sessionType === 'Lone Qualify' ||
+    sessionType === 'Private Qualify' ||
     sessionType === 'Open Qualify';
   const results =
     Array.isArray(resultsPositions) && resultsPositions.length

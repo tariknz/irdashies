@@ -159,6 +159,7 @@
   "sessionType.offlineTesting": "오프라인 테스트",
   "sessionType.openQualify": "오픈 예선",
   "sessionType.practice": "연습",
+  "sessionType.privateQualify": "비공개 예선",
   "sessionType.race": "레이스",
   "sessionType.unknown": "알 수 없는 세션",
   "sessionType.warmup": "웜업",

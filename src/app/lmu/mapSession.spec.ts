@@ -331,6 +331,25 @@ describe('mapLmuSession', () => {
     const s = mapLmuSession({ ...fixture(), session });
     expect(s.SessionInfo.Sessions[0].SessionType).toBe(expected);
   });
+
+  it.each([
+    [5, true, 'Private Qualify'],
+    [8, true, 'Private Qualify'],
+    [5, false, 'Open Qualify'],
+    [5, undefined, 'Open Qualify'],
+    // The setting keeps its value through the rest of the event.
+    [1, true, 'Practice'],
+    [10, true, 'Race'],
+  ])(
+    'names session %i with private qualifying %s %s',
+    (session, privateQualifying, expected) => {
+      const s = mapLmuSession({ ...fixture(), session }, null, {
+        privateQualifying,
+      });
+      expect(s.SessionInfo.Sessions[0].SessionType).toBe(expected);
+      expect(s.SessionInfo.Sessions[0].SessionName).toBe(expected);
+    }
+  );
 });
 
 describe('mapLmuSession absent lap times', () => {

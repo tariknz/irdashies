@@ -45,6 +45,8 @@ export const useDriverProgress = () => {
   );
   const sessionNum =
     useTrackStateSelector(trackStateSelectors.sessionNum) ?? undefined;
+  const alone =
+    useTrackStateSelector(trackStateSelectors.privateQualifying) ?? false;
   const paceCarIdx =
     useSessionStore((s) => s.session?.DriverInfo?.PaceCarIdx) ?? -1;
 
@@ -143,12 +145,13 @@ export const useDriverProgress = () => {
     if (!driversLapDist.length) return [];
 
     return driverIdentities
+      .filter((identity) => !alone || identity.isPlayer)
       .map((identity) => ({
         ...identity,
         progress: driversLapDist[identity.driver.CarIdx] ?? -1,
       }))
       .filter((d) => d.progress > -1); // ignore drivers not on track
-  }, [driverIdentities, driversLapDist]);
+  }, [driverIdentities, driversLapDist, alone]);
 
   return { drivers: driversTrackData, identities: driverIdentities };
 };
