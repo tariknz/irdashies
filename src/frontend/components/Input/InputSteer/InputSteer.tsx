@@ -47,6 +47,8 @@ export interface InputSteerProps {
   wheelColor?: 'dark' | 'light';
   /** Data URL of the user's own wheel image, used by the `custom` style. */
   customImage?: string;
+  /** Percent of telemetry angle used for on-screen rotation (100 = 1:1). */
+  rotationScale?: number;
   /** Used by the `ring` style to render gear + speed inside the dial. */
   gear?: number;
   speedMs?: number;
@@ -60,12 +62,19 @@ export function InputSteer({
   wheelStyle = 'default',
   wheelColor = 'light',
   customImage,
+  rotationScale = 100,
   gear,
   speedMs,
   unit,
   gearSettings,
   flashColor,
 }: InputSteerProps) {
+  const scale =
+    typeof rotationScale === 'number' && Number.isFinite(rotationScale)
+      ? Math.min(200, Math.max(25, rotationScale))
+      : 100;
+  const scaledAngleRad = angleRad * (scale / 100);
+
   // Memoize the wheel component selection (only changes when style/color change)
   const WheelComponent = useMemo(() => {
     const entry =
@@ -76,7 +85,7 @@ export function InputSteer({
   if (wheelStyle === 'ring') {
     return (
       <SteerDial
-        angleRad={angleRad}
+        angleRad={scaledAngleRad}
         gear={gear}
         speedMs={speedMs}
         unit={unit}
@@ -92,7 +101,7 @@ export function InputSteer({
       <div
         className="w-full h-full flex justify-center"
         style={{
-          transform: `rotate(${-angleRad}rad)`,
+          transform: `rotate(${-scaledAngleRad}rad)`,
           transformBox: 'fill-box',
           transformOrigin: 'center',
           willChange: 'transform',
@@ -109,7 +118,7 @@ export function InputSteer({
           <WheelComponent />
         )}
       </div>
-      <RotationIndicator currentAngleRad={angleRad} />
+      <RotationIndicator currentAngleRad={scaledAngleRad} />
     </div>
   );
 }

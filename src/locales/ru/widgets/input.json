@@ -28,7 +28,7 @@
   "manifest.steer.config.color.options.dark.label": "Тёмный",
   "manifest.steer.config.color.options.light.label": "Светлый",
   "manifest.steer.config.style.label": "Стиль руля",
-  "manifest.steer.config.style.options.custom.label": "Свой (загрузить PNG)",
+  "manifest.steer.config.style.options.custom.label": "Свой (загрузить PNG или WebP)",
   "manifest.steer.config.style.options.default.label": "По умолчанию",
   "manifest.steer.config.style.options.formula.label": "Формула",
   "manifest.steer.config.style.options.lmp.label": "LMP",

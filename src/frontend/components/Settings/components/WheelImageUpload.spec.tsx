@@ -18,6 +18,21 @@ const file = (name = 'wheel.png') =>
 describe('WheelImageUpload', () => {
   beforeEach(() => vi.mocked(prepareWheelImage).mockReset());
 
+  it('does nothing when the file picker is cancelled', () => {
+    const onChange = vi.fn();
+    const saveImage = vi.fn();
+    render(<WheelImageUpload onChange={onChange} saveImage={saveImage} />);
+
+    fireEvent.change(screen.getByLabelText('Wheel image'), {
+      target: { files: [] },
+    });
+
+    expect(prepareWheelImage).not.toHaveBeenCalled();
+    expect(saveImage).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('checks a picked file and saves the result', async () => {
     vi.mocked(prepareWheelImage).mockResolvedValue({
       ok: true,
@@ -60,7 +75,7 @@ describe('WheelImageUpload', () => {
     });
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Choose a PNG image.'
+      'Choose a PNG or WebP image.'
     );
     expect(prepareWheelImage).toHaveBeenCalledWith(dropped);
     expect(onChange).not.toHaveBeenCalled();

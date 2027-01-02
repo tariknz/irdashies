@@ -26,6 +26,11 @@ const decode = vi.fn(async (file: Blob) => {
 });
 
 beforeEach(() => {
+  decode.mockReset();
+  decode.mockImplementation(async (file: Blob) => {
+    const size = await readPngSize(file);
+    return { ...size, close: vi.fn() };
+  });
   vi.stubGlobal('createImageBitmap', decode);
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     drawImage,
@@ -68,6 +73,42 @@ describe('prepareWheelImage', () => {
       MAX_WHEEL_DIMENSION,
       MAX_WHEEL_DIMENSION / 2
     );
+  });
+
+  it('rejects a WebP wider than the source limit before decoding', async () => {
+    const bytes = new Uint8Array(30);
+    bytes.set([0x52, 0x49, 0x46, 0x46]);
+    bytes.set([0x57, 0x45, 0x42, 0x50], 8);
+    bytes.set([0x56, 0x50, 0x38, 0x58], 12);
+    bytes.set([0x00, 0x00, 0xff, 0x0f, 0x00, 0x00], 24);
+
+    const webp = new File([bytes], 'wheel.PNG', { type: 'image/png' });
+    expect(await prepareWheelImage(webp)).toEqual({
+      ok: false,
+      error: 'wheelImage.error.tooManyPixels',
+    });
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it('accepts a misnamed WebP file and normalizes it to PNG', async () => {
+    decode.mockResolvedValueOnce({
+      width: 200,
+      height: 150,
+      close: vi.fn(),
+    });
+    const bytes = new Uint8Array(30);
+    bytes.set([0x52, 0x49, 0x46, 0x46]);
+    bytes.set([0x57, 0x45, 0x42, 0x50], 8);
+    bytes.set([0x56, 0x50, 0x38, 0x58], 12);
+    bytes.set([0xc7, 0x00, 0x00, 0x95, 0x00, 0x00], 24);
+    const webpNamedPng = new File([bytes], 'wheel.PNG', {
+      type: 'image/png',
+    });
+
+    const result = await prepareWheelImage(webpNamedPng);
+
+    expect(result).toMatchObject({ ok: true, width: 200, height: 150 });
+    expect(decode).toHaveBeenCalledWith(webpNamedPng);
   });
 
   it('checks the bytes, not the name or type: a JPEG named .png is refused', async () => {

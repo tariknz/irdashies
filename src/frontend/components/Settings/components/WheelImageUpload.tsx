@@ -78,10 +78,11 @@ export const WheelImageUpload = ({
       >
         <input
           type="file"
-          accept="image/png"
+          accept="image/png,image/webp,.png,.webp"
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = '';
+            if (!file) return;
             void selectImage(file);
           }}
           aria-label={t('wheelImage.input.ariaLabel')}

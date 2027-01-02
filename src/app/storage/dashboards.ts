@@ -315,6 +315,11 @@ export const withDashboardDefaults = (
           if (!isWheelImageFilename(wheel.customImageFilename)) {
             delete wheel.customImageFilename;
           }
+          wheel.rotationScale =
+            typeof wheel.rotationScale === 'number' &&
+            Number.isFinite(wheel.rotationScale)
+              ? Math.min(200, Math.max(25, wheel.rotationScale))
+              : 100;
         }
       }
       return {

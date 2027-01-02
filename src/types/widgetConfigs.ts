@@ -425,6 +425,8 @@ export interface SteerConfig {
   color: 'dark' | 'light';
   /** Filename of an app-managed PNG for the `custom` style. */
   customImageFilename?: string;
+  /** Multiplier for on-screen wheel rotation, 100 = telemetry angle 1:1. */
+  rotationScale?: number;
 }
 
 export interface InputConfig {

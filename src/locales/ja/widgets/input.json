@@ -28,7 +28,7 @@
   "manifest.steer.config.color.options.dark.label": "ダーク",
   "manifest.steer.config.color.options.light.label": "ライト",
   "manifest.steer.config.style.label": "ステアリングのスタイル",
-  "manifest.steer.config.style.options.custom.label": "カスタム（PNGをアップロード）",
+  "manifest.steer.config.style.options.custom.label": "カスタム（PNGまたはWebPをアップロード）",
   "manifest.steer.config.style.options.default.label": "デフォルト",
   "manifest.steer.config.style.options.formula.label": "フォーミュラ",
   "manifest.steer.config.style.options.lmp.label": "LMP",

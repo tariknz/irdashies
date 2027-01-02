@@ -2,6 +2,7 @@ import {
   MAX_WHEEL_ASSET_BYTES,
   MAX_WHEEL_DIMENSION,
   readPngHeader,
+  readWebpHeader,
 } from '@irdashies/shared/wheelImage';
 
 /** Largest file read at all; bigger files are refused before decoding. */
@@ -38,14 +39,14 @@ export const prepareWheelImage = async (
   if (file.size > MAX_WHEEL_FILE_BYTES) {
     return fail('wheelImage.error.tooManyBytes');
   }
-  let size: Awaited<ReturnType<typeof readPngSize>>;
+  let bytes: Uint8Array;
   try {
-    size = await readPngSize(file);
+    bytes = new Uint8Array(await file.slice(0, 30).arrayBuffer());
   } catch {
     return fail(UNREADABLE);
   }
+  const size = readPngHeader(bytes) ?? readWebpHeader(bytes);
   if (!size) return fail('wheelImage.error.notPng');
-  if (!size.width || !size.height) return fail(UNREADABLE);
   if (
     size.width > MAX_WHEEL_SOURCE_DIMENSION ||
     size.height > MAX_WHEEL_SOURCE_DIMENSION
