@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
+import { shallow } from 'zustand/shallow';
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import { formatTime, type TimeFormat } from '@irdashies/utils/time';
 import { useDashboard, type P2PDisplayState } from '@irdashies/context';
@@ -229,6 +230,8 @@ const propsAreEqual = (
       if (!arraysEqual(p as unknown[], n as unknown[])) return false;
       continue;
     }
+    // A new object on every LMU session publish, and a flat record.
+    if (key === 'lmuRating' && shallow(p, n)) continue;
     return false;
   }
   return true;

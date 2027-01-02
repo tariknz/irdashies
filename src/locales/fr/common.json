@@ -162,6 +162,7 @@
   "sessionType.offlineTesting": "Essais hors ligne",
   "sessionType.openQualify": "Qualifications ouvertes",
   "sessionType.practice": "Essais",
+  "sessionType.privateQualify": "Qualifications privées",
   "sessionType.race": "Course",
   "sessionType.unknown": "Session inconnue",
   "sessionType.warmup": "Warm-up",

@@ -52,14 +52,6 @@ export const Relative = () => {
   // "AI" placeholder -- which is right for iRacing and wrong for LMU, where
   // nobody has a licence or an iRating and a human's rank arrives late.
   const hasDriverRatings = simulatorHasDriverRatings(simulator);
-  const hiddenColumns = useMemo<ReadonlySet<string>>(
-    () =>
-      // Per column: both sims fill `badge` -- an iRacing licence or an LMU
-      // rank pair -- while iratingChange is iRacing's alone and lmuBadge is
-      // LMU's. One flag per simulator could not say that, and hid LMU's ranks.
-      hiddenRatingColumns(simulator),
-    [simulator]
-  );
   const buffer = savedSettings?.buffer ?? 3;
   const { isDriving } = useDrivingState();
   const standings = useDriverRelatives({
@@ -77,6 +69,18 @@ export const Relative = () => {
           !!result.driver?.lmuRating?.countryCode
       ),
     [standings]
+  );
+  const hasAnyLmuBadge = useMemo(
+    () => standings.some((result) => !!result.driver?.lmuRating?.badge),
+    [standings]
+  );
+  const hiddenColumns = useMemo<ReadonlySet<string>>(
+    () =>
+      // Per column: both sims fill `badge` -- an iRacing licence or an LMU
+      // rank pair -- while iratingChange is iRacing's alone and lmuBadge is
+      // LMU's. One flag per simulator could not say that, and hid LMU's ranks.
+      hiddenRatingColumns(simulator, hasAnyLmuBadge),
+    [simulator, hasAnyLmuBadge]
   );
   const highlightColor = useHighlightColor();
   const { tagMap, hasAnyTag } = useDriverTagMap(

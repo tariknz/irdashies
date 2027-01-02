@@ -49,6 +49,7 @@ export interface LmuWeatherNode {
 export interface LmuRestSession {
   /** Race time multiplier. A scaled session makes real-time projections wrong. */
   timeScale?: number;
+  /** The event's qualifying is private. Says so in its practice and race too. */
   privateQualifying?: boolean;
   /**
    * The car's virtual-energy budget. Hypercars and LMDh are energy-limited
@@ -102,6 +103,16 @@ export interface LmuRestSession {
    * and the AI have no nationality to report.
    */
   nationalities?: Record<string, string>;
+  /**
+   * The driver's awarded badge identifier, e.g. 'sr-saint', keyed by the
+   * driver name the sim reports, from the same `/rest/multiplayer/teams`
+   * payload as `nationalities`.
+   *
+   * The value is opaque -- a key into the badge artwork, not something to
+   * interpret. Served for every connected driver the server knows a badge
+   * for, including some whose nationality is empty.
+   */
+  badges?: Record<string, string>;
   /**
    * The entrant each car is run by, keyed by CarIdx, from `fullTeamName` on
    * `/rest/watch/standings`.

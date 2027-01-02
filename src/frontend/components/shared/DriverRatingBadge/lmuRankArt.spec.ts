@@ -22,10 +22,15 @@ describe('bundled LMU artwork', () => {
     expect(lmuArtCounts().ranks).toBe(32);
   });
 
-  it('has all six achievement markers', () => {
-    // Six markers, five cells: `sr-danger` deliberately shares the warning
-    // cell, so this counts entries in the table rather than distinct art.
-    expect(lmuArtCounts().badges).toBe(6);
+  it('has all twelve achievement markers', () => {
+    // Twelve markers, ten cells: `sr-danger` shares the warning cell and
+    // `sr-rookie` the noob one, so this counts entries in the table rather
+    // than distinct art.
+    expect(lmuArtCounts().badges).toBe(12);
+  });
+
+  it('draws rookie as the noob art, as the sim does', () => {
+    expect(lmuBadgeArt('sr-rookie')).toEqual(lmuBadgeArt('sr-noob'));
   });
 
   it('draws danger as the warning art, on purpose', () => {
@@ -69,11 +74,17 @@ describe('bundled LMU artwork', () => {
   it('resolves each known badge and nothing else', () => {
     for (const badge of [
       'sr-noob',
+      'sr-rookie',
       'sr-saint',
       'sr-clean',
       'sr-warning',
       'sr-danger',
       'sr-probation',
+      'content-creator',
+      's397',
+      'irl-driver',
+      'early-access',
+      'test-driver',
     ]) {
       expect(lmuBadgeArt(badge)).toBeTruthy();
     }
@@ -118,6 +129,14 @@ describe('sprite cells', () => {
     expect(lmuRankArt('sr', 'Platinum', 3)?.backgroundPosition).not.toBe(
       '0em 0em'
     );
+  });
+
+  it('reaches the second row of the badge sheet', () => {
+    const badge = lmuBadgeArt('content-creator');
+    expect(badge?.backgroundSize).toBe(
+      `${5 * LMU_ART_HEIGHT_EM}em ${2 * LMU_ART_HEIGHT_EM}em`
+    );
+    expect(badge?.backgroundPosition).toBe(`0em ${-LMU_ART_HEIGHT_EM}em`);
   });
 
   it('gives each cell of the pair a different offset', () => {

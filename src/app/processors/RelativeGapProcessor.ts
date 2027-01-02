@@ -150,9 +150,11 @@ export class RelativeGapProcessor implements TelemetryProcessor<RelativeGapsSnap
       this.persistedLaps = new Map(referenceSnapshot.persistedLaps);
     }
 
+    const alone = frame.LmuPrivateQualifying?.value?.[0] === true;
     for (const driver of this.drivers) {
       if (!driver || driver.CarIdx < 0) continue;
       const opponentIdx = driver.CarIdx;
+      if (alone && opponentIdx !== focusCarIdx) continue;
       const opponentPct = lapDistPcts[opponentIdx];
       if (typeof opponentPct !== 'number' || !Number.isFinite(opponentPct)) {
         continue;

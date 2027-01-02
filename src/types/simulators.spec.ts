@@ -42,26 +42,30 @@ describe('RATING_COLUMN_IDS', () => {
  * the flags beside them rendered from the same object.
  */
 describe('hiddenRatingColumns', () => {
-  it('shows the rating and DR change columns on LMU, hiding the unavailable badge', () => {
+  it('shows the rating, DR change and badge columns on LMU', () => {
     const hidden = hiddenRatingColumns('lmu');
 
     // `badge` holds the LMU rank pair and marks AI entries without it;
-    // `iratingChange` is the approximate DR change. `lmuBadge` has no source
-    // while RaceOS is off.
-    expect([...hidden]).toEqual(['lmuBadge']);
+    // `iratingChange` is the approximate DR change; `lmuBadge` is filled from
+    // the sim's own teams payload.
+    expect([...hidden]).toEqual([]);
   });
 
-  it('hides the LMU-only column on iRacing', () => {
+  it('hides the LMU-only columns on iRacing', () => {
     const hidden = hiddenRatingColumns('iracing');
 
     expect([...hidden]).toEqual(['lmuBadge']);
   });
 
+  it('hides the LMU badge column when no driver has a badge', () => {
+    expect([...hiddenRatingColumns('lmu', false)]).toEqual(['lmuBadge']);
+  });
+
   it('hides only columns no simulator fills before one is detected', () => {
     // With no sim to be incompatible with, hiding anything else would be
-    // guessing; the LMU badge has no source at all while RaceOS is off.
+    // guessing; every column is filled by at least one simulator.
     for (const sim of [undefined, null]) {
-      expect([...hiddenRatingColumns(sim)]).toEqual(['lmuBadge']);
+      expect([...hiddenRatingColumns(sim)]).toEqual([]);
     }
   });
 });

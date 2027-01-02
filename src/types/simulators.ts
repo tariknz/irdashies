@@ -58,19 +58,17 @@ export const RATING_COLUMN_IDS = [
  * Per column rather than one flag per simulator, which is what this was. Both
  * sims have a rating column -- `badge` holds an iRacing licence or an LMU rank
  * pair depending on which is running -- while `iratingChange` is iRacing's
- * iRating delta and LMU's approximate DR change, and `lmuBadge` is LMU's.
- * A single boolean could not say that, and hid LMU's ranks for as long as LMU
- * had none to show.
- *
- * `lmuBadge` is listed under no simulator while RaceOS, its only source, is
- * switched off (src/app/lmu/raceos/enabled.ts).
+ * iRating delta and LMU's estimated DR change. `lmuBadge` is LMU's, filled
+ * from the sim's own `/rest/multiplayer/teams` payload, which serves a badge
+ * for every connected driver it knows one for -- so it needs no rating service
+ * and is available on LMU always.
  */
 export const SIMULATOR_RATING_COLUMNS: Record<
   ActiveSimulator,
   readonly string[]
 > = {
   iracing: ['badge', 'iratingChange'],
-  lmu: ['badge', 'iratingChange'],
+  lmu: ['badge', 'iratingChange', 'lmuBadge'],
 };
 
 /**
@@ -88,14 +86,23 @@ const UNAVAILABLE_RATING_COLUMNS = RATING_COLUMN_IDS.filter((id) =>
  *
  * Only the unavailable ones when nothing has been detected yet, matching
  * simulatorHasDriverRatings below: with no sim to be incompatible with,
- * hiding anything else would be guessing.
+ * hiding anything else would be guessing. `hasLmuBadge` false also hides the
+ * LMU badge column when no displayed driver has one.
  */
 export const hiddenRatingColumns = (
-  simulator: ActiveSimulator | null | undefined
+  simulator: ActiveSimulator | null | undefined,
+  hasLmuBadge = true
 ): ReadonlySet<string> => {
-  if (!simulator) return new Set(UNAVAILABLE_RATING_COLUMNS);
-  const supported = new Set(SIMULATOR_RATING_COLUMNS[simulator]);
-  return new Set(RATING_COLUMN_IDS.filter((id) => !supported.has(id)));
+  const supported = simulator
+    ? new Set(SIMULATOR_RATING_COLUMNS[simulator])
+    : undefined;
+  const hidden = new Set(
+    supported
+      ? RATING_COLUMN_IDS.filter((id) => !supported.has(id))
+      : UNAVAILABLE_RATING_COLUMNS
+  );
+  if (!hasLmuBadge) hidden.add('lmuBadge');
+  return hidden;
 };
 
 /**

@@ -7,6 +7,7 @@ import {
 import { createLmuRestData, type LmuRestData } from './state';
 import { LMU_REST_TASKS, type LmuRestTask } from './tasks';
 import {
+  REST_ABSENT_RETRY_MS,
   REST_MAX_INTERVAL_MS,
   REST_RETRY_DELAY_MS,
   REST_RETRY_LIMIT,
@@ -1068,6 +1069,20 @@ describe('createLmuRestPoller with a burst task', () => {
     );
   });
 
+  it('runs its whole length when there is nothing to wait for', async () => {
+    const { poller, calls, logger } = setup(() => ok('{"codes":{"A":"FR"}}'));
+    poller.setActive(true);
+    await advance(0);
+
+    poller.burst('burst', { delayMs: 0 });
+    await advance(BURST_MS + 60_000);
+
+    expect(calls).toHaveLength(BURST_MS / BURST_INTERVAL_MS + 1);
+    expect(logger.info).toHaveBeenCalledWith(
+      '[lmuRest] /rest/multiplayer/teams: finished after 9 polls, 16.0s'
+    );
+  });
+
   it('starts over, delay and length, when asked again', async () => {
     const { poller, calls } = setup(() => ok('{"codes":{"A":"FR"}}'));
     poller.setActive(true);
@@ -1136,6 +1151,24 @@ describe('createLmuRestPoller with a burst task', () => {
     );
   });
 
+  it('gives a burst its full length once an absent API turns up', async () => {
+    let up = false;
+    const { poller, calls } = setup(() =>
+      up ? ok('{"codes":{"A":"FR"}}') : fail('refused')
+    );
+    poller.setActive(true);
+    await advance(0);
+
+    poller.burst('burst', { delayMs: 0 });
+    await advance(0);
+    expect(calls).toHaveLength(1);
+
+    up = true;
+    await advance(REST_ABSENT_RETRY_MS + BURST_MS + 60_000);
+    // The refused one, then a poll every interval rather than a single one.
+    expect(calls.length).toBeGreaterThan(BURST_MS / BURST_INTERVAL_MS);
+  });
+
   it('drops a burst when deactivated', async () => {
     const { poller, calls } = setup(() => ok('{"codes":{"A":"FR"}}'));
     poller.setActive(true);
@@ -1189,6 +1222,59 @@ describe('createLmuRestPoller with a burst task', () => {
     await advance(0);
     expect(data.revision).toBe(afterFirst + 1);
     expect(data.session.nationalities).toEqual({ A: 'FR' });
+  });
+
+  describe('with an answer still on its way when a burst starts afresh', () => {
+    const setupHeld = () => {
+      const answers: ((response: LmuRestResponse) => void)[] = [];
+      const data = createLmuRestData();
+      const poller = createLmuRestPoller({
+        data,
+        transport: () => new Promise((resolve) => answers.push(resolve)),
+        tasks: [burstTask],
+      });
+      poller.setActive(true);
+      return { poller, data, answers };
+    };
+
+    it('drops the old answer, even when nothing answers after it', async () => {
+      const { poller, data, answers } = setupHeld();
+      poller.burst('burst', { delayMs: 0 });
+      await advance(0);
+      expect(answers).toHaveLength(1);
+
+      // Another event, while the last one's request is out.
+      poller.burst('burst', { delayMs: 0, rereadBody: true });
+      await advance(0);
+      answers[0](ok('{"codes":{"OLD":"FR"}}'));
+      await advance(0);
+      expect(data.session.nationalities).toBeUndefined();
+      expect(answers).toHaveLength(2);
+
+      for (let i = 1; i < answers.length; i += 1) {
+        answers[i](fail('timeout'));
+        await advance(BURST_INTERVAL_MS);
+      }
+      expect(answers.length).toBeGreaterThan(5);
+      expect(data.session.nationalities).toBeUndefined();
+    });
+
+    it('reads the new answer, and keeps the delay the burst asked for', async () => {
+      const { poller, data, answers } = setupHeld();
+      poller.burst('burst', { delayMs: 0 });
+      await advance(0);
+
+      poller.burst('burst', { delayMs: 1000, rereadBody: true });
+      answers[0](ok('{"codes":{"OLD":"FR"}}'));
+      await advance(999);
+      expect(answers).toHaveLength(1);
+      await advance(1);
+      expect(answers).toHaveLength(2);
+
+      answers[1](ok('{"codes":{"NEW":"DE"}}'));
+      await advance(0);
+      expect(data.session.nationalities).toEqual({ NEW: 'DE' });
+    });
   });
 });
 

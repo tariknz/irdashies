@@ -12,6 +12,7 @@ import {
   createLmuRelativePositionsBuffer,
   deriveLmuRelativePositions,
   summariseLmuBlindSpot,
+  type LmuBlindSpotSummary,
 } from './proximity';
 import { lapTimeOrAbsent } from './sentinels';
 import { lmuTrackWetness } from './trackWetness';
@@ -45,6 +46,7 @@ import {
 import { lmuOffTrackFlags } from './trackWidth';
 import type { LmuContactCells } from './contactReports';
 import { lmuSessionClock } from './sessionClock';
+import { lmuPrivateQualifying } from './privateQualifying';
 
 type Raw = import('./native').LmuRawTelemetry;
 
@@ -263,6 +265,12 @@ const relativePositionsBuffer = createLmuRelativePositionsBuffer();
  */
 const classPositionState = createLmuClassPositionState();
 
+const CLEAR_BLIND_SPOT: LmuBlindSpotSummary = {
+  state: CarLeftRight.Clear,
+  leftLongitudinalM: null,
+  rightLongitudinalM: null,
+};
+
 export function mapLmuCarLeftRight(raw: Raw): CarLeftRight | null {
   return (
     summariseLmuBlindSpot(
@@ -473,7 +481,9 @@ export function mapLmuTelemetry(
    * Each car's latest contact, read by the caller from LMU's results text.
    * Omitted, the two contact channels are absent.
    */
-  contacts?: LmuContactCells
+  contacts?: LmuContactCells,
+  /** LMU's private qualifying setting, from its REST API. */
+  privateQualifyingSetting?: boolean
 ): Telemetry {
   const playerIdx =
     raw.playerHasVehicle && raw.playerVehicleIdx >= 0
@@ -522,7 +532,15 @@ export function mapLmuTelemetry(
     raw,
     relativePositionsBuffer
   );
-  const blindSpot = summariseLmuBlindSpot(relativePositions);
+  const privateQualifying = lmuPrivateQualifying(
+    raw.session,
+    playerIdx,
+    privateQualifyingSetting
+  );
+  const blindSpot =
+    privateQualifying && relativePositions
+      ? CLEAR_BLIND_SPOT
+      : summariseLmuBlindSpot(relativePositions);
 
   // Both clocks come from the player's mElapsedTime, measured at 100 Hz,
   // rather than scoring's mCurrentET at 5 Hz. They are the same quantity --
@@ -1295,6 +1313,7 @@ export function mapLmuTelemetry(
       (raw.gamePhase === LMU_PHASE_SESSION_OVER &&
         !isLmuRaceSession(raw.session))
   );
+  t.LmuPrivateQualifying = bool('LmuPrivateQualifying', privateQualifying);
   t.LmuClockStopped = bool('LmuClockStopped', clockStopped ?? false);
   // The sim's word that the player is not in the car. IsOnTrack already says
   // so, but the driving gate ORs in the pit flags, and a car left in the pit

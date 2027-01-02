@@ -38,6 +38,7 @@ const SESSION_NAME_KEYS: ReadonlyMap<string, string> = new Map([
   ['practice', 'common:sessionType.practice'],
   ['openQualify', 'common:sessionType.openQualify'],
   ['loneQualify', 'common:sessionType.loneQualify'],
+  ['privateQualify', 'common:sessionType.privateQualify'],
   ['offlineTesting', 'common:sessionType.offlineTesting'],
   ['warmup', 'common:sessionType.warmup'],
   ['race', 'common:sessionType.race'],

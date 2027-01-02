@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const live = vi.hoisted(() => ({
   standings: [] as unknown[],
   settings: {} as Record<string, unknown>,
+  simulator: 'iracing' as 'iracing' | 'lmu',
 }));
 
 vi.mock('@irdashies/context', async (importOriginal) => ({
@@ -19,7 +20,7 @@ vi.mock('@irdashies/context', async (importOriginal) => ({
   usePitStopDuration: () => [],
   usePitLaneStore: () => null,
   useStandingsSelector: () => [],
-  useActiveSimulator: () => 'iracing',
+  useActiveSimulator: () => live.simulator,
 }));
 
 vi.mock('./hooks', () => ({
@@ -48,13 +49,18 @@ vi.mock('./components/DriverInfoRow/DriverInfoRow', () => ({
   DriverInfoRow: ({
     name,
     config,
+    hiddenColumns,
   }: {
     name: string;
     config?: { pitStatus?: { enabled?: boolean } };
+    hiddenColumns?: ReadonlySet<string>;
   }) => (
     <tr>
       <td data-testid={`pit-${name}`}>
         {config?.pitStatus?.enabled ? 'pit column' : 'no pit column'}
+      </td>
+      <td data-testid={`badge-${name}`}>
+        {hiddenColumns?.has('lmuBadge') ? 'no badge column' : 'badge column'}
       </td>
     </tr>
   ),
@@ -79,6 +85,7 @@ const table = () => screen.getByRole('table');
 
 describe('Standings with a reactive PIT column', () => {
   beforeEach(() => {
+    live.simulator = 'iracing';
     live.settings = {
       pitStatus: { enabled: true },
       driverStandings: { numTopDrivers: 0 },
@@ -115,5 +122,39 @@ describe('Standings with a reactive PIT column', () => {
     };
     render(<Standings />);
     expect(table()).toHaveClass('w-full');
+  });
+});
+
+describe('Standings LMU badge column visibility', () => {
+  beforeEach(() => {
+    live.simulator = 'lmu';
+    live.settings = {
+      driverStandings: { numTopDrivers: 0 },
+    };
+    live.standings = [['c1', [car(1)]]];
+  });
+
+  it('hides the badge column while no driver has a badge', () => {
+    render(<Standings />);
+    expect(screen.getByTestId('badge-#1')).toHaveTextContent('no badge column');
+  });
+
+  it('shows the badge column when a driver has a badge', () => {
+    live.standings = [
+      [
+        'c1',
+        [
+          car(1, {
+            driver: {
+              name: '#1',
+              carNum: '1',
+              lmuRating: { badge: 'sr-saint' },
+            },
+          }),
+        ],
+      ],
+    ];
+    render(<Standings />);
+    expect(screen.getByTestId('badge-#1')).toHaveTextContent('badge column');
   });
 });

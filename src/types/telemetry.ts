@@ -121,6 +121,12 @@ export type Telemetry = {
    */
   LmuSessionOver?: TelemetryVar<boolean[]>;
   /**
+   * True while the player qualifies alone on track. LMU still sends the other
+   * cars' positions then, so whatever shows cars around the player has to
+   * leave them out; the standings keep them. iRacing never publishes it.
+   */
+  LmuPrivateQualifying?: TelemetryVar<boolean[]>;
+  /**
    * True while LMU's session clock stands still: paused, or left behind by a
    * session that ended. iRacing never publishes it.
    */

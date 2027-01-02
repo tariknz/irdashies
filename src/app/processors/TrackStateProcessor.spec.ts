@@ -92,6 +92,23 @@ describe('TrackStateProcessor', () => {
     expect(processor.snapshot().notInSession).toBe(false);
   });
 
+  it("carries LMU's private-qualifying flag with every car's position, and drops it on disconnect", () => {
+    const processor = new TrackStateProcessor();
+    processor.onFrame(frame({}));
+    expect(processor.snapshot().privateQualifying).toBe(false);
+
+    processor.onFrame(
+      frame({ LmuPrivateQualifying: [true], CarIdxLapDistPct: [0.1, 0.2] })
+    );
+    expect(processor.snapshot()).toMatchObject({
+      privateQualifying: true,
+      carIdxLapDistPct: [0.1, 0.2],
+    });
+
+    processor.onLifecycle({ type: 'disconnect' });
+    expect(processor.snapshot().privateQualifying).toBe(false);
+  });
+
   it("carries LMU's out-of-car flag beside live pit flags, and drops it on disconnect", () => {
     const processor = new TrackStateProcessor();
     processor.onFrame(frame({}));

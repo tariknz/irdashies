@@ -20,6 +20,11 @@ export const IGNORE: readonly IgnoreRule[] = [
     file: /(CountryFlag|carManufacturerMapping|seriesMapping|nationality|lmu\/cars|iracingCarClasses|trackAliases|brokenTracks|gantryPitStops)\.tsx?$/,
   },
   {
+    reason: 'Car, series, manufacturer, track and country names and codes',
+    file: /storage\/lmuNationalities\.ts$/,
+    text: /^GB-(ENG|SCT|WLS|NIR)$/,
+  },
+  {
     reason: 'Track ids the bundled dataset misspells',
     file: /frontend\/utils\/trackData\.ts$/,
     usage: /^field:(navarra speedmedium|oulton intbrittens|spielberg north)$/,
@@ -227,6 +232,12 @@ export const IGNORE: readonly IgnoreRule[] = [
   {
     reason: 'CSS, SVG and script',
     text: /^(\.[\w-]+(::| \{)|(min|max|blur)\(|oklch\(from |\dpx |0 25px|@layer |<userData>|M\{\{|L\{\{(x|lastX|playerX)|translateX|\{\{inside\}\} Z|w-max |inline-block |\[&|border[ -]|bg-|text-|stroke |markers |\(\(\) => |const \{ )/,
+  },
+  {
+    reason: 'CSS, SVG and script',
+    file: /storage\/lapTraceSerialiser\.ts$/,
+    usage: /^field:source$/,
+    text: /^\(\) => \{ /,
   },
   {
     reason: 'CSS, SVG and script',

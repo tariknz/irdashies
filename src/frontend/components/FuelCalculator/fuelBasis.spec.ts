@@ -516,7 +516,13 @@ it.each([
   }
 );
 
-it.each(['Practice', 'Offline Testing', 'Lone Qualify', 'Open Qualify'])(
+it.each([
+  'Practice',
+  'Offline Testing',
+  'Lone Qualify',
+  'Private Qualify',
+  'Open Qualify',
+])(
   'keeps timed %s range separate from session distance until pace is known',
   (sessionType) => {
     const project = (fuelLevel: number, laps: FuelLapData[] = []) =>

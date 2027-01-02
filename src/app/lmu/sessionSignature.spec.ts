@@ -43,6 +43,15 @@ describe('lmuSessionSignature', () => {
   });
 });
 
+describe('lmuSessionSignature game mode', () => {
+  it('changes when going offline changes nothing else', () => {
+    const online = { ...fixture(), gameMode: 2 };
+    const offline = { ...online, gameMode: 0 };
+
+    expect(lmuSessionSignature(offline)).not.toBe(lmuSessionSignature(online));
+  });
+});
+
 describe('lmuSessionSignature track state', () => {
   it('changes when the track grip level changes', () => {
     const before = { ...fixture(), trackGripLevel: 1 };

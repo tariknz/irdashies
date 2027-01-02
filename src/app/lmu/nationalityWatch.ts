@@ -49,17 +49,21 @@ export interface LmuNationalityWatch {
   reset(): void;
 }
 
+/**
+ * The country LMU gives a driver: undefined when it gives none, null when the
+ * name matches several drivers in other capitals and none exactly.
+ */
 export const lmuNationalityFor = (
   codes: Readonly<Record<string, string>> | undefined,
   name: string
-): string | undefined => {
+): string | null | undefined => {
   if (!codes) return undefined;
   if (Object.hasOwn(codes, name)) return codes[name];
   const folded = name.toLowerCase();
   const matches = Object.entries(codes).filter(
     ([key]) => key.toLowerCase() === folded
   );
-  return matches.length === 1 ? matches[0][1] : undefined;
+  return matches.length > 1 ? null : matches[0]?.[1];
 };
 
 export const createLmuNationalityWatch = (): LmuNationalityWatch => {
@@ -98,7 +102,7 @@ export const createLmuNationalityWatch = (): LmuNationalityWatch => {
     complete(codes) {
       return (
         names.length > 0 &&
-        names.every((name) => lmuNationalityFor(codes, name) !== undefined)
+        names.every((name) => !!lmuNationalityFor(codes, name))
       );
     },
 

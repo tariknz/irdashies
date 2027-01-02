@@ -55,6 +55,7 @@ import { setupLogBridge } from './app/bridge/logBridge';
 import { setupPersonalBestLapTimesBridge } from './app/bridge/personalBestLapTimesBridge';
 import {
   getGarage61SearchInfoFromSession,
+  isGarage61Simulator,
   setupLapTraceBridge,
 } from './app/bridge/lapTraceBridge';
 import {
@@ -90,6 +91,7 @@ import {
   flushSettingsWindowBoundsOnShutdown,
 } from './app/storage/settingsWindowBounds';
 import { flushSimulatorUsageOnShutdown } from './app/storage/simulatorUsage';
+import { flushLmuNationalitiesOnShutdown } from './app/storage/lmuNationalities';
 import { flushJsonFileStoresOnShutdown } from './app/lmu/jsonFileStore';
 import { setupChromiumFlagsBridge } from './app/bridge/chromiumFlagsBridge';
 import { getHiddenWidgets } from './app/widgetVisibility';
@@ -478,6 +480,7 @@ function setupGarage61SearchSession(initialDashboard: DashboardLayout): void {
     const bridge = getCurrentBridge();
     if (!bridge) return;
     unsubscribeSession = bridge.onSessionData((session: Session) => {
+      if (!isGarage61Simulator()) return;
       const info = getGarage61SearchInfoFromSession(session);
       if (info) saveGarage61SearchSession(info);
     });
@@ -992,6 +995,7 @@ const handleBeforeQuit = createBeforeQuitHandler({
       flushStorageWritesOnShutdown(),
       flushSettingsWindowBoundsOnShutdown(),
       flushSimulatorUsageOnShutdown(),
+      flushLmuNationalitiesOnShutdown(),
       flushJsonFileStoresOnShutdown(),
     ]);
   },
