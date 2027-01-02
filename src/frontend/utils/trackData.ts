@@ -12,7 +12,7 @@
  * Update with: npm run fetch-lovely-track-data
  */
 
-import { lmuTrackDataId } from '@irdashies/types';
+import { lmuTrackDataId, type PitLaneTrackData } from '@irdashies/types';
 import trackDataBundle from '../assets/data/tracks-bundle.json';
 import lmuTrackDataBundle from '../assets/data/lmu-tracks-bundle.json';
 import { createLovelyIdLookup } from './lovelyBundleIds';
@@ -66,75 +66,24 @@ interface TrackDataBundleType {
 
 const findTrackId = createLovelyIdLookup(trackDataBundle.tracks);
 
+/** iRacing layouts whose id is misspelt in the dataset. */
+const MISSPELT_TRACK_IDS: Readonly<Record<string, string>> = {
+  'navarra speedmedium': 'navara speedmedium',
+  'oulton intbrittens': 'outlon intbrittens',
+  'spielberg north': 'speilberg north',
+};
+
 /**
- * Normalize an iRacing TrackName to find the matching bundled Lovely track.
+ * The dataset id for an iRacing TrackName, or undefined when the dataset does
+ * not have that layout.
  *
- * iRacing exposes WeekendInfo.TrackName as a space-separated lowercase slug
- * (e.g. "brandshatch grandprix", "nurburgring nordschleife") — same shape as
- * Lovely's trackId for the vast majority of tracks. Token-overlap fallback
- * handles the rare drift cases.
+ * iRacing's names ("brandshatch grandprix") are the dataset's ids, so only
+ * case and punctuation may differ. Nothing is guessed from shared words: that
+ * put Algarve's corners on "fuji gp", and the full lap's on "suzuka east".
  */
-function normalizeTrackId(trackName: string): string | null {
-  const exact = findTrackId(trackName);
-  if (exact) return exact;
-
-  // Token-overlap fallback: e.g. iRacing "silverstone gp" → Lovely "silverstone 2019 gp"
-  //
-  // Only for a name already in the dataset's own scheme, which is lowercase
-  // throughout -- every iRacing TrackName is ("roadatlanta full",
-  // "nurburgring nordschleife"). A display name from another sim is Title
-  // Case, and guessing at those is what produced wrong circuits: "Michelin
-  // Raceway Road Atlanta" matched "daytona 2011 road" on the word "road", and
-  // "WeatherTech Raceway Laguna Seca" matched "summit summit raceway" on
-  // "raceway". Both widgets then showed another circuit's corners.
-  //
-  // Such a name has to come through LMU_TRACK_DATA_IDS or not at all. Exact
-  // and punctuation-stripped matching above still applies to it, because
-  // those cannot be wrong.
-  if (trackName !== trackName.toLowerCase()) return null;
-
-  const target = trackName.trim().toLowerCase();
-  const targetTokens = new Set(target.split(/\s+/).filter(Boolean));
-  if (targetTokens.size === 0) return null;
-  // A circuit's identity is in its distinctive words, not in these.
-  const GENERIC = new Set([
-    'circuit',
-    'international',
-    'raceway',
-    'road',
-    'speedway',
-    'park',
-    'autodromo',
-    'autodrome',
-    'the',
-    'of',
-    'de',
-    'la',
-    'do',
-    'at',
-  ]);
-  const distinctive = [...targetTokens].filter((t) => !GENERIC.has(t));
-  if (distinctive.length === 0) return null;
-
-  const bundle = trackDataBundle as unknown as TrackDataBundleType;
-  let best: { id: string; score: number } | null = null;
-  for (const id of Object.keys(bundle.tracks)) {
-    const entryTokens = new Set(id.split(/\s+/).filter(Boolean));
-    let overlap = 0;
-    for (const t of targetTokens) if (entryTokens.has(t)) overlap += 1;
-    if (overlap === 0) continue;
-    // At least one distinctive word has to be shared. Agreeing only on
-    // "international" or "raceway" is not a match, and that is exactly what
-    // produced the wrong circuits.
-    if (!distinctive.some((t) => entryTokens.has(t))) continue;
-    const containsAll = overlap === targetTokens.size;
-    const surplus = entryTokens.size - overlap;
-    const score = (containsAll ? 1000 : 0) + overlap * 10 - surplus;
-    if (!best || score > best.score) best = { id, score };
-  }
-
-  return best?.id ?? null;
-}
+const trackDataId = (trackName: string): string | undefined =>
+  findTrackId(trackName) ??
+  findTrackId(MISSPELT_TRACK_IDS[trackName.trim().toLowerCase()] ?? '');
 
 /**
  * Loads Lovely track data for the current iRacing track.
@@ -147,13 +96,8 @@ function normalizeTrackId(trackName: string): string | null {
 export const loadTrackData = (trackName: string): LovelyTrack | null => {
   try {
     const bundle = trackDataBundle as unknown as TrackDataBundleType;
-    const normalizedId = normalizeTrackId(trackName);
-
-    if (normalizedId && normalizedId in bundle.tracks) {
-      return bundle.tracks[normalizedId];
-    }
-
-    return null;
+    const id = trackDataId(trackName);
+    return id ? bundle.tracks[id] : null;
   } catch (error) {
     logger.warn('Failed to load track data:', error);
     return null;
@@ -168,11 +112,9 @@ export const loadTrackData = (trackName: string): LovelyTrack | null => {
  * "autódromo josé carlos pace" -- so the name the sim publishes is the key,
  * and no matching is required beyond lowering the case.
  *
- * Deliberately exact. The iRacing lookup has a near-miss fallback for the
- * drift between two spellings of one circuit; guessing is what put Daytona's
- * corners on Road Atlanta, and with ids this direct there is nothing to guess
- * at. A layout the dataset has not covered yet returns null, and the widgets
- * show no corner names, which is the honest answer.
+ * Deliberately exact, like the iRacing lookup: guessing is what put Daytona's
+ * corners on Road Atlanta. A layout the dataset has not covered yet returns
+ * null, and the widgets show no corner names, which is the honest answer.
  *
  * @param trackName LMU's own track name, as mTrackName reports it
  * @returns The raw Lovely track data, or null when the dataset has no entry
@@ -194,4 +136,22 @@ export function loadSessionTrackData(trackName: string): LovelyTrack | null {
     (alias ? loadTrackData(alias) : null) ??
     loadTrackData(trackName)
   );
+}
+
+const pitMarker = (value: number | undefined) =>
+  typeof value === 'number' && value >= 0 && value <= 1 ? value : null;
+
+/** Pit markers must match the layout, like the corners. */
+export function loadLovelyPitLane(trackName: string): PitLaneTrackData | null {
+  let track = loadLmuTrackData(trackName);
+  if (!track) {
+    const id = trackDataId(lmuTrackDataId(trackName) ?? trackName);
+    if (!id) return null;
+    track = (trackDataBundle as unknown as TrackDataBundleType).tracks[id];
+  }
+  const pitEntryPct = pitMarker(track.pitentry);
+  const pitExitPct = pitMarker(track.pitexit);
+  return pitEntryPct === null && pitExitPct === null
+    ? null
+    : { pitEntryPct, pitExitPct };
 }

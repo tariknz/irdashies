@@ -1,7 +1,7 @@
 import { Meta, StoryObj } from '@storybook/react-vite';
 import { DashboardProvider } from '@irdashies/context';
 import { mockDashboardBridge, TelemetryDecorator } from '@irdashies/storybook';
-import { DEFAULT_KEYBINDINGS, KEYBINDING_MESSAGES } from '@irdashies/types';
+import { DEFAULT_KEYBINDINGS } from '@irdashies/types';
 import type { KeybindingsBridge } from '@irdashies/types';
 import { KeybindingsSettings } from './KeybindingsSettings';
 
@@ -15,12 +15,11 @@ const mockKeybindings =
       getRegistrationErrors: async () =>
         unavailable
           ? {
-              'toggle-hide-ui': KEYBINDING_MESSAGES.unavailable,
+              'toggle-hide-ui': { reason: 'unavailable' },
             }
           : {},
       updateKeybinding: async (id, accelerator) => {
-        if (accelerator === 'F8')
-          return { error: KEYBINDING_MESSAGES.unavailable };
+        if (accelerator === 'F8') return { error: { reason: 'unavailable' } };
         bindings = {
           ...bindings,
           [id]: { ...bindings[id], accelerator, isDefault: false },

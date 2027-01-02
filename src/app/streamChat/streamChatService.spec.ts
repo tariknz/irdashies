@@ -111,18 +111,43 @@ const both = {
 
 describe('readStreamChatChannels', () => {
   it('returns nothing while the widget is disabled or missing', () => {
-    expect(readStreamChatChannels(dashboard(both, false))).toBeUndefined();
-    expect(readStreamChatChannels(undefined)).toBeUndefined();
-    expect(readStreamChatChannels(dashboard(both, true, 'other'))).toBe(
-      undefined
-    );
+    expect(readStreamChatChannels(dashboard(both, false))).toEqual([]);
+    expect(readStreamChatChannels(undefined)).toEqual([]);
+    expect(readStreamChatChannels(dashboard(both, true, 'other'))).toEqual([]);
   });
 
   it('lowercases the Twitch channel and keeps the YouTube handle', () => {
-    expect(readStreamChatChannels(dashboard(both))).toEqual({
-      twitch: 'streamer',
-      youtube: '@yt_chan',
-    });
+    expect(readStreamChatChannels(dashboard(both))).toEqual([
+      {
+        twitch: 'streamer',
+        youtube: '@yt_chan',
+      },
+    ]);
+  });
+
+  it('reads every Stream Chat instance that is switched on', () => {
+    const layout = dashboard(both);
+    layout.widgets.push(
+      {
+        id: 'streamchat-b',
+        type: 'streamchat',
+        enabled: true,
+        layout: { x: 0, y: 0, width: 1, height: 1 },
+        config: { twitch: { channel: 'Other' } },
+      },
+      {
+        id: 'streamchat-off',
+        type: 'streamchat',
+        enabled: false,
+        layout: { x: 0, y: 0, width: 1, height: 1 },
+        config: { twitch: { channel: 'Ignored' } },
+      }
+    );
+
+    expect(readStreamChatChannels(layout)).toEqual([
+      { twitch: 'streamer', youtube: '@yt_chan' },
+      { twitch: 'other', youtube: '' },
+    ]);
   });
 
   it('treats malformed channels as empty', () => {
@@ -133,10 +158,10 @@ describe('readStreamChatChannels', () => {
           youtube: { channel: 'no-at-sign' },
         })
       )
-    ).toEqual({ twitch: '', youtube: '' });
+    ).toEqual([{ twitch: '', youtube: '' }]);
     expect(
       readStreamChatChannels(dashboard({ twitch: 5, youtube: null }))
-    ).toEqual({ twitch: '', youtube: '' });
+    ).toEqual([{ twitch: '', youtube: '' }]);
   });
 });
 

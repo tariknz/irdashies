@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useSessionStore } from '@irdashies/context';
 import type {
@@ -49,4 +49,32 @@ it('resolves explicit driver entries and ignores old mappings', () => {
   });
   expect(result.current.tagMap.get(1)).toBeUndefined();
   expect(result.current.tagMap.get(2)?.id).toBe('friend');
+});
+
+it('follows a change of sim name behind an unchanged league nickname', () => {
+  currentDashboard = {
+    widgets: [],
+    generalSettings: {
+      driverTagSettings: {
+        entries: [{ name: 'Morgan Lee', groupId: 'friend' }],
+        groups: [],
+        display: { enabled: true },
+      },
+    },
+  };
+  const session = (simName: string) =>
+    ({
+      DriverInfo: {
+        Drivers: [
+          { CarIdx: 0, UserID: 0, UserName: 'Ace', SimUserName: simName },
+        ],
+      },
+    }) as Session;
+  useSessionStore.getState().setSession(session('Morgan Lee'));
+  const { result, rerender } = renderHook(() => useDriverTagMap(true));
+  expect(result.current.tagMap.get(0)?.id).toBe('friend');
+
+  act(() => useSessionStore.getState().setSession(session('Alex Smith')));
+  rerender();
+  expect(result.current.tagMap.get(0)).toBeUndefined();
 });

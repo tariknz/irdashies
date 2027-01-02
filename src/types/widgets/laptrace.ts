@@ -24,6 +24,7 @@ export default defineWidgetManifest({
   config: {
     version: 1,
     referenceSource: 'best',
+    sessionBestMaxDrivers: 5,
     metersBehind: 200,
     metersAhead: 200,
     showThrottle: true,
@@ -45,6 +46,9 @@ export default defineWidgetManifest({
     showLastCornerTime: true,
     showLastCornerBrakeDelta: true,
     showLastCornerApexSpeed: true,
+    showLastCornerBrakingSpeed: false,
+    showLastCornerTotalTime: false,
+    lastCornerFlashFaster: false,
     lastCornerDisplayOrder: [...LAST_CORNER_DISPLAY_ORDER],
     lastCornerSpeedUnit: 'auto',
     lastCornerLabelStyle: 'name',
@@ -62,6 +66,7 @@ export default defineWidgetManifest({
     brakeCueMinPeak: 0.05,
     sound: DEFAULT_LAP_TRACE_SOUND,
     brakeCueLastBar: 'top',
+    brakeCueForceLine: false,
     // Configs saved before the layout editor get theirs from the
     // dashboard-load migration, built from their old settings, before this
     // default is merged in.
@@ -84,10 +89,21 @@ export default defineWidgetManifest({
         'Which saved lap to plot. Your personal best is recorded automatically from your first clean lap on each track and car.',
       options: [
         { value: 'best', label: 'My best lap' },
+        { value: 'optimal', label: 'My optimal lap (corner by corner)' },
         { value: 'manual', label: 'Imported .ibt lap' },
         { value: 'garage61', label: 'Garage 61 (imported lap)' },
+        { value: 'session', label: 'Session best, same car (LMU)' },
       ],
       control: 'select',
+    },
+    sessionBestMaxDrivers: {
+      type: 'number',
+      label: 'Drivers Observed',
+      description:
+        'How many other drivers in your car are recorded at most: the quickest of them. Fewer drivers use less CPU in a race.',
+      min: 1,
+      max: 20,
+      step: 1,
     },
     metersAhead: {
       type: 'number',
@@ -124,7 +140,7 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'Brake Points',
       description:
-        "A dotted vertical line through the plot at the exact point the reference (and, while you're driving, your own lap) applied and released the brake. Interpolated between telemetry samples, so it's accurate to well under a metre \u2014 finer than the trace itself can be.",
+        "A dotted vertical line through the plot at the exact point the reference (and, while you're driving, your own lap) applied and released the brake. Interpolated between telemetry samples, so it's accurate to well under a meter \u2014 finer than the trace itself can be.",
     },
     showThrottlePointMarkers: {
       type: 'boolean',
@@ -142,13 +158,13 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'ABS',
       description:
-        'Colour your brake trace where ABS took over, the same yellow the Input widget uses',
+        'Color your brake trace where ABS took over, the same yellow the Input widget uses',
     },
     absStyle: {
       type: 'enum',
       label: 'ABS Style',
       description:
-        "'Bar' fills your brake trace down to the axis where ABS engaged, the same as the Input Trace widget, and blends colour with a filled reference trace it overlaps. 'Overlay' just colours the line.",
+        "'Bar' fills your brake trace down to the axis where ABS engaged, the same as the Input Trace widget, and blends color with a filled reference trace it overlaps. 'Overlay' just colors the line.",
       options: [
         { value: 'bar', label: 'Bar (fill under curve)' },
         { value: 'overlay', label: 'Overlay' },
@@ -159,7 +175,7 @@ export default defineWidgetManifest({
       type: 'boolean',
       label: 'ABS Strip',
       description:
-        'Also mark where ABS engaged as a bar beneath the traces, easier to spot than the trace colour alone',
+        'Also mark where ABS engaged as a bar beneath the traces, easier to spot than the trace color alone',
     },
     referenceFilled: {
       type: 'boolean',
@@ -180,13 +196,19 @@ export default defineWidgetManifest({
     },
     lastCornerSpeedUnit: {
       type: 'enum',
-      label: 'Min Speed Unit',
+      label: 'Speed Unit',
       options: [
         { value: 'auto', label: 'Auto (follow iRacing)' },
         { value: 'km/h', label: 'km/h' },
         { value: 'mph', label: 'mph' },
       ],
       control: 'select',
+    },
+    lastCornerFlashFaster: {
+      type: 'boolean',
+      label: 'Flash Faster Corners',
+      description:
+        'Flash the corner just finished in green when you drove it faster than the reference lap.',
     },
     lastCornerCount: {
       type: 'number',
@@ -201,11 +223,17 @@ export default defineWidgetManifest({
       type: 'enum',
       label: 'Final Bar',
       description:
-        'Which end the last bar sits at \u2014 the one that turns red at the brake point. The strip drains towards it.',
+        'Which end the last bar sits at \u2014 the one that turns red at the brake point. The strip drains toward it.',
       options: [
         { value: 'top', label: 'Top' },
         { value: 'bottom', label: 'Bottom' },
       ],
+    },
+    brakeCueForceLine: {
+      type: 'boolean',
+      label: 'Force Horizontal Line',
+      description:
+        'Show the countdown as one horizontal line wherever it sits in the layout, for example when it is the only element.',
     },
     brakeCueAudio: {
       type: 'boolean',

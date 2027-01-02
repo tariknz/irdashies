@@ -1,0 +1,18 @@
+{
+  "carsInGap.caution_other": "주의 · {{count}}대",
+  "carsInGap.hold_other": "대기 · {{count}}대",
+  "gap": "갭 {{seconds}}초",
+  "manifest.careGap.description": "코스에 복귀할 때 주의해야 하는 뒤차와의 갭입니다. 참고: 다음 차량이 이 갭보다 멀리 있으면 ‘클리어’ 상태가 표시됩니다",
+  "manifest.careGap.label": "주의 갭",
+  "manifest.displayMode.label": "표시 모드",
+  "manifest.displayMode.options.classic.label": "클래식",
+  "manifest.displayMode.options.closing-bar.label": "접근 막대",
+  "manifest.showAtSpeed.description": "속도가 이 값 이하일 때 코스 복귀 표시기 위젯을 표시합니다",
+  "manifest.showAtSpeed.label": "표시 속도",
+  "manifest.stopGap.description": "코스에 복귀하면 위험한 뒤차와의 갭입니다",
+  "manifest.stopGap.label": "대기 갭",
+  "settings.page.description": "코스 복귀 표시기를 설정합니다. 참고: 개러지, 피트박스, 피트레인에 있는 동안에는 위젯이 자동으로 숨겨집니다.",
+  "settings.page.title": "코스 복귀 표시기",
+  "state.clear": "클리어",
+  "state.hold": "대기"
+}

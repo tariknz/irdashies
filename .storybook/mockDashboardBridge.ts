@@ -43,6 +43,8 @@ export const mockDashboardBridge: DashboardBridge = {
   getGarageCoverImageAsDataUrl: () => Promise.resolve(null),
   savePlayerIconImage: () => Promise.resolve(''),
   getPlayerIconImageAsDataUrl: () => Promise.resolve(null),
+  getPitTimingSharing: async () => true,
+  setPitTimingSharing: async () => undefined,
   getAnalyticsOptOut: () => Promise.resolve(false),
   setAnalyticsOptOut: () => Promise.resolve(),
   // Profile management mocks

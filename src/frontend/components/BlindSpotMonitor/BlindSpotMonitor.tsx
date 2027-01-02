@@ -2,7 +2,7 @@ import { useBlindSpotMonitor } from './hooks/useBlindSpotMonitor';
 import { useBlindSpotMonitorSettings } from './hooks/useBlindSpotMonitorSettings';
 import { BlindSpotMonitorIndicator } from './components/BlindSpotMonitorIndicator';
 import { BlindSpotMonitorSimpleIndicator } from './components/BlindSpotMonitorSimpleIndicator';
-import { useDashboard, useSessionVisibility } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { CarLeftRight } from '@irdashies/types';
 
 export interface BlindSpotMonitorDisplayProps {
@@ -119,35 +119,24 @@ export const BlindSpotMonitorDisplay = ({
   );
 };
 
-const DEMO_STATE_SIMPLE = {
-  show: true,
-  leftState: CarLeftRight.CarLeft,
-  rightState: CarLeftRight.Cars2Right,
-  leftPercent: 0,
-  rightPercent: 0,
-  disableTransition: true,
-};
-
 export const BlindSpotMonitor = () => {
   const state = useBlindSpotMonitor();
   const settings = useBlindSpotMonitorSettings();
-  const { isDemoMode } = useDashboard();
+  const visible = useWidgetVisibility(
+    settings?.sessionVisibility,
+    !settings?.showOnlyWhenOnTrack || state.isOnTrack
+  );
 
-  const sessionVisible = useSessionVisibility(settings?.sessionVisibility);
-  const activeState = isDemoMode ? DEMO_STATE_SIMPLE : state;
-
-  if (!isDemoMode && !sessionVisible) return <></>;
-  if (!isDemoMode && settings?.showOnlyWhenOnTrack && !state.isOnTrack)
-    return <></>;
+  if (!visible) return <></>;
 
   return (
     <BlindSpotMonitorDisplay
-      show={activeState.show}
-      leftState={activeState.leftState}
-      rightState={activeState.rightState}
-      leftPercent={activeState.leftPercent}
-      rightPercent={activeState.rightPercent}
-      disableTransition={activeState.disableTransition}
+      show={state.show}
+      leftState={state.leftState}
+      rightState={state.rightState}
+      leftPercent={state.leftPercent}
+      rightPercent={state.rightPercent}
+      disableTransition={state.disableTransition}
       bgOpacity={settings?.background?.opacity}
       width={settings?.width}
       borderSize={settings?.borderSize}

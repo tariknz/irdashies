@@ -1,0 +1,11 @@
+{
+  "manifest.absStyle.description": "'Bar' fills your brake trace down to the axis where ABS engaged, the same as the Input Trace widget, and blends colour with a filled reference trace it overlaps. 'Overlay' just colours the line.",
+  "manifest.brakeCueLastBar.description": "Which end the last bar sits at — the one that turns red at the brake point. The strip drains towards it.",
+  "manifest.showAbs.description": "Colour your brake trace where ABS took over, the same yellow the Input widget uses",
+  "manifest.showAbsBar.description": "Also mark where ABS engaged as a bar beneath the traces, easier to spot than the trace colour alone",
+  "manifest.showBrakePointMarkers.description": "A dotted vertical line through the plot at the exact point the reference (and, while you're driving, your own lap) applied and released the brake. Interpolated between telemetry samples, so it's accurate to well under a metre — finer than the trace itself can be.",
+  "settings.countdownColors.title": "Countdown Colours",
+  "settings.help.garage61.filenameNote": "Keep the filename as Garage 61 wrote it. It carries the driver, car, track and lap time, which become the label on the widget. A renamed file still imports, and is labelled with the filename instead.",
+  "settings.minimumBrakePressure.description": "How hard the reference lap had to press for a brake application to count as a braking zone, and so earn a countdown and a brake-distance delta. Raise it, to 10-15% on most cars, if light stabilising brushes inside fast corners are being counted; lower it if a real corner brake point is being missed. At 0% every application that slows the car counts. Depends on the car, since brake bias and pedal travel differ.",
+  "settings.plotColors.title": "Plot Colours"
+}

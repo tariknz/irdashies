@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { useDashboard } from '@irdashies/context';
 import {
   getWidgetDefaultConfig,
   type LapTraceWidgetSettings,
 } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 const defaultConfig = getWidgetDefaultConfig('laptrace');
 
@@ -20,7 +20,9 @@ const isLapTraceConfig = (
   return (
     (referenceSource === 'best' ||
       referenceSource === 'manual' ||
-      referenceSource === 'garage61') &&
+      referenceSource === 'garage61' ||
+      referenceSource === 'session' ||
+      referenceSource === 'optimal') &&
     typeof metersBehind === 'number' &&
     typeof metersAhead === 'number' &&
     typeof showGhost === 'boolean'
@@ -28,15 +30,13 @@ const isLapTraceConfig = (
 };
 
 export const useLapTraceSettings = (): LapTraceWidgetSettings['config'] => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('laptrace');
 
   return useMemo(() => {
-    const config = currentDashboard?.widgets.find(
-      (w) => w.id === 'laptrace'
-    )?.config;
+    const config = widgetInstance?.config;
 
     return isLapTraceConfig(config)
       ? { ...defaultConfig, ...config }
       : defaultConfig;
-  }, [currentDashboard]);
+  }, [widgetInstance]);
 };

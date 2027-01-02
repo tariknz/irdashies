@@ -1,3 +1,4 @@
+import { DEFAULT_CAR_SYSTEM_ROWS } from '../carSystems';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
@@ -16,13 +17,9 @@ export default defineWidgetManifest({
     height: 70,
   },
   config: {
-    rows: [
-      'dcBrakeBias',
-      'dcABS',
-      'dcTractionControl',
-      'dcTractionControl2',
-      'dcThrottleShape',
-    ],
+    layout: 'classic',
+    labelStyle: 'filled',
+    rows: [...DEFAULT_CAR_SYSTEM_ROWS],
     showUnsupportedRows: true,
     showOffRows: true,
     background: { opacity: 80 },
@@ -36,6 +33,22 @@ export default defineWidgetManifest({
     },
   },
   properties: {
+    layout: {
+      type: 'enum',
+      label: 'Layout',
+      options: [
+        { value: 'classic', label: 'Classic' },
+        { value: 'brakeBias', label: 'Brake Bias Focus' },
+      ],
+    },
+    labelStyle: {
+      type: 'enum',
+      label: 'Label Style',
+      options: [
+        { value: 'filled', label: 'Filled' },
+        { value: 'outline', label: 'Outline' },
+      ],
+    },
     'background.opacity': {
       type: 'number',
       label: 'Background Opacity',
@@ -47,15 +60,14 @@ export default defineWidgetManifest({
     },
     showUnsupportedRows: {
       type: 'boolean',
-      label: 'Keep rows the car does not have',
+      label: 'Show unavailable systems',
       description:
-        'Shows a blank row so each adjustment keeps the same position between cars. Turn off to show only what the current car exposes.',
+        'Keep a blank space for systems the car lacks. Turn off to show only supported systems.',
     },
     showOffRows: {
       type: 'boolean',
-      label: 'Keep rows switched off',
-      description:
-        'Shows a system the driver has turned off, greyed and reading zero. Turn off to leave only the systems actually in use.',
+      label: 'Show switched-off systems',
+      description: 'Show a dimmed zero for systems you turn off.',
     },
     showOnlyWhenOnTrack: {
       type: 'boolean',

@@ -64,13 +64,13 @@ export const buildPages = (config: PageConfig = {}, data: PageData): Page[] => {
   return pages.length ? pages : [{ kind: 'names' }];
 };
 
-/** Header label for the pages that show the same column for every class. */
-export const PAGE_LABELS: Partial<Record<Page['kind'], string>> = {
-  lastLap: 'Last Lap',
-  bestLap: 'Best Lap',
-  gained: '+/- Start',
-  pits: 'Last Pit',
-  tyres: 'Tyres',
+/** Header label key for the pages that show the same column for every class. */
+export const PAGE_LABEL_KEYS: Partial<Record<Page['kind'], string>> = {
+  lastLap: 'tower.page.lastLap',
+  bestLap: 'tower.page.bestLap',
+  gained: 'tower.page.gained',
+  pits: 'tower.page.lastPit',
+  tyres: 'tower.page.tyres',
 };
 
 export const TRANSITIONS = [

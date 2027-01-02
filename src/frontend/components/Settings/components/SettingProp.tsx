@@ -9,12 +9,14 @@ import {
   type WidgetId,
 } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
+import { useT, type Translate } from '@irdashies/i18n';
+import { isTranslatedWidget } from '../../../../locales/translatedWidgets';
+import { optionValueKey } from '../../../../locales/valueKey';
 import { SettingButtonGroupRow } from './SettingButtonGroupRow';
 import { SettingNumberRow } from './SettingNumberRow';
 import { SettingSelectRow } from './SettingSelectRow';
 import { SettingSliderRow } from './SettingSliderRow';
-import { SettingToggleRow } from './SettingToggleRow';
-import { ToggleSwitch } from './ToggleSwitch';
+import { SettingCheckboxRow, SettingToggleRow } from './SettingToggleRow';
 
 interface SettingPropsValue {
   widget: string;
@@ -64,15 +66,26 @@ const fromString = (
   chosen: string
 ) => options.find((o) => String(o.value) === chosen)?.value;
 
+/**
+ * The unit after a number. `samples` is the one that is a word; the others
+ * are symbols and the same in every language.
+ */
+const unitText = (units: string | undefined, t: Translate) =>
+  units === ' samples' ? ` ${t('common:unit.samples')}` : units;
+
 const warnedPaths = new Set<string>();
 
 interface SettingPropProps<P extends string = string> {
   path: P;
   /**
    * 'compact' = the inline sub-setting inside a DraggableSettingItem, for
-   * toggles and enums. Numbers have no compact control and keep their row.
+   * toggles and enums. Number inputs keep their own controls.
    */
   variant?: 'row' | 'compact';
+  /** Enum options to leave out of the control, e.g. one the running sim lacks. */
+  hideOptions?: readonly (string | number)[];
+  /** What an enum control shows while the saved value is a hidden option. */
+  fallbackValue?: string | number;
 }
 
 /**
@@ -94,7 +107,10 @@ const SettingPropRow = ({
   widget,
   path,
   variant = 'row',
+  hideOptions,
+  fallbackValue,
 }: SettingPropProps & { widget: string }) => {
+  const t = useT(`widgets/${widget as WidgetId}`);
   const ctx = useContext(SettingPropsContext);
   const spec = ctx?.widget === widget ? ctx.specs[path] : undefined;
   if (!ctx || !spec) {
@@ -108,7 +124,33 @@ const SettingPropRow = ({
     return null;
   }
 
-  const value = getPath(ctx.config, path) ?? getPath(ctx.defaults, path);
+  const saved = getPath(ctx.config, path) ?? getPath(ctx.defaults, path);
+  const hidden = (option: unknown) =>
+    !!hideOptions?.some((value) => value === option);
+  const value =
+    fallbackValue !== undefined && hidden(saved) ? fallbackValue : saved;
+  // A widget that is not translated keeps the English of its manifest, and
+  // its English file is not loaded.
+  const translated = isTranslatedWidget(widget);
+  const options =
+    spec.type === 'enum'
+      ? spec.options
+          .filter((option) => !hidden(option.value))
+          .map((option) =>
+            translated
+              ? {
+                  value: option.value,
+                  label: t(
+                    `manifest.${path}.options.${optionValueKey(option.value)}.label`
+                  ),
+                }
+              : option
+          )
+      : [];
+  const label = translated ? t(`manifest.${path}.label`) : spec.label;
+  const description =
+    spec.description &&
+    (translated ? t(`manifest.${path}.description`) : spec.description);
   // handleConfigChange only merges top-level keys, so send the whole
   // top-level branch with this one leaf changed.
   const change = (next: unknown) => {
@@ -116,30 +158,31 @@ const SettingPropRow = ({
     ctx.onChange({ [top]: setPath(ctx.config, path, next)[top] });
   };
 
-  if (variant === 'compact' && spec.type !== 'number') {
+  if (variant === 'compact' && spec.type === 'boolean') {
     return (
-      <div className="flex items-center justify-between pl-8 mt-2 indent-8">
-        <span className="text-sm text-slate-300">{spec.label}</span>
-        {spec.type === 'boolean' ? (
-          <ToggleSwitch
-            enabled={value as boolean}
-            onToggle={change}
-            ariaLabel={spec.label}
-          />
-        ) : (
-          <select
-            value={String(value)}
-            onChange={(e) => change(fromString(spec.options, e.target.value))}
-            aria-label={spec.label}
-            className="settings-field"
-          >
-            {spec.options.map((o) => (
-              <option key={o.value} value={String(o.value)}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        )}
+      <SettingCheckboxRow
+        title={label}
+        enabled={value as boolean}
+        onToggle={change}
+      />
+    );
+  }
+  if (variant === 'compact' && spec.type === 'enum') {
+    return (
+      <div className="settings-option-row">
+        <span>{label}</span>
+        <select
+          value={String(value)}
+          onChange={(e) => change(fromString(options, e.target.value))}
+          aria-label={label}
+          className="settings-field"
+        >
+          {options.map((o) => (
+            <option key={o.value} value={String(o.value)}>
+              {o.label}
+            </option>
+          ))}
+        </select>
       </div>
     );
   }
@@ -149,26 +192,27 @@ const SettingPropRow = ({
       if (spec.control === 'input') {
         return (
           <SettingNumberRow
-            title={spec.label}
-            description={spec.description}
+            compact={variant === 'compact'}
+            title={label}
+            description={description}
             value={value as number}
             min={spec.min}
             max={spec.max}
             step={spec.step}
-            units={spec.units}
+            units={translated ? unitText(spec.units, t) : spec.units}
             onChange={change}
           />
         );
       }
       return (
         <SettingSliderRow
-          title={spec.label}
-          description={spec.description}
+          title={label}
+          description={description}
           value={value as number}
           min={spec.min}
           max={spec.max}
           step={spec.step}
-          units={spec.units}
+          units={translated ? unitText(spec.units, t) : spec.units}
           onChange={change}
         />
       );
@@ -176,23 +220,20 @@ const SettingPropRow = ({
       if (spec.control === 'select') {
         return (
           <SettingSelectRow
-            title={spec.label}
-            description={spec.description}
+            title={label}
+            description={description}
             value={String(value)}
-            options={spec.options.map((o) => ({
-              value: String(o.value),
-              label: o.label,
-            }))}
-            onChange={(v) => change(fromString(spec.options, v))}
+            options={options.map((o) => ({ ...o, value: String(o.value) }))}
+            onChange={(v) => change(fromString(options, v))}
           />
         );
       }
       return (
         <SettingButtonGroupRow
-          title={spec.label}
-          description={spec.description}
+          title={label}
+          description={description}
           value={value as string}
-          options={spec.options.map(({ value, label }) => ({
+          options={options.map(({ value, label }) => ({
             value: value as string,
             label,
           }))}
@@ -202,8 +243,8 @@ const SettingPropRow = ({
     case 'boolean':
       return (
         <SettingToggleRow
-          title={spec.label}
-          description={spec.description}
+          title={label}
+          description={description}
           enabled={value as boolean}
           onToggle={change}
         />

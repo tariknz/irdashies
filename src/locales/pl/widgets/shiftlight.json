@@ -1,0 +1,11 @@
+{
+  "display.rpm.short": "RPM",
+  "display.shift.short": "ZMIEŃ",
+  "manifest.background.opacity.label": "Krycie tła",
+  "manifest.showOnlyWhenOnTrack.description": "Po włączeniu Kontrolka zmiany biegów jest pokazywana tylko podczas jazdy",
+  "manifest.showOnlyWhenOnTrack.label": "Pokazuj tylko na torze",
+  "manifest.showRpmText.label": "Pokazuj tekst obrotów",
+  "settings.customShiftPoints.description": "Po włączeniu pokazywane są własne punkty zmiany biegu",
+  "settings.page.description": "Ustawienia Kontrolki zmiany biegów. Wskazówka: włącz „Pokazuj tekst obrotów”, aby zobaczyć, gdzie jest ramka.",
+  "settings.page.title": "Kontrolka zmiany biegów"
+}

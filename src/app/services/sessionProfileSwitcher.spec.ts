@@ -189,6 +189,17 @@ describe('sessionProfileSwitcher', () => {
       expect(switchProfile).toHaveBeenCalledWith('quali');
     });
 
+    it("applies the lone qualify mapping in LMU's private qualifying", () => {
+      const { emitSessionType, switchProfile } = setup({
+        loneQualify: 'quali',
+        openQualify: 'race',
+      });
+
+      emitSessionType('Private Qualify');
+
+      expect(switchProfile).toHaveBeenCalledWith('quali');
+    });
+
     it('carries the previous profile into a session that has no mapping', () => {
       // Practice is mapped, qualifying is not. The qualifying session leaves
       // the practice profile in place rather than reverting to anything.

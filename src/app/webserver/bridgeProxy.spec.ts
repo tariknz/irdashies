@@ -14,7 +14,9 @@ import type {
 import { ChannelBus } from '../bridge/channelBus';
 import logger from '../logger';
 import { createBridgeProxy } from './bridgeProxy';
+import { applyLanguagePreference } from '../services/language';
 import { setRacePlanSource } from '../services/racePlanSource';
+import { getDashboardAsync } from '../storage/dashboards';
 
 // Exercise the real proxy handlers synchronously, without network timing.
 vi.mock('ws', async (importOriginal) => {
@@ -33,6 +35,9 @@ vi.mock('../bridge/iracingSdk/sims/registry', () => ({
 }));
 vi.mock('../storage/simWidgetSupport', () => ({
   loadSimWidgetSupport: vi.fn(),
+}));
+vi.mock('../storage/dashboards', () => ({
+  getDashboardAsync: vi.fn(),
 }));
 vi.mock('../widgetVisibility', () => ({
   getHiddenWidgets: () => [],
@@ -84,6 +89,7 @@ function makeSource() {
     }),
     stop: vi.fn(),
     changeCameraNumber: vi.fn(),
+    changeReplaySpeed: vi.fn(),
     changeReplayPosition: vi.fn(),
     triggerReplaySessionSearch: vi.fn(),
   } satisfies IrSdkSourceBridge;
@@ -132,6 +138,13 @@ const streams = [
   { stream: 'telemetryInspector', type: 'telemetry' },
   { stream: 'sessionData', type: 'sessionData' },
 ] as const;
+
+it('lets HTTP bind failures reach the port retry handler', () => {
+  const { wss } = createBridgeProxy(new Server(), makeSource().bridge);
+  expect(() =>
+    wss.emit('error', Object.assign(new Error(), { code: 'EACCES' }))
+  ).not.toThrow();
+});
 
 describe('browser Inspector serialization demand', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -336,6 +349,27 @@ describe('browser Inspector serialization demand', () => {
     expect(logger.error).toHaveBeenCalledTimes(7);
   });
 
+  it.each(['simulator', 'last browser'])(
+    'drops the cached session when the %s disconnects',
+    (disconnect) => {
+      const { source, connect } = setup();
+      const first = connect();
+      source.running(true);
+      source.session(session('old'));
+      if (disconnect === 'simulator') source.running(false);
+      else first.close();
+
+      const next = connect();
+      next.request('telemetryInspectorSubscribe', 'sessionData');
+      expect(next.messages('sessionData')).toEqual([]);
+      source.running(true);
+      source.session(session('new'));
+      expect(next.messages('sessionData')).toEqual([
+        { type: 'sessionData', data: session('new') },
+      ]);
+    }
+  );
+
   it('preserves subscriptions across source changes and requires new sockets to subscribe after reconnect', () => {
     const { source, proxy, connect, clock, serializations } = setup();
     const inspector = connect();
@@ -444,6 +478,78 @@ describe('browser Inspector serialization demand', () => {
   });
 });
 
+describe('browser steering wheel requests', () => {
+  beforeEach(() => vi.mocked(getDashboardAsync).mockReset());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('only serves wheels used by the active dashboard, including during a profile switch', async () => {
+    const filename = `steering-wheel-${'a'.repeat(64)}.png`;
+    const image = 'data:image/png;base64,iVBORw0KGgo=';
+    const dashboard: DashboardLayout = {
+      widgets: [
+        {
+          id: 'input-2',
+          type: 'input',
+          enabled: true,
+          layout: { x: 0, y: 0, width: 396, height: 92 },
+          config: {
+            steer: {
+              config: { style: 'custom', customImageFilename: filename },
+            },
+          },
+        },
+      ],
+    };
+    const dashboardUpdated = vi.fn<DashboardBridge['dashboardUpdated']>();
+    const load = vi.fn().mockResolvedValue(image);
+    const { connect } = setup({
+      getCurrentDashboard: () => dashboard,
+      dashboardUpdated,
+      getWheelImageAsDataUrl: load,
+    } as unknown as DashboardBridge);
+    const client = connect();
+    const request = (reference: string, profileId?: string) =>
+      client.emit(
+        'message',
+        Buffer.from(
+          JSON.stringify({
+            type: 'getWheelImageAsDataUrl',
+            data: { filename: reference, profileId },
+          })
+        )
+      );
+    const messages = () =>
+      client.messages('getWheelImageAsDataUrl').map(({ data }) => data);
+
+    request(filename);
+    await vi.waitFor(() => expect(messages()).toEqual([image]));
+
+    const pending = Promise.withResolvers<string>();
+    load.mockReturnValueOnce(pending.promise);
+    request(filename);
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    dashboardUpdated.mock.calls[0][0]({ widgets: [] }, 'another-profile');
+    pending.resolve(image);
+    await vi.waitFor(() => expect(messages()).toEqual([image, null]));
+
+    request(filename);
+    await vi.waitFor(() => expect(messages()).toEqual([image, null, null]));
+    expect(load).toHaveBeenCalledTimes(2);
+
+    // Explicit profile URLs continue showing a wheel from their pinned profile.
+    vi.mocked(getDashboardAsync).mockImplementation(async (id) =>
+      id === 'race' ? dashboard : null
+    );
+    request(filename, 'missing-profile');
+    request(filename, 'race');
+    await vi.waitFor(() =>
+      expect(messages()).toEqual([image, null, null, null, image])
+    );
+    expect(load).toHaveBeenCalledTimes(3);
+    client.close();
+  });
+});
+
 describe('browser pit lane calibration requests', () => {
   it('uses the shared bridge for source-aware updates and forwards reset errors', async () => {
     const calibration = {
@@ -541,5 +647,27 @@ describe('browser race plan state', () => {
 
     subscriber.close();
     expect(listeners.size).toBe(0);
+  });
+});
+
+describe('browser language', () => {
+  const available = ['en', 'de'];
+  afterEach(() => {
+    applyLanguagePreference({ app: null, overlay: null }, [], available);
+  });
+
+  it('sends the overlay language on connecting and when it changes', () => {
+    applyLanguagePreference({ app: 'en', overlay: 'de' }, [], available);
+    const { wss } = createBridgeProxy(new Server(), makeSource().bridge);
+    const client = new Client();
+    wss.emit('connection', client);
+    expect(client.messages('initialState')[0]?.data).toMatchObject({
+      language: 'de',
+    });
+    applyLanguagePreference({ app: 'de', overlay: 'en' }, [], available);
+    expect(client.messages('languageChanged')).toEqual([
+      { type: 'languageChanged', data: 'en' },
+    ]);
+    client.close();
   });
 });

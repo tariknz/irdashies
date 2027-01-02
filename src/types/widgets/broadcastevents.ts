@@ -7,6 +7,7 @@ export default defineWidgetManifest({
   category: 'Broadcast',
   // Reached through the Broadcast menu.
   enabled: false,
+  singleInstance: true,
   layout: {
     x: 720,
     y: 40,
@@ -14,6 +15,7 @@ export default defineWidgetManifest({
     height: 120,
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     background: { opacity: 90 },
     showSeconds: 8,
     kinds: {

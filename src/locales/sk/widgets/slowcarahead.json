@@ -1,0 +1,14 @@
+{
+  "manifest.barThickness.description": "Hrúbka farebného pruhu widgetu (px).",
+  "manifest.barThickness.label": "Hrúbka pruhu",
+  "manifest.maxDistance.description": "Najväčšia vzdialenosť pomalého auta, pri ktorej je widget viditeľný.",
+  "manifest.maxDistance.label": "Najväčšia vzdialenosť (m)",
+  "manifest.showOnlyWhenOnTrack.description": "Widget sa zobrazí len počas jazdy",
+  "manifest.showOnlyWhenOnTrack.label": "Zobraziť len na trati",
+  "manifest.slowSpeedThreshold.description": "Hranica, pod ktorou sa auto považuje za pomalé a widget sa objaví.",
+  "manifest.slowSpeedThreshold.label": "Prah pomalej rýchlosti (km/h)",
+  "manifest.stoppedSpeedThreshold.description": "Hranica, pod ktorou sa auto považuje za stojace a pruh sčervenie.",
+  "manifest.stoppedSpeedThreshold.label": "Prah rýchlosti stojaceho auta (km/h)",
+  "settings.page.description": "Zobraziť ukazovateľ pomalých áut pred tebou",
+  "settings.page.title": "Pomalé auto pred tebou"
+}

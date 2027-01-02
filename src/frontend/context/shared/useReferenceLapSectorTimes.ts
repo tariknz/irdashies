@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useDriverCarIdx, useSessionStore } from '../SessionStore/SessionStore';
+import { findSessionDriver } from '../SessionStore/leagueView';
 import { useReferenceLapStore } from '../ReferenceLapStore/ReferenceLapStore';
 import { useSectorTimingStore } from '../SectorTimingStore/SectorTimingStore';
 import { interpolateAtPoint } from '@irdashies/utils/referenceLapInterpolation';
@@ -23,9 +24,8 @@ export const useReferenceLapSectorTimes = (): {
   const playerCarIdx = useDriverCarIdx();
 
   const playerClassId = useSessionStore((s) => {
-    const carIdx = s.session?.DriverInfo?.DriverCarIdx;
-    const drivers = s.session?.DriverInfo?.Drivers;
-    return drivers?.find((d) => d.CarIdx === carIdx)?.CarClassID ?? null;
+    const info = s.session?.DriverInfo;
+    return findSessionDriver(info, info?.DriverCarIdx)?.CarClassID ?? null;
   });
 
   const sectors = useSectorTimingStore((s) => s.sectors);

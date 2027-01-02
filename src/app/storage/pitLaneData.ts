@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import type { PitLaneTrackData } from '@irdashies/types';
+import type { SavedPitLaneData } from '@irdashies/types';
 import logger from '../logger';
 
 const MAX_CALIBRATION_TRACKS = 10000;
@@ -20,10 +20,18 @@ const isPct = (value: unknown): value is number | null =>
     value >= 0 &&
     value <= 1);
 
+const markers = [
+  ['pitEntryPct', 'pitEntrySource'],
+  ['pitExitPct', 'pitExitSource'],
+  ['pitRoadEntryPct', 'pitRoadEntrySource'],
+  ['pitRoadExitPct', 'pitRoadExitSource'],
+] as const;
+const fields = new Set<string>(markers.flat());
+
 const isTrackData = (
   trackId: string,
   value: unknown
-): value is PitLaneTrackData => {
+): value is SavedPitLaneData => {
   if (
     !/^[1-9]\d{0,9}$/.test(trackId) ||
     !value ||
@@ -33,7 +41,14 @@ const isTrackData = (
     return false;
   const record = value as Record<string, unknown>;
   return (
-    Object.keys(record).length === 2 &&
+    Object.keys(record).every((key) => fields.has(key)) &&
+    markers.every(
+      ([pct, source]) =>
+        (record[pct] === undefined || isPct(record[pct])) &&
+        (record[source] === undefined ||
+          record[source] === 'manual' ||
+          record[source] === 'confirmed')
+    ) &&
     Object.hasOwn(record, 'pitEntryPct') &&
     Object.hasOwn(record, 'pitExitPct') &&
     isPct(record.pitEntryPct) &&
@@ -42,8 +57,19 @@ const isTrackData = (
 };
 
 interface LoadedPitLaneData {
-  data: Map<string, PitLaneTrackData>;
+  data: Map<string, SavedPitLaneData>;
   writable: boolean;
+}
+
+function clearEmptySources(data: SavedPitLaneData): boolean {
+  let changed = false;
+  for (const [pct, source] of markers) {
+    if (data[pct] == null && data[source]) {
+      Reflect.deleteProperty(data, source);
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 /** Shared cache prevents concurrent read/modify/write calls losing other tracks. */
@@ -54,16 +80,26 @@ export class PitLaneDataStore {
   private dirty = false;
   private editing = false;
   private readonly incompleteReadTracks = new Set<string>();
+  private readonly listeners = new Set<(trackId: string) => void>();
 
   constructor(private readonly filePath: string) {}
+
+  onChange(listener: (trackId: string) => void) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private notify(trackId: string) {
+    for (const listener of this.listeners) listener(trackId);
+  }
 
   private load(): Promise<LoadedPitLaneData> {
     if (this.loading) return this.loading;
     const loading = (async (): Promise<LoadedPitLaneData> => {
-      const data = new Map<string, PitLaneTrackData>();
+      const data = new Map<string, SavedPitLaneData>();
       try {
         const parsed: unknown = JSON.parse(
-          await fsp.readFile(this.filePath, 'utf8')
+          (await fsp.readFile(this.filePath, 'utf8')).replace(/^\uFEFF/, '')
         );
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           throw new TypeError('Invalid pit lane data');
@@ -72,10 +108,8 @@ export class PitLaneDataStore {
         let writable = entries.length <= MAX_CALIBRATION_TRACKS;
         for (const [key, value] of entries) {
           if (isTrackData(key, value)) {
-            data.set(key, {
-              pitEntryPct: value.pitEntryPct,
-              pitExitPct: value.pitExitPct,
-            });
+            clearEmptySources(value);
+            data.set(key, value);
           } else writable = false;
         }
         if (!writable)
@@ -115,17 +149,24 @@ export class PitLaneDataStore {
     return loading;
   }
 
-  async get(trackId: string): Promise<PitLaneTrackData | null> {
+  async get(trackId: string): Promise<SavedPitLaneData | null> {
     return (await this.load()).data.get(trackId) ?? null;
   }
 
   async update(
     trackId: string,
-    update: Partial<PitLaneTrackData>
+    update: Partial<SavedPitLaneData>
   ): Promise<boolean> {
     if (this.editing) return false;
     const { data, writable } = await this.load();
     if (this.editing) return false;
+    // Automatic learning can wait for a repair. The failed load already
+    // warned and released the cache so the next observation retries.
+    if (
+      !writable &&
+      markers.some(([, source]) => update[source] === 'confirmed')
+    )
+      return false;
     if (!writable)
       throw new Error(
         'Calibration file could not be read safely. Open or repair it before changing calibration.'
@@ -133,8 +174,19 @@ export class PitLaneDataStore {
     // Generous bound for the track catalogue; never evict existing calibration.
     if (!data.has(trackId) && data.size >= MAX_CALIBRATION_TRACKS)
       throw new Error('Pit lane calibration storage is full');
+    const existing = data.get(trackId);
+    // Old renderer clients may still send single, unconfirmed observations.
+    if (
+      markers.some(
+        ([pct, source]) =>
+          update[pct] !== undefined &&
+          existing?.[source] &&
+          (existing[source] === 'manual' || !update[source])
+      )
+    )
+      return false;
     data.set(trackId, {
-      ...(data.get(trackId) ?? { pitEntryPct: null, pitExitPct: null }),
+      ...(existing ?? { pitEntryPct: null, pitExitPct: null }),
       ...update,
     });
     this.dirty = true;
@@ -145,6 +197,7 @@ export class PitLaneDataStore {
         logger.error('Failed to write pitLaneData.json', safeReadError(error))
       );
     }, 250);
+    this.notify(trackId);
     return true;
   }
 
@@ -172,6 +225,7 @@ export class PitLaneDataStore {
       if (existing) data.set(trackId, existing);
       throw error;
     }
+    this.notify(trackId);
   }
 
   async flush(): Promise<void> {
@@ -180,6 +234,15 @@ export class PitLaneDataStore {
       return;
     }
     await this.flushWrites();
+  }
+
+  private async write(data: Map<string, SavedPitLaneData>) {
+    const temporaryPath = this.filePath + '.tmp';
+    await fsp.writeFile(
+      temporaryPath,
+      JSON.stringify(Object.fromEntries(data), null, 2)
+    );
+    await fsp.rename(temporaryPath, this.filePath);
   }
 
   private async flushWrites(): Promise<void> {
@@ -198,12 +261,7 @@ export class PitLaneDataStore {
         const { data, writable } = await loading;
         if (!writable)
           throw new Error('Calibration file could not be read safely.');
-        const temporaryPath = `${this.filePath}.tmp`;
-        await fsp.writeFile(
-          temporaryPath,
-          JSON.stringify(Object.fromEntries(data), null, 2)
-        );
-        await fsp.rename(temporaryPath, this.filePath);
+        await this.write(data);
       });
     this.writing = write;
     try {
@@ -221,7 +279,11 @@ export class PitLaneDataStore {
     // only after every pending atomic rename has completed.
     this.editing = true;
     try {
-      if (!wasEditing) await this.flushWrites();
+      if (!wasEditing) {
+        await this.flushWrites();
+        // Capture the pre-edit values even if no overlay requested this layout.
+        await this.load();
+      }
       try {
         await fsp.access(this.filePath);
       } catch (error) {
@@ -250,7 +312,7 @@ export class PitLaneDataStore {
 
   /** Reload is deliberately strict: invalid external edits never replace good data. */
   async reload(): Promise<
-    readonly { trackId: string; data: PitLaneTrackData | null }[]
+    readonly { trackId: string; data: SavedPitLaneData | null }[]
   > {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
@@ -261,33 +323,47 @@ export class PitLaneDataStore {
     this.dirty = false;
     const previous = (await this.load()).data;
     const parsed: unknown = JSON.parse(
-      await fsp.readFile(this.filePath, 'utf8')
+      (await fsp.readFile(this.filePath, 'utf8')).replace(/^\uFEFF/, '')
     );
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       throw new Error('Calibration must be a JSON object keyed by track ID.');
     const entries = Object.entries(parsed);
     if (entries.length > MAX_CALIBRATION_TRACKS)
       throw new Error('Too many tracks in calibration file.');
-    const next = new Map<string, PitLaneTrackData>();
+    const next = new Map<string, SavedPitLaneData>();
+    let tagged = false;
     for (const [trackId, value] of entries) {
       if (!isTrackData(trackId, value)) {
         throw new Error(
-          'Each track must contain only pitEntryPct and pitExitPct, with numbers from 0 to 1 or null.'
+          'Use pitEntryPct and pitExitPct from 0 to 1 or null, with optional manual or confirmed sources.'
         );
       }
-      next.set(trackId, {
-        pitEntryPct: value.pitEntryPct,
-        pitExitPct: value.pitExitPct,
-      });
+      const before = previous.get(trackId);
+      if (clearEmptySources(value)) tagged = true;
+      // A user may edit one position without overriding the opposite line.
+      for (const [pct, source] of markers) {
+        if (
+          value[pct] != null &&
+          value[pct] !== before?.[pct] &&
+          value[source] !== 'manual'
+        ) {
+          value[source] = 'manual';
+          tagged = true;
+        }
+      }
+      next.set(trackId, value);
     }
-    const changes: { trackId: string; data: PitLaneTrackData | null }[] = [];
+    const changes: { trackId: string; data: SavedPitLaneData | null }[] = [];
     for (const trackId of new Set([...previous.keys(), ...next.keys()])) {
       const before = previous.get(trackId);
       const after = next.get(trackId);
       if (
         this.incompleteReadTracks.has(trackId) ||
-        before?.pitEntryPct !== after?.pitEntryPct ||
-        before?.pitExitPct !== after?.pitExitPct
+        markers.some(
+          ([pct, source]) =>
+            before?.[pct] !== after?.[pct] ||
+            before?.[source] !== after?.[source]
+        )
       ) {
         changes.push({ trackId, data: after ?? null });
       }
@@ -297,9 +373,12 @@ export class PitLaneDataStore {
       if (!changes.some((change) => change.trackId === trackId))
         changes.push({ trackId, data: next.get(trackId) ?? null });
     }
+    // Commit tags atomically only after validating the whole file.
+    if (tagged) await this.write(next);
     this.incompleteReadTracks.clear();
     this.loading = Promise.resolve({ data: next, writable: true });
     this.editing = false;
+    for (const { trackId } of changes) this.notify(trackId);
     return changes;
   }
 }
@@ -308,9 +387,11 @@ const store = new PitLaneDataStore(
   path.join(app.getPath('userData'), 'pitLaneData.json')
 );
 export const getPitLaneDataForTrack = (trackId: string) => store.get(trackId);
+export const onPitLaneChange = (listener: (trackId: string) => void) =>
+  store.onChange(listener);
 export const updatePitLaneDataForTrack = (
   trackId: string,
-  data: Partial<PitLaneTrackData>
+  data: Partial<SavedPitLaneData>
 ) => store.update(trackId, data);
 export const clearPitLaneDataForTrack = (trackId: string) =>
   store.clear(trackId);

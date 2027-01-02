@@ -1,0 +1,11 @@
+{
+  "manifest.distAhead.description": "Distance to car ahead in metres.",
+  "manifest.distBehind.description": "Distance to car behind in metres.",
+  "manifest.simpleVerticalPosition.description": "Vertical placement within the widget. 0% = top, 50% = centre, 100% = bottom.",
+  "manifest.thresholdColorsEnabled.description": "Use different colours based on how many cars are in your blind spot.",
+  "manifest.thresholdColorsEnabled.label": "Colour by Car Count",
+  "settings.indicatorColor": "Indicator Colour",
+  "settings.oneCarColour": "1 car colour",
+  "settings.squareColour": "Square Colour",
+  "settings.twoCarsColour": "2+ cars colour"
+}

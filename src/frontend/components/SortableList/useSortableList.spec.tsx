@@ -18,9 +18,11 @@ function setup(heights = [40, 40, 40]) {
       },
     });
     return displayItems.map((id) => {
-      const { itemProps, dragHandleProps } = getItemProps(id);
+      const { itemProps, dragHandleProps, position, onMoveDown } =
+        getItemProps(id);
       return (
-        <div key={id} {...itemProps}>
+        <div key={id} {...itemProps} data-position={position}>
+          <button onClick={onMoveDown}>Lower {id}</button>
           <div data-testid={id} {...dragHandleProps}>
             <span>{id}</span>
           </div>
@@ -84,7 +86,10 @@ describe('sortable list drag preview', () => {
     });
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it.each([
     {
@@ -119,6 +124,48 @@ describe('sortable list drag preview', () => {
       list.drop(source);
       expect(list.onReorder).toHaveBeenCalledExactlyOnceWith(expected);
       expect(list.order()).toEqual(expected);
+    }
+  );
+
+  it('slides displaced rows and highlights the preview position on drop', () => {
+    const list = setup();
+    const dragged = list.row('position');
+    const displaced = list.row('carNumber');
+    dragged.animate = vi.fn();
+    displaced.animate = vi.fn();
+
+    list.start('position');
+    list.hover('carNumber', 70);
+    expect(dragged).toHaveAttribute('data-position', '2');
+    expect(displaced.animate).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({ transform: 'translate(0px, 40px)' }),
+        expect.objectContaining({ transform: 'none' }),
+      ],
+      expect.objectContaining({ id: 'reorder' })
+    );
+    expect(dragged.animate).not.toHaveBeenCalled();
+    list.drop('position');
+    expect(dragged.animate).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ id: 'reorder-highlight' })
+    );
+  });
+
+  it.each([true, false])(
+    'keeps arrow feedback with reduced motion set to %s',
+    (reduced) => {
+      vi.stubGlobal('matchMedia', () => ({ matches: reduced }));
+      const list = setup();
+      const source = list.row('position');
+      source.animate = vi.fn();
+      fireEvent.click(screen.getByText('Lower position'));
+      expect(list.order()).toEqual(['carNumber', 'position', 'driverName']);
+      expect(source.animate).toHaveBeenCalledTimes(reduced ? 1 : 2);
+      expect(source.animate).toHaveBeenLastCalledWith(
+        expect.any(Array),
+        expect.objectContaining({ id: 'reorder-highlight' })
+      );
     }
   );
 

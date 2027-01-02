@@ -13,6 +13,7 @@ import {
   useWidgetsForThisDisplay,
 } from '@irdashies/context';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { widgetUpdaterNeeds } from '@irdashies/domain/widgetUpdaterNeeds';
 import { getWidget } from '../WidgetIndex';
 import { ErrorBoundary } from '../components/ErrorBoundary/ErrorBoundary';
@@ -67,10 +68,12 @@ export const IndividualWidgetView = ({
             height: widget.layout.height,
           }}
         >
-          <WidgetScale scale={widget.scale}>
+          <WidgetScale scale={widget.scale} corners={widget.corners}>
             {running || widget.alwaysEnabled ? (
               <ErrorBoundary label={`widget:${type}`} resetAfterMs={2000}>
-                <Widget {...widget.config} />
+                <WidgetInstanceProvider widget={widget}>
+                  <Widget {...widget.config} />
+                </WidgetInstanceProvider>
               </ErrorBoundary>
             ) : null}
           </WidgetScale>

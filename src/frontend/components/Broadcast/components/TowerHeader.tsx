@@ -1,5 +1,6 @@
 import { validateImageDataUrl } from '@irdashies/utils/imageDataUrl';
 import { useEffect, useState } from 'react';
+import { Trans } from 'react-i18next';
 import { ClockIcon } from '@phosphor-icons/react';
 import {
   useSessionBarSelector,
@@ -7,6 +8,7 @@ import {
   useSessionTimeTiming,
 } from '@irdashies/context';
 import type { BroadcastHeaderClock, BroadcastTheme } from '@irdashies/types';
+import { useDateLocale, useT } from '@irdashies/i18n';
 import { formatTime } from '@irdashies/utils/time';
 import { isSessionFinished } from '@irdashies/domain/broadcast/broadcastRows';
 
@@ -34,10 +36,13 @@ export const THEMES: Record<
 };
 
 /** Minutes since midnight as a wall clock, e.g. 14:32. */
-const formatClock = (minutes: number) => {
+const formatClock = (minutes: number, locale: string | undefined) => {
   const date = new Date();
   date.setHours(0, minutes, 0, 0);
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 };
 
 const nowMinutes = () => {
@@ -47,47 +52,54 @@ const nowMinutes = () => {
 
 /** Time of day in the sim, which can differ from the real one. */
 const TrackTime = () => {
+  const locale = useDateLocale();
   const minutes = useSessionBarSelector((s) =>
     s.sessionTimeOfDay === undefined
       ? undefined
       : Math.floor(s.sessionTimeOfDay / 60)
   );
-  return minutes === undefined ? null : <>{formatClock(minutes)}</>;
+  return minutes === undefined ? null : <>{formatClock(minutes, locale)}</>;
 };
 
 const LocalTime = () => {
+  const locale = useDateLocale();
   const [minutes, setMinutes] = useState(nowMinutes);
   useEffect(() => {
     const id = setInterval(() => setMinutes(nowMinutes()), 1000);
     return () => clearInterval(id);
   }, []);
-  return <>{formatClock(minutes)}</>;
+  return <>{formatClock(minutes, locale)}</>;
 };
 
+const CLOCK_SEPARATOR = { 1: <span className="text-white/70" /> };
+
 const SessionClock = ({ withBoth }: { withBoth: boolean }) => {
+  const t = useT('widgets/broadcast');
   const { sessionType, time, timeRemaining, isFixedLapRace, state } =
     useSessionTimeTiming();
   const { currentLap, totalRaceLaps } = useSessionLapsTiming();
   // iRacing keeps the clock and lap counter running through the cool-down.
-  if (isSessionFinished(state)) return <>FINISH</>;
+  if (isSessionFinished(state)) return <>{t('tower.finish')}</>;
   const lapRace = sessionType === 'Race' && isFixedLapRace && totalRaceLaps > 0;
   const remaining = formatTime(Math.max(timeRemaining, 0), 'duration');
   if (withBoth) {
     // A lap race has no time left to count down, so it shows time elapsed.
     return (
-      <>
-        LAP {currentLap}
-        {lapRace && ` / ${totalRaceLaps}`}
-        <span className="text-white/70"> · </span>
-        {lapRace ? formatTime(time, 'duration') : remaining}
-      </>
+      <Trans
+        t={t}
+        i18nKey={lapRace ? 'tower.lapOfTotalAndTime' : 'tower.lapAndTime'}
+        values={{
+          lap: currentLap,
+          total: totalRaceLaps,
+          time: lapRace ? formatTime(time, 'duration') : remaining,
+        }}
+        components={CLOCK_SEPARATOR}
+      />
     );
   }
   if (lapRace) {
     return (
-      <>
-        LAP {currentLap} / {totalRaceLaps}
-      </>
+      <>{t('tower.lapOfTotal', { lap: currentLap, total: totalRaceLaps })}</>
     );
   }
   return <>{remaining}</>;

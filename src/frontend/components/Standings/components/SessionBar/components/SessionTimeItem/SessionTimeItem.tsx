@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { useSessionTimeTiming } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import { SessionState } from '@irdashies/types';
 import { formatTotalTime } from '../../formatTotalTime';
 import { sessionBarItemWrapperClass } from '../../sessionBarItemWrapperClass';
@@ -7,6 +8,7 @@ import type { SessionBarItemProps } from '../../sessionBarItemTypes';
 
 export const SessionTimeItem = memo(
   ({ settings, standalone }: SessionBarItemProps) => {
+    const t = useT('common');
     const {
       sessionType: session,
       time,
@@ -82,15 +84,15 @@ export const SessionTimeItem = memo(
 
     const elapsedStr =
       elapsedTime >= 0
-        ? formatTotalTime(elapsedTime, totalFormat, false, labelStyle)
+        ? formatTotalTime(elapsedTime, totalFormat, false, labelStyle, t)
         : '-';
     const remainingStr =
       remainingTime >= 0
-        ? formatTotalTime(remainingTime, totalFormat, false, labelStyle)
+        ? formatTotalTime(remainingTime, totalFormat, false, labelStyle, t)
         : '-';
     let totalStr =
       totalTime >= 0
-        ? formatTotalTime(totalTime, totalFormat, true, labelStyle)
+        ? formatTotalTime(totalTime, totalFormat, true, labelStyle, t)
         : '-';
 
     if (session === 'Race' && state >= 2 && isFixedLapRace) {

@@ -4,27 +4,6 @@ import { StandingsProcessor } from '../../src/app/processors/StandingsProcessor'
 import type { ReplayProbe } from './validator';
 import { rateLimited } from './rateLimited';
 
-const copySnapshot = (snapshot: StandingsSnapshot): StandingsSnapshot => ({
-  ...snapshot,
-  carIdxF2Time: [...snapshot.carIdxF2Time],
-  carIdxPosition: [...snapshot.carIdxPosition],
-  carIdxClassPosition: [...snapshot.carIdxClassPosition],
-  carIdxBestLapTime: [...snapshot.carIdxBestLapTime],
-  carIdxLastLapTime: [...snapshot.carIdxLastLapTime],
-  carIdxEstTime: [...snapshot.carIdxEstTime],
-  carIdxOnPitRoad: [...snapshot.carIdxOnPitRoad],
-  carIdxLap: [...snapshot.carIdxLap],
-  carIdxLapDistPct: [...snapshot.carIdxLapDistPct],
-  carIdxTrackSurface: [...snapshot.carIdxTrackSurface],
-  carIdxTireCompound: [...snapshot.carIdxTireCompound],
-  carIdxSessionFlags: [...snapshot.carIdxSessionFlags],
-  carIdxP2PStatus: [...snapshot.carIdxP2PStatus],
-  carIdxP2PCount: [...snapshot.carIdxP2PCount],
-  lastPitLap: [...snapshot.lastPitLap],
-  previousCarTrackSurface: [...snapshot.previousCarTrackSurface],
-  liveClassPosition: [...snapshot.liveClassPosition],
-});
-
 export const createStandingsProbe = (): ReplayProbe<StandingsSnapshot> => {
   const processor = rateLimited(new StandingsProcessor());
   let checkpoint: string | undefined;
@@ -68,7 +47,7 @@ export const createStandingsProbe = (): ReplayProbe<StandingsSnapshot> => {
         firstLapObserved = true;
         checkpoint = 'first-observed-lap';
       }
-      return copySnapshot(snapshot);
+      return snapshot;
     },
     checkpoint() {
       return checkpoint;

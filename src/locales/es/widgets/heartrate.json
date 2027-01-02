@@ -1,0 +1,13 @@
+{
+  "embed.title": "Frecuencia cardíaca de HypeRate",
+  "sample.bpm": "LPM",
+  "sample.description": "Solo es una muestra. El aspecto real lo define HypeRate.",
+  "settings.page.description": "Muestra tu frecuencia cardíaca en directo con HypeRate, sin necesidad de clave API.",
+  "settings.page.title": "Frecuencia cardíaca",
+  "settings.sessionId.description": "Usa el código que aparece al final de tu enlace para compartir de HypeRate, por ejemplo KiY.",
+  "settings.sessionId.label": "ID de sesión",
+  "settings.sessionId.placeholder": "p. ej. KiY",
+  "settings.widgetTheme.description": "Pega el enlace o el nombre de un widget de HypeRate. Tu ID de sesión se rellena automáticamente; déjalo vacío para usar el corazón animado predeterminado.",
+  "settings.widgetTheme.label": "Widget / tema <1>(opcional)</1>",
+  "settings.widgetTheme.placeholder": "p. ej. Bouncing_Heart_Widget"
+}

@@ -1,8 +1,7 @@
 import { useStoredTab } from '../hooks/useStoredTab';
 import { useDashboard } from '@irdashies/context';
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { PlusIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import { SessionVisibility } from '../components/SessionVisibility';
 import { TabButton } from '../components/TabButton';
@@ -19,6 +18,8 @@ import { SettingActionButton } from '../components/SettingActionButton';
 import { SettingSelectRow } from '../components/SettingSelectRow';
 import { SettingButtonGroupRow } from '../components/SettingButtonGroupRow';
 import { LayoutVisualizer } from './LayoutVisualizer';
+import { WheelImageUpload } from '../components/WheelImageUpload';
+import { useWheelImage } from '../../Input/InputSteer/useWheelImage';
 import {
   INPUT_ELEMENTS,
   buildDefaultInputTree,
@@ -49,8 +50,6 @@ const DEFAULT_GEAR_FLASH: NonNullable<
   downColor: '#ef4444',
 };
 
-const generateId = () => Math.random().toString(36).substring(2, 9);
-
 // Configs saved before the layout editor have no tree. Seed one from the
 // enabled flags so the editor shows what the overlay draws today.
 const withLayoutTree = (
@@ -66,12 +65,13 @@ export const InputSettings = ({ widgetId }: { widgetId?: string }) => {
 };
 
 const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
-  const { currentDashboard, onDashboardUpdated } = useDashboard();
-  const navigate = useNavigate();
-
-  const inputWidgets =
-    currentDashboard?.widgets.filter((w) => (w.type || w.id) === WIDGET_TYPE) ??
-    [];
+  const t = useT('widgets/input');
+  const layoutElements = useMemo(
+    () =>
+      INPUT_ELEMENTS.map(({ id, labelKey }) => ({ id, label: t(labelKey) })),
+    [t]
+  );
+  const { bridge, currentDashboard, currentProfile } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
     (w) => w.id === widgetId
@@ -89,50 +89,21 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
   );
 
   const [activeTab, setActiveTab] = useStoredTab('inputTab', TABS);
-
-  const handleWidgetChange = (newId: string) => {
-    navigate(`/settings/${newId}`);
-  };
-
-  const handleAddWidget = () => {
-    if (!currentDashboard || !onDashboardUpdated) return;
-    const newId = `${WIDGET_TYPE}-${generateId()}`;
-    onDashboardUpdated({
-      ...currentDashboard,
-      widgets: [
-        ...currentDashboard.widgets,
-        {
-          id: newId,
-          type: WIDGET_TYPE,
-          enabled: true,
-          layout: { x: 50, y: 50, width: 400, height: 120 },
-          config: defaultConfig as unknown as Record<string, unknown>,
-        },
-      ],
-    });
-    handleWidgetChange(newId);
-  };
-
-  const handleDeleteWidget = () => {
-    if (!currentDashboard || !onDashboardUpdated) return;
-    if (widgetId === WIDGET_TYPE) return;
-    onDashboardUpdated({
-      ...currentDashboard,
-      widgets: currentDashboard.widgets.filter((w) => w.id !== widgetId),
-    });
-    handleWidgetChange(WIDGET_TYPE);
-  };
+  const wheelConfig = settings.config.steer?.config;
+  const wheelFilename =
+    activeTab === 'options' && wheelConfig?.style === 'custom'
+      ? wheelConfig.customImageFilename
+      : undefined;
+  const wheelImage = useWheelImage(wheelFilename);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
-
-  const isDefaultWidget = widgetId === WIDGET_TYPE;
 
   return (
     <BaseSettingsSection
-      title={isDefaultWidget ? 'Input Traces' : `Input Traces - ${widgetId}`}
-      description="Configure the input traces display settings for throttle, brake, and clutch."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
       widgetId={widgetId}
     >
@@ -152,92 +123,50 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
             onChange={handleConfigChange}
           >
             <div className="space-y-4">
-              <div className="bg-slate-800 p-3 rounded flex items-center justify-between border border-slate-700">
-                <div className="flex items-center gap-3">
-                  <span className="text-sm font-bold text-slate-200">
-                    Editing Widget:
-                  </span>
-                  <select
-                    value={widgetId}
-                    onChange={(e) => handleWidgetChange(e.target.value)}
-                    className="settings-field"
-                  >
-                    {inputWidgets.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.id}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleDeleteWidget}
-                    disabled={isDefaultWidget}
-                    title={
-                      isDefaultWidget
-                        ? 'Default widget cannot be deleted. Disable it instead.'
-                        : 'Delete this input widget'
-                    }
-                    className={`px-3 py-1 text-xs rounded border transition-colors ${
-                      isDefaultWidget
-                        ? 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed opacity-50'
-                        : 'bg-red-900/50 hover:bg-red-900 text-red-200 border-red-800'
-                    }`}
-                  >
-                    {isDefaultWidget ? 'Default (Locked)' : 'Delete Widget'}
-                  </button>
-                  <button
-                    onClick={handleAddWidget}
-                    className="settings-button-primary"
-                  >
-                    <PlusIcon /> New Input Widget
-                  </button>
-                </div>
-              </div>
-
               <SettingsTabBar>
                 <TabButton
                   id="layout"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Layout
+                  {t('common:settingsPage.tab.layout')}
                 </TabButton>
                 <TabButton
                   id="options"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Options
+                  {t('common:settingsPage.tab.options')}
                 </TabButton>
                 <TabButton
                   id="visibility"
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                 >
-                  Visibility
+                  {t('common:settingsPage.tab.visibility')}
                 </TabButton>
               </SettingsTabBar>
 
               <div>
                 {activeTab === 'layout' && (
-                  <SettingsSection title="Layout Editor">
+                  <SettingsSection
+                    title={t('common:settingsPage.layoutEditor')}
+                  >
                     {isEmptyLayoutTree(currentTree) ? (
                       <div className="h-[450px] flex items-center justify-center bg-slate-900 border border-slate-700 rounded text-sm text-slate-400">
-                        This layout shows no elements. Use Reset to Default
-                        Layout to start editing.
+                        {t('settings.layoutEditor.empty')}
                       </div>
                     ) : (
                       <LayoutVisualizer
                         tree={currentTree}
                         onChange={handleTreeUpdate}
-                        availableWidgets={INPUT_ELEMENTS}
+                        availableWidgets={layoutElements}
+                        resizable
                       />
                     )}
 
                     <SettingActionButton
-                      label="Reset to Default Layout"
+                      label={t('common:settingsPage.resetToDefaultLayout')}
                       onClick={() =>
                         handleTreeUpdate(buildDefaultInputTree(defaultConfig))
                       }
@@ -248,17 +177,19 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                 {activeTab === 'options' && (
                   <div className="space-y-5">
                     <SettingsSection
-                      title="Widget options"
+                      title={t('common:settingsPage.widgetOptions')}
                       scaleWidgetId={widgetId}
                     >
                       <SettingProp path="useRawValues" />
                       <SettingProp path="background.opacity" />
                     </SettingsSection>
 
-                    <SettingsSection title="Shift Flash">
+                    <SettingsSection title={t('settings.shiftFlash')}>
                       <SettingToggleRow
-                        title="Flash Layout at Shift Point"
-                        description="Flash the whole layout background when it is time to shift"
+                        title={t('settings.flashLayoutShiftPoint.title')}
+                        description={t(
+                          'settings.flashLayoutShiftPoint.description'
+                        )}
                         enabled={shiftFlash.enabled}
                         onToggle={(enabled) =>
                           handleConfigChange({
@@ -270,12 +201,18 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       {shiftFlash.enabled && (
                         <SettingsSection>
                           <SettingButtonGroupRow<'redline' | 'shiftPoints'>
-                            title="Flash At"
-                            description="Shift Points uses the custom shift points set for this car in the Tachometer settings. Gears without one use the redline."
+                            title={t('settings.flashAt.title')}
+                            description={t('settings.flashAt.description')}
                             value={shiftFlash.source}
                             options={[
-                              { label: 'Redline', value: 'redline' },
-                              { label: 'Shift Points', value: 'shiftPoints' },
+                              {
+                                label: t('settings.flashAt.redline'),
+                                value: 'redline',
+                              },
+                              {
+                                label: t('settings.flashAt.shiftPoints'),
+                                value: 'shiftPoints',
+                              },
                             ]}
                             onChange={(source) =>
                               handleConfigChange({
@@ -286,10 +223,10 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
 
                           <div className="flex items-center justify-between">
                             <span className="text-md text-slate-300">
-                              Flash Color
+                              {t('settings.flashColor')}
                             </span>
                             <input
-                              aria-label="Flash Color"
+                              aria-label={t('settings.flashColor')}
                               type="color"
                               value={shiftFlash.color}
                               onChange={(e) =>
@@ -307,10 +244,10 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       )}
                     </SettingsSection>
 
-                    <SettingsSection title="Gear Flash">
+                    <SettingsSection title={t('settings.gearFlash')}>
                       <SettingToggleRow
-                        title="Flash Gear on Shift"
-                        description="Briefly color the gear number on an upshift or downshift"
+                        title={t('settings.flashGearShift.title')}
+                        description={t('settings.flashGearShift.description')}
                         enabled={gearFlash.enabled}
                         onToggle={(enabled) =>
                           handleConfigChange({
@@ -323,16 +260,16 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                         <SettingsSection>
                           {(
                             [
-                              ['upColor', 'Upshift Color'],
-                              ['downColor', 'Downshift Color'],
+                              ['upColor', 'settings.upshiftColor'],
+                              ['downColor', 'settings.downshiftColor'],
                             ] as const
-                          ).map(([key, label]) => (
+                          ).map(([key, labelKey]) => (
                             <label
                               key={key}
                               className="flex items-center justify-between"
                             >
                               <span className="text-md text-slate-300">
-                                {label}
+                                {t(labelKey)}
                               </span>
                               <input
                                 type="color"
@@ -353,7 +290,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       )}
                     </SettingsSection>
 
-                    <SettingsSection title="Trace">
+                    <SettingsSection title={t('settings.trace')}>
                       <SettingProp path="trace.includeClutch" />
 
                       <SettingProp path="trace.includeThrottle" />
@@ -364,16 +301,16 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
 
                       {config.trace.includeAbs && (
                         <SettingSelectRow<'overlay' | 'bar'>
-                          title="ABS Style"
-                          description="How ABS is shown in the trace"
+                          title={t('settings.absStyle.title')}
+                          description={t('settings.absStyle.description')}
                           value={config.trace.absStyle ?? 'overlay'}
                           options={[
                             {
-                              label: 'Overlay',
+                              label: t('settings.absStyle.overlay'),
                               value: 'overlay',
                             },
                             {
-                              label: 'Bar (fill under curve)',
+                              label: t('settings.absStyle.bar'),
                               value: 'bar',
                             },
                           ]}
@@ -395,7 +332,7 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       <SettingProp path="trace.maxSamples" />
                     </SettingsSection>
 
-                    <SettingsSection title="Bar">
+                    <SettingsSection title={t('settings.bar')}>
                       <SettingProp path="bar.includeClutch" />
 
                       <SettingProp path="bar.includeThrottle" />
@@ -403,15 +340,38 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                       <SettingProp path="bar.includeBrake" />
 
                       <SettingProp path="bar.includeAbs" />
+                      <SettingProp path="bar.width" />
                     </SettingsSection>
 
-                    <SettingsSection title="Steer">
+                    <SettingsSection title={t('settings.steer')}>
                       <SettingProp path="steer.config.style" />
 
-                      <SettingProp path="steer.config.color" />
+                      {config.steer.config.style !== 'custom' && (
+                        <SettingProp path="steer.config.color" />
+                      )}
+
+                      {config.steer.config.style === 'custom' && (
+                        <WheelImageUpload
+                          key={currentProfile?.id}
+                          filename={wheelFilename}
+                          image={wheelImage}
+                          saveImage={bridge.saveWheelImage}
+                          onChange={(customImageFilename) =>
+                            handleConfigChange({
+                              steer: {
+                                ...config.steer,
+                                config: {
+                                  ...config.steer.config,
+                                  customImageFilename,
+                                },
+                              },
+                            })
+                          }
+                        />
+                      )}
                     </SettingsSection>
 
-                    <SettingsSection title="Gear">
+                    <SettingsSection title={t('common:settingsPage.gear')}>
                       <SettingProp path="gear.size" />
 
                       <SettingProp path="gear.showspeed" />
@@ -430,7 +390,9 @@ const SingleInputWidgetSettings = ({ widgetId }: { widgetId: string }) => {
                 )}
 
                 {activeTab === 'visibility' && (
-                  <SettingsSection title="Session Visibility">
+                  <SettingsSection
+                    title={t('common:settingsPage.sessionVisibility')}
+                  >
                     <SessionVisibility
                       sessionVisibility={settings.config.sessionVisibility}
                       handleConfigChange={handleConfigChange}

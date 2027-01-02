@@ -5,12 +5,14 @@ import {
   ArrowRightIcon,
   ArrowUpIcon,
 } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 
 interface ReorderControlsProps {
   label: string;
   position: number;
   total: number;
   orientation?: 'vertical' | 'horizontal';
+  compact?: boolean;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
 }
@@ -21,17 +23,19 @@ export const ReorderControls = ({
   position,
   total,
   orientation = 'vertical',
+  compact = false,
   onMoveUp,
   onMoveDown,
 }: ReorderControlsProps) => {
+  const t = useT('settings');
   const upRef = useRef<HTMLButtonElement>(null);
   const downRef = useRef<HTMLButtonElement>(null);
   const moved = useRef<'up' | 'down' | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [backward, forward, BackwardIcon, ForwardIcon] =
     orientation === 'horizontal'
-      ? (['left', 'right', ArrowLeftIcon, ArrowRightIcon] as const)
-      : (['up', 'down', ArrowUpIcon, ArrowDownIcon] as const);
+      ? (['Left', 'Right', ArrowLeftIcon, ArrowRightIcon] as const)
+      : (['Up', 'Down', ArrowUpIcon, ArrowDownIcon] as const);
 
   useLayoutEffect(() => {
     // Reinserted rows may lose focus even before reaching a boundary.
@@ -46,34 +50,42 @@ export const ReorderControls = ({
       <button
         ref={upRef}
         type="button"
-        aria-label={`Move ${label} ${backward}`}
-        title={`Move ${backward}`}
+        aria-label={t(`reorder.move${backward}.ariaLabel`, { label })}
+        title={t(`reorder.move${backward}`)}
         disabled={!onMoveUp}
         onClick={() => {
           moved.current = 'up';
           onMoveUp?.();
           setAnnouncement(
-            `${label} moved ${backward}. Position ${position - 1} of ${total}.`
+            t(`reorder.moved${backward}`, {
+              label,
+              position: position - 1,
+              total,
+            })
           );
         }}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-400 hover:bg-settings-hover hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+        className={`inline-flex ${compact ? 'size-7' : 'h-9 w-9'} items-center justify-center rounded-md text-slate-400 hover:bg-settings-hover hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40`}
       >
         <BackwardIcon size={16} aria-hidden="true" />
       </button>
       <button
         ref={downRef}
         type="button"
-        aria-label={`Move ${label} ${forward}`}
-        title={`Move ${forward}`}
+        aria-label={t(`reorder.move${forward}.ariaLabel`, { label })}
+        title={t(`reorder.move${forward}`)}
         disabled={!onMoveDown}
         onClick={() => {
           moved.current = 'down';
           onMoveDown?.();
           setAnnouncement(
-            `${label} moved ${forward}. Position ${position + 1} of ${total}.`
+            t(`reorder.moved${forward}`, {
+              label,
+              position: position + 1,
+              total,
+            })
           );
         }}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-400 hover:bg-settings-hover hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+        className={`inline-flex ${compact ? 'size-7' : 'h-9 w-9'} items-center justify-center rounded-md text-slate-400 hover:bg-settings-hover hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40`}
       >
         <ForwardIcon size={16} aria-hidden="true" />
       </button>

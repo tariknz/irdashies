@@ -1,3 +1,4 @@
+import { useT } from '@irdashies/i18n';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
 import {
   deepMergeConfig,
@@ -26,10 +27,15 @@ const withDefaults = (config: unknown) =>
     config
   ) as unknown as DamageWidgetSettings['config'];
 
-export const DamageSettings = () => {
+export const DamageSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
+  const t = useT('widgets/damage');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   );
   const savedConfig = savedSettings && withDefaults(savedSettings.config);
   const settings: DamageWidgetSettings =
@@ -42,15 +48,15 @@ export const DamageSettings = () => {
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Damage"
-      description="Top-down chassis schematic with wheels and suspension markers. Damaged areas turn yellow/red and show remaining % when enabled. Engine warnings appear as side icons."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -65,34 +71,37 @@ export const DamageSettings = () => {
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Display
+                {t('common:settingsPage.tab.display')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             {activeTab === 'display' && (
-              <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+              <SettingsSection
+                title={t('common:settingsPage.display')}
+                scaleWidgetId={widgetId}
+              >
                 <SettingProp path="background.opacity" />
                 <SettingProp path="showIntegrity" />
                 <SettingProp path="showStats" />
                 <SettingProp path="showTyreWear" />
                 <SettingProp path="showCornerBadges" />
                 {settings.config.showCornerBadges && (
-                  <div className="pl-8 mt-2">
+                  <SettingsSection>
                     <SettingProp path="showCornerPct" />
-                  </div>
+                  </SettingsSection>
                 )}
               </SettingsSection>
             )}
 
             {activeTab === 'visibility' && (
-              <SettingsSection title="Visibility">
+              <SettingsSection title={t('common:settingsPage.visibility')}>
                 <SessionVisibility
                   sessionVisibility={settings.config.sessionVisibility}
                   handleConfigChange={handleConfigChange}

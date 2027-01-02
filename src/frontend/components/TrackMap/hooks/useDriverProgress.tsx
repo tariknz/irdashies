@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import {
+  arrayCompareRounded,
   useFocusCarIdx,
   useSessionDrivers,
+  useSessionLeagueHiddenDrivers,
   useSessionQualifyingResults,
   useSessionQualifyPositions,
   useSessionStore,
@@ -10,6 +12,11 @@ import {
 } from '@irdashies/context';
 
 const EMPTY_POSITIONS: readonly number[] = [];
+
+const sameDisplayProgress = (
+  previous: readonly number[],
+  next: readonly number[]
+) => arrayCompareRounded(3, previous, next);
 
 const samePositions = (
   previous: readonly number[] | undefined,
@@ -27,15 +34,19 @@ const samePositions = (
 export const useDriverProgress = () => {
   const driverIdx = useFocusCarIdx();
   const drivers = useSessionDrivers();
+  const hiddenDrivers = useSessionLeagueHiddenDrivers();
   const driversLapDist =
-    useTrackStateSelector(trackStateSelectors.carIdxLapDistPct) ??
-    EMPTY_POSITIONS;
+    useTrackStateSelector(trackStateSelectors.carIdxLapDistPct, {
+      equality: sameDisplayProgress,
+    }) ?? EMPTY_POSITIONS;
   const carIdxClassPosition = useTrackStateSelector(
     trackStateSelectors.carIdxClassPosition,
     { equality: samePositions }
   );
   const sessionNum =
     useTrackStateSelector(trackStateSelectors.sessionNum) ?? undefined;
+  const alone =
+    useTrackStateSelector(trackStateSelectors.privateQualifying) ?? false;
   const paceCarIdx =
     useSessionStore((s) => s.session?.DriverInfo?.PaceCarIdx) ?? -1;
 
@@ -102,7 +113,7 @@ export const useDriverProgress = () => {
       });
     }
 
-    return drivers
+    const visible = drivers
       .filter((d) => d.CarIdx !== paceCarIdx)
       .map((driver) => ({
         driver,
@@ -111,19 +122,36 @@ export const useDriverProgress = () => {
           ? carIdxClassPosition?.[driver.CarIdx]
           : effectivePosition[driver.CarIdx],
       }));
-  }, [drivers, driverIdx, paceCarIdx, carIdxClassPosition, qualifyingResults]);
+    if (!hiddenDrivers?.length) return visible;
+    return [
+      ...visible,
+      ...hiddenDrivers.map((driver) => ({
+        driver,
+        isPlayer: driver.CarIdx === driverIdx,
+        classPosition: undefined,
+      })),
+    ];
+  }, [
+    drivers,
+    hiddenDrivers,
+    driverIdx,
+    paceCarIdx,
+    carIdxClassPosition,
+    qualifyingResults,
+  ]);
 
   // Volatile progress data — recomputes on every position tick
   const driversTrackData = useMemo(() => {
     if (!driversLapDist.length) return [];
 
     return driverIdentities
+      .filter((identity) => !alone || identity.isPlayer)
       .map((identity) => ({
         ...identity,
         progress: driversLapDist[identity.driver.CarIdx] ?? -1,
       }))
       .filter((d) => d.progress > -1); // ignore drivers not on track
-  }, [driverIdentities, driversLapDist]);
+  }, [driverIdentities, driversLapDist, alone]);
 
   return { drivers: driversTrackData, identities: driverIdentities };
 };

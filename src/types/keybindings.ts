@@ -5,7 +5,8 @@ export type StaticKeybindingActionId =
   | 'save-telemetry'
   | 'prev-profile'
   | 'next-profile'
-  | 'radar-flip-pole-side';
+  | 'radar-flip-pole-side'
+  | 'gantry-back-to-program';
 
 /**
  * Dynamic per-widget show/hide action, keyed by the widget instance id, e.g.
@@ -38,20 +39,29 @@ export interface KeybindingEntry {
 
 export type KeybindingsMap = Record<KeybindingActionId, KeybindingEntry>;
 
+/** Why a shortcut does not work. The settings page puts it into words. */
+export interface KeybindingProblem {
+  reason: keyof typeof KEYBINDING_MESSAGES;
+  /** For a duplicate: the action that has the shortcut already. */
+  usedBy?: { id: KeybindingActionId; label: string };
+}
+
 /** Runtime registration failures; omitted bindings have no error. Never persisted. */
 export type KeybindingRegistrationErrors = Partial<
-  Record<KeybindingActionId, string>
+  Record<KeybindingActionId, KeybindingProblem>
 >;
 
+/** Keys of the settings translation file: the page shows them translated. */
 export const KEYBINDING_MESSAGES = {
-  invalid: 'Invalid keyboard shortcut. Choose another combination.',
-  unavailable:
-    'Shortcut unavailable—may be used by another application. Choose another combination.',
-  error:
-    'Could not register shortcut. Try again or check the application logs.',
+  invalid: 'keybindings.error.invalid',
+  unavailable: 'keybindings.error.unavailable',
+  error: 'keybindings.error.failed',
+  duplicate: 'keybindings.error.duplicate',
+  invalidButton: 'keybindings.error.invalidButton',
 } as const;
 
-export type KeybindingUpdateResult = KeybindingsMap | { error: string };
+export type KeybindingUpdateResult =
+  KeybindingsMap | { error: KeybindingProblem };
 
 /** Bridge methods exposed to the renderer for keybinding management */
 export interface KeybindingsBridge {
@@ -130,6 +140,12 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
     label: 'Radar: Flip Pole Side',
     description:
       'Swap the pole line side on the radar for the current track and remember it',
+    isDefault: true,
+  },
+  'gantry-back-to-program': {
+    accelerator: '',
+    label: 'Gantry: Back to Program',
+    description: 'Return the replay to live program after a cut-away',
     isDefault: true,
   },
 };

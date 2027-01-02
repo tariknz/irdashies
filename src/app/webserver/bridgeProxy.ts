@@ -5,6 +5,7 @@ import {
   type Telemetry,
   type Session,
   type DashboardLayout,
+  type InputConfig,
 } from '@irdashies/types';
 import type {
   IrSdkSourceBridge,
@@ -18,13 +19,36 @@ import {
 } from '../bridge/iracingSdk/setup';
 import { getAvailableSimulators } from '../bridge/iracingSdk/sims/registry';
 import { loadSimWidgetSupport } from '../storage/simWidgetSupport';
+import { getDashboardAsync } from '../storage/dashboards';
 import logger from '../logger';
 import { getHiddenWidgets, onWidgetHiddenChanged } from '../widgetVisibility';
 import type { ChannelBus } from '../bridge/channelBridge';
+import { getLanguageState, onLanguageChanged } from '../services/language';
 import { getRacePlanState, onRacePlanState } from '../services/racePlanSource';
+import { isWheelImageFilename } from '@irdashies/shared/wheelImage';
 
 // Export current state so it can be accessed by other parts of the app
 export let currentDashboard: DashboardLayout | null = null;
+
+async function dashboardUsesWheel(
+  filename: string,
+  profileId: string | undefined
+): Promise<boolean> {
+  const dashboard = profileId
+    ? await getDashboardAsync(profileId)
+    : currentDashboard;
+  return (
+    dashboard?.widgets?.some((widget) => {
+      if (!widget.enabled || (widget.type ?? widget.id) !== 'input')
+        return false;
+      const steer = widget.config?.steer as InputConfig['steer'] | undefined;
+      return (
+        steer?.config?.style === 'custom' &&
+        steer.config.customImageFilename === filename
+      );
+    }) ?? false
+  );
+}
 
 /**
  * Bridge proxy that exposes Electron bridge data via WebSocket
@@ -38,6 +62,11 @@ export function createBridgeProxy(
   pitLaneBridge?: PitLaneBridge
 ) {
   const wss = new WebSocketServer({ server: httpServer });
+  // ws forwards HTTP bind errors before tryListen sees them. An unhandled
+  // error here would interrupt HTTP event dispatch and prevent retries.
+  wss.on('error', (error) => {
+    if (httpServer.listening) logger.error('WebSocket server error', error);
+  });
 
   const clients = new Set<WebSocket>();
   const inspectorStreams = new Map<
@@ -107,6 +136,7 @@ export function createBridgeProxy(
 
     const unsubRunning = bridge.onRunningState((running: boolean) => {
       isRunning = running;
+      if (!running) currentSession = null;
       if (clients.size > 0) {
         broadcast('runningState', running);
       }
@@ -120,13 +150,13 @@ export function createBridgeProxy(
   const unsubscribeFromBridge = () => {
     unsubscribeFunctions.forEach((unsub) => unsub());
     unsubscribeFunctions = [];
+    currentSession = null;
   };
 
   const resubscribeToBridge = (newBridge: IrSdkSourceBridge) => {
     logger.info('Bridge proxy: Re-subscribing to new bridge...');
     unsubscribeFromBridge();
     currentTelemetry = null;
-    currentSession = null;
     isRunning = false;
     subscribeToBridge(newBridge);
   };
@@ -141,6 +171,8 @@ export function createBridgeProxy(
   onWidgetHiddenChanged((widgetId, hide) =>
     broadcast('widgetToggleHide', { widgetId, hide })
   );
+
+  onLanguageChanged(({ overlay }) => broadcast('languageChanged', overlay));
 
   if (dashboardBridge) {
     dashboardBridge.dashboardUpdated((dashboard, profileId, saveId) => {
@@ -186,6 +218,7 @@ export function createBridgeProxy(
           isDemoMode,
           simulator: activeSimulator,
           hiddenWidgets: getHiddenWidgets(),
+          language: getLanguageState().overlay,
         },
       })
     );
@@ -461,6 +494,32 @@ export function createBridgeProxy(
                 })
               );
             }
+            break;
+          }
+          case 'getWheelImageAsDataUrl': {
+            const { requestId, data } = parsed;
+            const filename = data?.filename;
+            const profileId = data?.profileId;
+            let image: string | null = null;
+            if (
+              isWheelImageFilename(filename) &&
+              (profileId === undefined ||
+                (typeof profileId === 'string' && profileId.length <= 128)) &&
+              (await dashboardUsesWheel(filename, profileId))
+            ) {
+              const loaded =
+                await dashboardBridge?.getWheelImageAsDataUrl?.(filename);
+              // A profile or widget can change while the asset is being read.
+              if (await dashboardUsesWheel(filename, profileId))
+                image = loaded ?? null;
+            }
+            ws.send(
+              JSON.stringify({
+                type: parsed.type,
+                requestId,
+                data: image,
+              })
+            );
             break;
           }
           case 'getCurrentProfile': {

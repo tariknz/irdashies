@@ -1,10 +1,13 @@
 import { memo, useMemo } from 'react';
 import type { CSSProperties } from 'react';
+import type { Translate } from '@irdashies/i18n';
 import type { ResolvedDriverTag } from '../../../hooks/useDriverTagMap';
 import { colorNumToHex } from '@irdashies/utils/colors';
 import { renderDriverIcon } from '@irdashies/utils/driverIcons';
 
 interface DriverTagCellProps {
+  /** The row's texts, so that no cell reads the language on its own. */
+  t: Translate;
   tag?: ResolvedDriverTag | null;
   widthPx?: number;
   displayStyle?: 'badge' | 'tag';
@@ -12,6 +15,7 @@ interface DriverTagCellProps {
 }
 
 export const DriverTagCell = memo(function DriverTagCell({
+  t,
   tag,
   widthPx,
   displayStyle = 'badge',
@@ -80,7 +84,7 @@ export const DriverTagCell = memo(function DriverTagCell({
     return (
       <span
         role="img"
-        aria-label={`Driver tagged as ${name}`}
+        aria-label={t('driverTag.ariaLabel', { name })}
         style={tagStyle}
       />
     );
@@ -92,11 +96,12 @@ export const DriverTagCell = memo(function DriverTagCell({
   return (
     <span
       role="img"
-      aria-label={`Driver tagged as ${name}`}
+      aria-label={t('driverTag.ariaLabel', { name })}
       style={containerStyle}
     >
       {renderDriverIcon(
         icon,
+        t,
         badgeWidthPx ?? 24,
         undefined,
         tag?.color,

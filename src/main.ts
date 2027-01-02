@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { setupStorageStatusBridge } from './app/bridge/storageStatusBridge';
 import { setupWidgetPreviewBridge } from './app/bridge/widgetPreviewBridge';
 import { setupWindowVisibilityBridge } from './app/bridge/windowVisibilityBridge';
@@ -7,11 +8,13 @@ import { setupAppUpdatesBridge } from './app/bridge/appUpdatesBridge';
 import log from './app/logger';
 import {
   iRacingSDKSetup,
+  getActiveSimulator,
   getCurrentBridge,
-  getIsDemoMode,
+  getIsMockSource,
   getSessionLifecycle,
   onBridgeChanged,
   onConnectedSimulatorChanged,
+  onMockSourceChanged,
 } from './app/bridge/iracingSdk/setup';
 import {
   applyDefaultsToAllProfiles,
@@ -21,6 +24,7 @@ import {
   listDashboards,
   setCurrentProfile,
 } from './app/storage/dashboards';
+import { migrateLegacyWheelImages } from './app/storage/wheelImages';
 import { getSessionProfileMap } from './app/storage/appSettings';
 import { createSessionProfileSwitcher } from './app/services/sessionProfileSwitcher';
 import type { SessionProfileSwitcher } from './app/services/sessionProfileSwitcher';
@@ -29,7 +33,12 @@ import {
   publishDashboardUpdates,
   dashboardBridge,
 } from './app/bridge/dashboard/dashboardBridge';
-import { setupPitLaneBridge } from './app/bridge/pitLaneBridge';
+import { setupPitLaneRuntime } from './app/bridge/pitLaneRuntime';
+import {
+  followTelemetrySource,
+  isLiveHistorySource,
+} from './app/bridge/iracingSdk/telemetrySource';
+import { FuelDatabase } from './app/storage/fuelDatabase';
 import { setupFuelCalculatorBridge } from './app/bridge/fuelCalculatorBridge';
 import { OverlayManager } from './app/overlayManager';
 import {
@@ -41,10 +50,12 @@ import started from 'electron-squirrel-startup';
 import { Analytics } from './app/analytics';
 import { onAnalyticsOptOutChanged } from './app/storage/analytics';
 import { setupKeybindingsBridge } from './app/bridge/keybindingsBridge';
+import { setupLanguageBridge } from './app/bridge/languageBridge';
 import { setupLogBridge } from './app/bridge/logBridge';
 import { setupPersonalBestLapTimesBridge } from './app/bridge/personalBestLapTimesBridge';
 import {
   getGarage61SearchInfoFromSession,
+  isGarage61Simulator,
   setupLapTraceBridge,
 } from './app/bridge/lapTraceBridge';
 import {
@@ -52,7 +63,15 @@ import {
   flushReferenceLapsOnShutdown,
 } from './app/storage/referenceLaps';
 import { flushLapTracesOnShutdown } from './app/storage/lapTraces';
-import { flushPitLaneDataOnShutdown } from './app/storage/pitLaneData';
+import { flushDetectedCornersOnShutdown } from './app/storage/detectedCorners';
+import {
+  flushPitStopModelOnShutdown,
+  loadPitStopModel,
+} from './app/storage/pitStopModel';
+import { flushPitStopReportsOnShutdown } from './app/storage/pitStopReports';
+import { createApiClient } from './app/api/client';
+import { AUTH_TIMEOUT_MS } from './app/api/installation';
+import { startPitTimingCatalogue } from './app/storage/pitTimingCatalogue';
 import {
   flushGarage61SearchSessionOnShutdown,
   saveGarage61SearchSession,
@@ -61,12 +80,18 @@ import {
   initializeDriverTagSettings,
   flushDriverTagSettings,
 } from './app/storage/driverTagSettings';
+import {
+  initializeLeagueSettings,
+  flushLeagueSettings,
+} from './app/storage/leagueSettings';
+import { drainLeagueSaves, setupLeagueBridge } from './app/bridge/leagueBridge';
 import { flushStorageWritesOnShutdown } from './app/storage/storage';
 import {
   initializeSettingsWindowBounds,
   flushSettingsWindowBoundsOnShutdown,
 } from './app/storage/settingsWindowBounds';
 import { flushSimulatorUsageOnShutdown } from './app/storage/simulatorUsage';
+import { flushLmuNationalitiesOnShutdown } from './app/storage/lmuNationalities';
 import { flushJsonFileStoresOnShutdown } from './app/lmu/jsonFileStore';
 import { setupChromiumFlagsBridge } from './app/bridge/chromiumFlagsBridge';
 import { getHiddenWidgets } from './app/widgetVisibility';
@@ -74,16 +99,21 @@ import { setupRaceControlBridge } from './app/bridge/raceControlBridge';
 import { setupRacePlanBridge } from './app/bridge/racePlanBridge';
 import { flushRacePlanHistoryOnShutdown } from './app/storage/racePlanHistory';
 import {
+  createPitStopHistoryStore,
   flushPitStopHistoryOnShutdown,
   getPitStopHistoryStore,
 } from './app/storage/pitStopHistory';
 import {
   PitStopRuntime,
-  type PitStopPersistence,
+  shouldRecordPitStops,
+  gantryPitLogEnabled,
 } from './app/processors/pitStopRuntime';
+import { createPitStopPersistence } from './app/processors/pitStopPersistence';
 import {
   flushIncidentsOnShutdown,
   appendIncident,
+  onIncidentArchiveRemoval,
+  replaceIncidents,
   listArchivedIncidentSessions,
 } from './app/storage/incidentStorage';
 import {
@@ -99,6 +129,7 @@ import {
   flushLapHistoryOnShutdown,
   listArchivedLapHistorySessions,
   loadArchivedLapHistory,
+  replaceLapHistory,
   loadLapHistory,
   pruneOldSessions as pruneOldLapHistorySessions,
   rehydrateLapHistory,
@@ -106,9 +137,21 @@ import {
   sealLapHistorySession,
 } from './app/storage/lapHistoryStorage';
 import { ReplayContextRuntime } from './app/processors/replayContextRuntime';
+import { ReplayRebuildRuntime } from './app/processors/replayRebuildRuntime';
+import { setupReplayRebuildBridge } from './app/bridge/replayRebuildBridge';
+import {
+  saveRebuildRecord,
+  createRebuildIndex,
+  getRebuildDirectory,
+} from './app/storage/replayRebuilds';
+import { ReplayDirectorRuntime } from './app/processors/replayDirectorRuntime';
+import { setupReplayDirectorBridge } from './app/bridge/replayDirectorBridge';
 import { setupTapeReplayBridge } from './app/bridge/tapeReplayBridge';
 import { createTapeReplayWindow } from './app/tapeReplayWindow';
-import type { ArchiveIndex } from './app/processors/ReplayContextProcessor';
+import type {
+  ArchiveIndex,
+  RebuildIndex,
+} from './app/processors/ReplayContextProcessor';
 import { flushRadarPoleSideOverrides } from './app/storage/radarPoleSideOverrides';
 import { createKnownLocalUserIdStore } from './app/storage/knownLocalUserIds';
 import { setupLapHistoryBridge } from './app/bridge/lapHistoryBridge';
@@ -118,7 +161,7 @@ import {
 } from './app/storage/dashboardEvents';
 import { setupStreamChat } from './app/streamChat/setupStreamChat';
 import { loadSimWidgetSupport } from './app/storage/simWidgetSupport';
-import type { DashboardLayout, Session, Telemetry } from '@irdashies/types';
+import type { DashboardLayout, Session } from '@irdashies/types';
 import {
   getActivePerfMetrics,
   type PerformanceSections,
@@ -130,11 +173,16 @@ import {
   PERF_CAPTURE_ORIGIN_LOG_PREFIX,
   PERF_VISIBILITY_LOG_PREFIX,
 } from './app/perfRunConfig';
+import { watchGrid } from './app/bridge/gridPlayback';
 import { ChannelBus, setupChannelBridge } from './app/bridge/channelBridge';
 import { connectSessionLifecycleChannel } from './app/bridge/sessionLifecycleChannel';
 import { setupRendererDataSubscriptions } from './app/bridge/rendererDataSubscriptions';
 import { PerfHeapProfiler } from './app/perfHeapProfiler';
-import { createBeforeQuitHandler } from './app/shutdownCoordinator';
+import {
+  createBeforeQuitHandler,
+  flushReplayArchives,
+  waitForShutdownWrites,
+} from './app/shutdownCoordinator';
 import { monitorDevParent } from './app/devParentMonitor';
 import { flushWindowMovementSaves } from './app/trackWindowMovement';
 
@@ -176,6 +224,7 @@ const releaseNotes = overlayManager.hasLock()
   ? setupReleaseNotesBridge()
   : undefined;
 let appUpdates: Awaited<ReturnType<typeof setupAppUpdatesBridge>> | undefined;
+let language: Awaited<ReturnType<typeof setupLanguageBridge>> | undefined;
 overlayManager.setupAutoStart();
 
 let keybindingManager: KeybindingManager | undefined;
@@ -185,15 +234,22 @@ const channelBus = new ChannelBus({
 let disconnectLifecycleChannel: (() => void) | undefined;
 let sessionProfileSwitcher: SessionProfileSwitcher | undefined;
 let incidentRuntime: IncidentRuntime | undefined;
+let disposeRebuild: (() => void) | undefined;
+let replayRebuildRuntime: ReplayRebuildRuntime | undefined;
 let personalBestDatabase:
   ReturnType<typeof setupPersonalBestLapTimesBridge> | undefined;
 let disposeLapHistoryRuntime: (() => void) | undefined;
 let disposePitStopRuntime: (() => void) | undefined;
+let disposeGrid: (() => void) | undefined;
+let pitLaneRuntime: ReturnType<typeof setupPitLaneRuntime> | undefined;
 let disposeStreamChat: (() => void) | undefined;
 let disposeReplayContextRuntime: (() => void) | undefined;
+let replayDirectorRuntimeHandle: ReplayDirectorRuntime | undefined;
 const knownLocalUserIds = createKnownLocalUserIdStore();
 let disposeGarage61SearchSession: (() => void) | undefined;
 let racePlan: ReturnType<typeof setupRacePlanBridge> | undefined;
+let stopPitTimingCatalogue: (() => Promise<void>) | undefined;
+let disposeLeagueBridge: (() => void) | undefined;
 // Resolved per call: a runtime outlives any single SDK bridge, so it must
 // not hold a reference to a metrics instance that has stopped reporting.
 const runtimePerfMetrics: PerformanceSections = {
@@ -202,23 +258,27 @@ const runtimePerfMetrics: PerformanceSections = {
 };
 const incidentPersistence: IncidentPersistence = {
   save: (sessionId, incident) => {
-    appendIncident(sessionId, incident).catch((err) =>
+    if (!isLiveHistorySource()) return;
+    void appendIncident(sessionId, incident).catch((err) =>
       log.error('[RaceControl] Failed to persist incident:', err)
     );
   },
 };
 const lapHistoryPersistence: LapHistoryPersistence = {
   save: (sessionId, snapshot) => {
-    saveLapHistory(sessionId, snapshot).catch((err) =>
+    if (!isLiveHistorySource()) return;
+    void saveLapHistory(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   seal: (sessionId, snapshot) => {
-    sealLapHistorySession(sessionId, snapshot).catch((err) =>
+    if (!isLiveHistorySource()) return;
+    void sealLapHistorySession(sessionId, snapshot).catch((err) =>
       log.error('[LapHistory] Failed to persist lap history:', err)
     );
   },
   load: async (sessionId) => {
+    if (!isLiveHistorySource()) return null;
     const stored = await loadLapHistory(sessionId);
     if (!stored) return null;
     return {
@@ -227,45 +287,18 @@ const lapHistoryPersistence: LapHistoryPersistence = {
     };
   },
 };
-/** Session numbers this PC archived for an event: incidents or lap history. */
+/** Session numbers this PC archived for an event: incidents, laps or pit stops. */
 const replayArchiveIndex: ArchiveIndex = {
   has: async (subSessionId) => {
-    const [incidentSessions, lapSessions] = await Promise.all([
+    const [incidentSessions, lapSessions, pitSessions] = await Promise.all([
       listArchivedIncidentSessions(subSessionId),
       listArchivedLapHistorySessions(subSessionId),
+      getPitStopHistoryStore().listSessions(Number(subSessionId)),
     ]);
-    return [...incidentSessions, ...lapSessions];
+    return [...incidentSessions, ...lapSessions, ...pitSessions];
   },
 };
 let disposeRendererDataSubscriptions: (() => void) | undefined;
-
-function followTelemetrySource(
-  onSession: (session: Session) => void,
-  onFrame: (telemetry: Telemetry) => void
-): () => void {
-  let unsubscribeSession: (() => void) | undefined;
-  let unsubscribeTelemetry: (() => void) | undefined;
-
-  const unsubscribeSource = () => {
-    unsubscribeSession?.();
-    unsubscribeTelemetry?.();
-    unsubscribeSession = undefined;
-    unsubscribeTelemetry = undefined;
-  };
-  const bindSource = () => {
-    unsubscribeSource();
-    const bridge = getCurrentBridge();
-    unsubscribeSession = bridge?.onSessionData(onSession);
-    unsubscribeTelemetry = bridge?.onTelemetry(onFrame);
-  };
-
-  bindSource();
-  const unsubscribeBridgeChanged = onBridgeChanged(bindSource);
-  return () => {
-    unsubscribeBridgeChanged();
-    unsubscribeSource();
-  };
-}
 
 /**
  * Hosts lap-history recording outside the ProcessorHost, the way the incident
@@ -289,9 +322,16 @@ function setupLapHistoryRuntime(
   );
   setupLapHistoryBridge({
     getCurrentSessionId: () => runtime.getCurrentSessionId(),
-    canReadArchive: () => replayContext.canReadArchive(),
+    canReadArchive: (id) => replayContext.canReadArchive(id),
+    getTemporaryHistory: (num) => runtime.getTemporaryHistory(num),
     load: (sessionId, sessionNum) =>
-      loadArchivedLapHistory(sessionId, sessionNum),
+      loadArchivedLapHistory(
+        sessionId,
+        sessionNum,
+        replayContext.snapshot().provenance === 'reconstructed'
+          ? getRebuildDirectory()
+          : undefined
+      ),
   });
 
   const unsubscribeDemand = watchLapHistoryDemand(
@@ -310,7 +350,7 @@ function setupLapHistoryRuntime(
   const unsubscribeSessionId = runtime.onSessionIdChanged((sessionId) => {
     // A replay's event is not the newest race, so pruning around it would
     // delete a newer archive.
-    if (!sessionId || replayContext.isReplayFile()) return;
+    if (replayContext.isReplayFile() || !replayContext.canReadArchive()) return;
     pruneOldLapHistorySessions(sessionId).catch((err) =>
       log.error('[LapHistory] Failed to prune old sessions:', err)
     );
@@ -327,19 +367,11 @@ function setupLapHistoryRuntime(
   };
 }
 
-const pitStopPersistence: PitStopPersistence = {
-  load: async (key) => {
-    const store = getPitStopHistoryStore();
-    await store.load();
-    return store.get(key);
-  },
-  save: (key, stops) => getPitStopHistoryStore().save(key, stops),
-};
+const pitStopPersistence = createPitStopPersistence(
+  getPitStopHistoryStore,
+  getIsMockSource
+);
 
-/**
- * Hosts pit stop recording like lap history: gated on the Gantry widget, and
- * kept running while the Gantry window is closed.
- */
 function setupPitStopRuntime(
   initialDashboard: DashboardLayout,
   replayContext: ReplayContextRuntime
@@ -353,10 +385,15 @@ function setupPitStopRuntime(
   const unsubscribeReplayContext = replayContext.watchReplayFile((paused) =>
     runtime.updateReplayPaused(paused)
   );
+  const unsubscribeMockSource = onMockSourceChanged((isMock) =>
+    pitStopPersistence.sourceChanged(isMock)
+  );
 
   const applyDashboard = (layout: DashboardLayout | undefined) => {
-    const widget = layout?.widgets.find((w) => w.id === 'gantry');
-    runtime.updateEnabled(widget?.enabled ?? false);
+    runtime.updateEnabled(
+      shouldRecordPitStops(layout),
+      gantryPitLogEnabled(layout)
+    );
   };
   applyDashboard(initialDashboard);
   const unsubscribeDashboard = onDashboardUpdated(applyDashboard);
@@ -367,6 +404,7 @@ function setupPitStopRuntime(
   );
 
   disposePitStopRuntime = () => {
+    unsubscribeMockSource();
     unsubscribeSource();
     unsubscribeDashboard?.();
     unsubscribeReplayContext();
@@ -382,7 +420,8 @@ function setupPitStopRuntime(
  * ids are remembered.
  */
 function setupReplayContextRuntime(
-  initialDashboard: DashboardLayout
+  initialDashboard: DashboardLayout,
+  rebuildIndex?: RebuildIndex
 ): ReplayContextRuntime {
   const runtime = new ReplayContextRuntime(
     channelBus,
@@ -390,13 +429,8 @@ function setupReplayContextRuntime(
     runtimePerfMetrics,
     replayArchiveIndex,
     knownLocalUserIds,
-    {
-      isLiveSource: () =>
-        !getIsDemoMode() &&
-        !process.env.IRDASHIES_TELEMETRY_REPLAY &&
-        !process.env.IRDASHIES_LMU_REPLAY &&
-        process.env.IRDASHIES_IRSDK_REPLAY !== '1',
-    }
+    { isLiveSource: isLiveHistorySource },
+    rebuildIndex
   );
 
   let readFrames = false;
@@ -446,6 +480,7 @@ function setupGarage61SearchSession(initialDashboard: DashboardLayout): void {
     const bridge = getCurrentBridge();
     if (!bridge) return;
     unsubscribeSession = bridge.onSessionData((session: Session) => {
+      if (!isGarage61Simulator()) return;
       const info = getGarage61SearchInfoFromSession(session);
       if (info) saveGarage61SearchSession(info);
     });
@@ -482,10 +517,18 @@ void app.whenReady().then(async () => {
     return;
   }
 
-  appUpdates = await setupAppUpdatesBridge();
+  [appUpdates, language] = await Promise.all([
+    setupAppUpdatesBridge(),
+    setupLanguageBridge(),
+  ]);
+  overlayManager.markLanguageReady();
   await Promise.all([
     initializeSettingsWindowBounds(),
     initializeDriverTagSettings(),
+    initializeLeagueSettings(),
+    migrateLegacyWheelImages().catch((error) =>
+      log.warn('Could not migrate steering wheel images:', error)
+    ),
   ]);
 
   if (perfRun.enabled) {
@@ -507,7 +550,18 @@ void app.whenReady().then(async () => {
   // widget-visibility check that consults this list is synchronous and runs
   // for every overlay window.
   await loadSimWidgetSupport();
+  disposeLeagueBridge = setupLeagueBridge();
 
+  const grid = watchGrid(channelBus);
+  const stopProfileReset = onBeforeProfileChange(grid.reset);
+  ipcMain.handle('raceControl:gridCommand', (_, command: unknown) =>
+    grid.command(command)
+  );
+  disposeGrid = () => {
+    stopProfileReset();
+    grid.dispose();
+    ipcMain.removeHandler('raceControl:gridCommand');
+  };
   setupChannelBridge(channelBus, {
     isAlwaysFed: (sender) => overlayManager.isGantryWebContents(sender),
   });
@@ -524,6 +578,18 @@ void app.whenReady().then(async () => {
     getSessionLifecycle(),
     channelBus
   );
+  await loadPitStopModel();
+  const directory = app.getPath('userData');
+  const fuelDb = new FuelDatabase();
+  fuelDatabase = fuelDb;
+  const api = await createApiClient(directory, () =>
+    fuelDb.consumptionSummary()
+  );
+  if (api) {
+    const timing = startPitTimingCatalogue(directory, api);
+    stopPitTimingCatalogue = timing.stop;
+    await timing.ready;
+  }
   await iRacingSDKSetup(overlayManager, channelBus);
   setupTapeReplayBridge(getCurrentBridge);
   if (process.env.IRDASHIES_TELEMETRY_REPLAY) createTapeReplayWindow();
@@ -540,15 +606,25 @@ void app.whenReady().then(async () => {
     getSessionLifecycle()
   );
   app.once('will-quit', disposeWidgetPreviews);
-  fuelDatabase = setupFuelCalculatorBridge();
-  const pitLaneBridge = setupPitLaneBridge(overlayManager, channelBus);
   personalBestDatabase = setupPersonalBestLapTimesBridge();
   setupLapTraceBridge(overlayManager);
   setupGarage61SearchSession(dashboard);
   setupChromiumFlagsBridge();
   racePlan = setupRacePlanBridge();
   ipcMain.handle('widgetVisibility:getHidden', () => getHiddenWidgets());
-  const replayContextRuntime = setupReplayContextRuntime(dashboard);
+  const rebuildIndex = createRebuildIndex();
+  const replayContextRuntime = setupReplayContextRuntime(
+    dashboard,
+    rebuildIndex
+  );
+  setupFuelCalculatorBridge(fuelDb, () => replayContextRuntime.isReplayFile());
+  api?.watchSessions?.(onConnectedSimulatorChanged, replayContextRuntime);
+  pitLaneRuntime = setupPitLaneRuntime(
+    overlayManager,
+    channelBus,
+    replayContextRuntime,
+    runtimePerfMetrics
+  );
   const incidents = new IncidentRuntime(
     channelBus,
     getSessionLifecycle(),
@@ -560,9 +636,110 @@ void app.whenReady().then(async () => {
   replayContextRuntime.watchReplayFile((paused) =>
     incidents.updateReplayPaused(paused)
   );
-  setupRaceControlBridge(incidents, dashboard, replayContextRuntime);
+  replayDirectorRuntimeHandle = new ReplayDirectorRuntime(
+    channelBus,
+    getSessionLifecycle(),
+    () => getCurrentBridge()?.getTapeReplayStatus?.() ?? null,
+    () => replayRebuildRuntime?.ownsPlayback() ?? false
+  );
+  setupReplayDirectorBridge(replayDirectorRuntimeHandle);
+  setupRaceControlBridge(
+    incidents,
+    dashboard,
+    {
+      canReadArchive: (id) => replayContextRuntime.canReadArchive(id),
+      incidentDirectory: () =>
+        replayContextRuntime.snapshot().provenance === 'reconstructed'
+          ? getRebuildDirectory()
+          : undefined,
+    },
+    () => {
+      if (replayRebuildRuntime?.ownsPlayback()) return false;
+      replayDirectorRuntimeHandle?.cut();
+      return true;
+    }
+  );
   setupLapHistoryRuntime(dashboard, replayContextRuntime);
   setupPitStopRuntime(dashboard, replayContextRuntime);
+  const rebuiltPits = (id: number) =>
+    createPitStopHistoryStore(
+      join(getRebuildDirectory(), 'pits-' + id + '.json')
+    );
+  const runtime = new ReplayRebuildRuntime(
+    channelBus,
+    () =>
+      replayContextRuntime.isReplayFile() && isLiveHistorySource()
+        ? getActiveSimulator()
+        : undefined,
+    () => getCurrentBridge(),
+    (id, events, batch) =>
+      replaceIncidents(id, events, getRebuildDirectory(), batch),
+    (id, laps, batch) =>
+      replaceLapHistory(id, laps, getRebuildDirectory(), batch),
+    (id, sessions, batch) => rebuiltPits(id).replaceEvent(id, sessions, batch),
+    (record, batch) => saveRebuildRecord(record, undefined, batch),
+    () => replayContextRuntime.reloadArchive(),
+    () => incidents.getThresholds(),
+    () => {
+      const { provenance } = replayContextRuntime.snapshot();
+      return provenance === 'foreign' || provenance === 'localNotArchived';
+    }
+  );
+  replayRebuildRuntime = runtime;
+  const stopStatus = runtime.watchSubscribers();
+  const stopRemoval = onIncidentArchiveRemoval((id) =>
+    runtime.onArchiveRemoval(id)
+  );
+  const stopDisconnect = getSessionLifecycle().onDisconnect(() =>
+    runtime.onSourceChanged()
+  );
+  const stopRebuild = followTelemetrySource(
+    (session) => {
+      if (isLiveHistorySource()) runtime.onSession(session);
+      else runtime.onSourceChanged();
+    },
+    (telemetry) => runtime.onFrame(telemetry),
+    () => runtime.onSourceChanged()
+  );
+  disposeRebuild = () => {
+    stopRebuild();
+    stopDisconnect();
+    stopStatus();
+    stopRemoval();
+  };
+  setupReplayRebuildBridge(runtime, {
+    async selectCapture(version, rebuilt) {
+      replayContextRuntime.selectCapture(version, rebuilt);
+    },
+    async getStops(version, sessionNum) {
+      const ctx = replayContextRuntime.snapshot();
+      if (
+        ctx.mode !== 'replayFile' ||
+        ctx.version !== version ||
+        !replayContextRuntime.canReadArchive(ctx.subSessionId)
+      )
+        return null;
+      const subSessionId = Number(ctx.subSessionId);
+      const store =
+        ctx.provenance === 'reconstructed'
+          ? rebuiltPits(subSessionId)
+          : getPitStopHistoryStore();
+      if (
+        !(await store.load()) ||
+        replayContextRuntime.snapshot().version !== version
+      )
+        return null;
+      const stops = store.get({ subSessionId, sessionNum })?.stops ?? [];
+      return {
+        subSessionId,
+        sessionNum,
+        sessionTime: 0,
+        clockStopped: true,
+        stops: [...stops],
+        version,
+      };
+    },
+  });
   disposeStreamChat = setupStreamChat(channelBus, listDashboards);
   // Returns false when the Gantry widget is disabled, so Settings can explain
   // why the button did nothing instead of appearing to be broken.
@@ -587,11 +764,28 @@ void app.whenReady().then(async () => {
     await mod.register?.({ overlayManager });
   }
 
+  // Register dashboard IPC before any window can request profiles.
+  onBeforeProfileChange(flushWindowMovementSaves);
+  await publishDashboardUpdates(
+    overlayManager,
+    analytics,
+    perfRun.enabled
+      ? (updatedDashboard) => {
+          const appliedDashboard = createPerfDashboard(
+            updatedDashboard,
+            perfRun
+          );
+          updatePerfDashboardMetadata(appliedDashboard);
+          return appliedDashboard;
+        }
+      : undefined
+  );
+
   await startComponentServer(
     bridge,
     dashboardBridge,
     channelBus,
-    pitLaneBridge
+    pitLaneRuntime.bridge
   );
 
   ipcMain.handle('getComponentServerPort', () => getComponentServerPort());
@@ -689,27 +883,15 @@ void app.whenReady().then(async () => {
   }
 
   keybindingManager = new KeybindingManager(overlayManager);
+  keybindingManager.setGantryBackToProgramHandler(() =>
+    replayDirectorRuntimeHandle?.backToProgram()
+  );
   keybindingManager.registerAll();
   if (!perfRun.enabled) {
     keybindingManager.startGamepad();
   }
 
   setupTaskbar(overlayManager, keybindingManager);
-  onBeforeProfileChange(flushWindowMovementSaves);
-  await publishDashboardUpdates(
-    overlayManager,
-    analytics,
-    perfRun.enabled
-      ? (updatedDashboard) => {
-          const appliedDashboard = createPerfDashboard(
-            updatedDashboard,
-            perfRun
-          );
-          updatePerfDashboardMetadata(appliedDashboard);
-          return appliedDashboard;
-        }
-      : undefined
-  );
   // Deliberately after publishDashboardUpdates: switching a profile emits
   // 'dashboardUpdated', and that listener is what actually applies it to the
   // windows. Wired any earlier — telemetry starts flowing back at
@@ -753,43 +935,67 @@ const SHUTDOWN_FLUSH_TIMEOUT_MS = 5_000;
 
 const handleBeforeQuit = createBeforeQuitHandler({
   prepareToQuit: () => overlayManager.markQuitting(),
+  credentialDrain: {
+    stop: () => stopPitTimingCatalogue?.(),
+    // Allow an already issued grant its request timeout plus a vault write.
+    timeoutMs: AUTH_TIMEOUT_MS + SHUTDOWN_FLUSH_TIMEOUT_MS,
+  },
   shutdown: async () => {
     appUpdates?.stop();
+    language?.dispose();
     flushWindowMovementSaves();
     keybindingManager?.stopGamepad();
     disconnectLifecycleChannel?.();
     sessionProfileSwitcher?.dispose();
     disposeRendererDataSubscriptions?.();
     incidentRuntime?.dispose();
+    disposeRebuild?.();
     disposeLapHistoryRuntime?.();
     disposePitStopRuntime?.();
+    disposeGrid?.();
+    pitLaneRuntime?.dispose();
     disposeStreamChat?.();
+    replayDirectorRuntimeHandle?.dispose();
     disposeReplayContextRuntime?.();
     disposeGarage61SearchSession?.();
     racePlan?.dispose();
+    // Saves any league edit still waiting. Its save runs alongside the other
+    // drains below rather than holding them up.
+    disposeLeagueBridge?.();
     channelBus.dispose();
+    const rebuild = replayRebuildRuntime?.flushOnShutdown();
     // Storage writes are debounced, so drain all pending queues within the
     // coordinator deadline before the process exits.
-    await Promise.all([
+    await waitForShutdownWrites([
       flushLapTracesOnShutdown(),
-      flushPitLaneDataOnShutdown(),
+      flushDetectedCornersOnShutdown(),
+      pitLaneRuntime?.flush(),
+      flushPitStopModelOnShutdown(),
+      flushPitStopReportsOnShutdown(),
       flushReferenceLapsOnShutdown(),
       fuelDatabase?.flush(),
       personalBestDatabase?.flush(),
       flushDriverTagSettings(),
-      flushIncidentsOnShutdown(),
-      flushLapHistoryOnShutdown(),
+      drainLeagueSaves().then(flushLeagueSettings),
+      // All three archive replacements pause their writer and await in-flight writes
+      // before replacing an archive. Explicit flushes respect that pause.
+      flushReplayArchives(rebuild, [
+        flushIncidentsOnShutdown,
+        flushLapHistoryOnShutdown,
+        flushPitStopHistoryOnShutdown,
+      ]),
       knownLocalUserIds.flush(),
       flushRadarPoleSideOverrides(),
       releaseNotes?.flush(),
       appUpdates?.flush(),
+      language?.flush(),
       racePlan?.flush(),
       flushRacePlanHistoryOnShutdown(),
-      flushPitStopHistoryOnShutdown(),
       flushGarage61SearchSessionOnShutdown(),
       flushStorageWritesOnShutdown(),
       flushSettingsWindowBoundsOnShutdown(),
       flushSimulatorUsageOnShutdown(),
+      flushLmuNationalitiesOnShutdown(),
       flushJsonFileStoresOnShutdown(),
     ]);
   },

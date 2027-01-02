@@ -1,4 +1,6 @@
 import type { Incident } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
+import { simValueKey } from '../../../locales/valueKey';
 
 /** The fields of a session-info entry the incident feed needs. */
 export interface IncidentSessionInfo {
@@ -31,12 +33,34 @@ export interface DriverFilterOption {
 const titleCase = (value: string) =>
   value.toLowerCase().replace(/(^|\s)\S/g, (match) => match.toUpperCase());
 
+/** The simulator's session names, as `simValueKey` spells them. */
+const SESSION_NAME_KEYS: ReadonlyMap<string, string> = new Map([
+  ['practice', 'common:sessionType.practice'],
+  ['openQualify', 'common:sessionType.openQualify'],
+  ['loneQualify', 'common:sessionType.loneQualify'],
+  ['privateQualify', 'common:sessionType.privateQualify'],
+  ['offlineTesting', 'common:sessionType.offlineTesting'],
+  ['warmup', 'common:sessionType.warmup'],
+  ['race', 'common:sessionType.race'],
+  ['qualify', 'common:sessionName.qualify'],
+  ['feature', 'common:sessionName.feature'],
+]);
+
+/** A session name in the reader's language; an unknown one title-cased. */
+const sessionNameText = (name: string, t: Translate): string => {
+  const heat = /^heat (\d+)$/i.exec(name)?.[1];
+  if (heat) return titleCase(t('common:sessionName.heat', { number: heat }));
+  const key = SESSION_NAME_KEYS.get(simValueKey(name));
+  return key ? titleCase(t(key)) : name;
+};
+
 /**
  * A display label per session number. Sessions that share a name get their
  * position among the namesakes as a suffix, e.g. "Practice 2".
  */
 const sessionLabels = (
-  sessions: readonly IncidentSessionInfo[]
+  sessions: readonly IncidentSessionInfo[],
+  t: Translate
 ): Map<number, string> => {
   const names = [...sessions]
     .sort((a, b) => a.SessionNum - b.SessionNum)
@@ -54,26 +78,29 @@ const sessionLabels = (
     if (!name) continue;
     const nth = (seen.get(name) ?? 0) + 1;
     seen.set(name, nth);
+    const text = sessionNameText(name, t);
     labels.set(
       sessionNum,
-      (totals.get(name) ?? 0) > 1 ? `${name} ${nth}` : name
+      (totals.get(name) ?? 0) > 1 ? `${text} ${nth}` : text
     );
   }
   return labels;
 };
 
-const labelFor = (labels: Map<number, string>, sessionNum: number) =>
-  labels.get(sessionNum) ?? `Session ${sessionNum + 1}`;
+const labelFor = (
+  labels: Map<number, string>,
+  sessionNum: number,
+  t: Translate
+) =>
+  labels.get(sessionNum) ??
+  t('incidents.sessionNumber', { number: sessionNum + 1 });
 
-/**
- * Groups already-filtered incidents by session, newest session first, with a
- * separator row before each group. The current session always gets a
- * separator, even when empty, so a session change is visible straight away.
- */
 export const buildIncidentFeedRows = (
   incidents: readonly Incident[],
   sessions: readonly IncidentSessionInfo[],
-  currentSessionNum: number | null
+  currentSessionNum: number | null,
+  t: Translate,
+  showEmptySessions = false
 ): IncidentFeedRow[] => {
   const groups = new Map<number, Incident[]>();
   for (const incident of incidents) {
@@ -84,8 +111,13 @@ export const buildIncidentFeedRows = (
   if (currentSessionNum !== null && !groups.has(currentSessionNum)) {
     groups.set(currentSessionNum, []);
   }
+  if (showEmptySessions) {
+    for (const session of sessions) {
+      if (!groups.has(session.SessionNum)) groups.set(session.SessionNum, []);
+    }
+  }
 
-  const labels = sessionLabels(sessions);
+  const labels = sessionLabels(sessions, t);
   const rows: IncidentFeedRow[] = [];
   const sessionNums = [...groups.keys()].sort((a, b) => b - a);
   for (const sessionNum of sessionNums) {
@@ -95,7 +127,7 @@ export const buildIncidentFeedRows = (
     rows.push({
       kind: 'session',
       sessionNum,
-      label: labelFor(labels, sessionNum),
+      label: labelFor(labels, sessionNum, t),
       count: group.length,
       isCurrent: sessionNum === currentSessionNum,
     });
@@ -106,27 +138,27 @@ export const buildIncidentFeedRows = (
   return rows;
 };
 
-/**
- * One option per session with at least one incident, newest session first.
- * A selected session stays listed after its incidents are cleared, so the
- * dropdown never shows a value it has no option for.
- */
 export const buildSessionFilterOptions = (
   allIncidents: readonly Incident[],
   sessions: readonly IncidentSessionInfo[],
-  selectedSessionNum: number | null = null
+  selectedSessionNum: number | null,
+  t: Translate,
+  showEmptySessions = false
 ): SessionFilterOption[] => {
   const counts = new Map<number, number>();
+  if (showEmptySessions) {
+    for (const session of sessions) counts.set(session.SessionNum, 0);
+  }
   if (selectedSessionNum !== null) counts.set(selectedSessionNum, 0);
   for (const incident of allIncidents) {
     counts.set(incident.sessionNum, (counts.get(incident.sessionNum) ?? 0) + 1);
   }
-  const labels = sessionLabels(sessions);
+  const labels = sessionLabels(sessions, t);
   return [...counts.entries()]
     .sort(([a], [b]) => b - a)
     .map(([sessionNum, count]) => ({
       sessionNum,
-      label: labelFor(labels, sessionNum),
+      label: labelFor(labels, sessionNum, t),
       count,
     }));
 };

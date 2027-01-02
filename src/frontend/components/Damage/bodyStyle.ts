@@ -141,7 +141,7 @@ export function resolveDamageBodyStyle(
     return 'prototype';
   }
   if (/\b(truck|pro.?2|off.?road|late.?model)\b/.test(h)) return 'truck';
-  if (/\b(gen.?4|nascar|stock.?car|legends|mini.?stock)\b/.test(h)) {
+  if (/\b(gen.?4|nascar|stock.?car|legends|mini.?stock|camaro)\b/.test(h)) {
     return 'stock';
   }
   if (/\b(mx.?5|miata|gr86|clio|tcr|tour.?2|m2|caterham|gr.?86)\b/.test(h)) {

@@ -15,7 +15,7 @@ import {
   type RadarFrame,
   type RadarFrameCar,
 } from './components/RadarDisplay';
-import { DEMO_LABELS, demoRadarFrame } from './radarDemo';
+import { PREVIEW_LABELS, radarPreviewFrame } from './radarPreviewScene';
 import type { RadarStyle } from './radarDraw';
 import { radarStyleFrom } from './radarStyle';
 import { getWidgetDefaultConfig } from '@irdashies/types';
@@ -108,7 +108,7 @@ const OnTrack = ({
     return path ? buildTrackGeometry(path, trackLength) : null;
   }, [trackId, trackLength, trackDrawing]);
 
-  const demo = demoRadarFrame(seconds);
+  const demo = radarPreviewFrame(seconds);
   const frame: RadarFrame = {
     playerPct: (startPct + (seconds * speed) / trackLength) % 1,
     playerSpeed: speed,
@@ -123,7 +123,7 @@ const OnTrack = ({
   const appearance = useMemo(
     () =>
       new Map(
-        Object.entries(DEMO_LABELS).map(([carIdx, label], index) => [
+        Object.entries(PREVIEW_LABELS).map(([carIdx, label], index) => [
           Number(carIdx),
           appearanceFor(
             multiclass ? CLASS_COLORS[index % CLASS_COLORS.length] : '#f59e0b',
@@ -285,7 +285,7 @@ const LmuWorldTrack = ({
   const appearance = useMemo(
     () =>
       new Map(
-        Object.entries(DEMO_LABELS).map(([carIdx, label]) => [
+        Object.entries(PREVIEW_LABELS).map(([carIdx, label]) => [
           Number(carIdx),
           appearanceFor('#f59e0b', label),
         ])

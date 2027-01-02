@@ -25,7 +25,12 @@ const primaryFamily = (family: string) =>
 const fontFamilyFor = (id: string) =>
   new RegExp(
     String.raw`\.overlay-window\.overlay-theme-font-face-${id}\s*\{\s*font-family:\s*([^;]+);`
-  ).exec(themeCss)?.[1];
+  )
+    .exec(themeCss)?.[1]
+    .replace(/\s+/g, ' ');
+
+const withScriptFallback = (family: string) =>
+  family.replace(/^('[^']+'),/, '$1 var(--font-script-fallback,),');
 
 describe('overlay fonts', () => {
   it('has unique font ids', () => {
@@ -34,9 +39,9 @@ describe('overlay fonts', () => {
   });
 
   it.each(FONT_OPTIONS.map((font) => [font.id, font.family]))(
-    'gives %s a theme class with the registered font family',
+    'gives %s a theme class with the registered font and script fallback',
     (id, family) => {
-      expect(fontFamilyFor(id)).toBe(family);
+      expect(fontFamilyFor(id)).toBe(withScriptFallback(family));
     }
   );
 

@@ -1,0 +1,975 @@
+{
+  "widgets": [
+    {
+      "id": "standings",
+      "enabled": true,
+      "layout": {
+        "x": 20,
+        "y": 30,
+        "width": 643,
+        "height": 367
+      },
+      "config": {
+        "customClassOrdering": false,
+        "useLivePosition": true,
+        "iratingChange": {
+          "enabled": false,
+          "estimateInPractice": false
+        },
+        "positionChange": {
+          "enabled": false
+        },
+        "lmuBadge": {
+          "enabled": false
+        },
+        "badge": {
+          "enabled": true,
+          "badgeFormat": "license-color-rating-bw",
+          "lmuFormat": "plates"
+        },
+        "delta": {
+          "enabled": true
+        },
+        "gap": {
+          "reference": "classLeader",
+          "enabled": false,
+          "decimalPlaces": 1
+        },
+        "interval": {
+          "enabled": true,
+          "decimalPlaces": 1,
+          "displayMode": "time"
+        },
+        "lastTime": {
+          "enabled": true,
+          "timeFormat": "full"
+        },
+        "fastestTime": {
+          "enabled": true,
+          "timeFormat": "full"
+        },
+        "background": {
+          "opacity": 85
+        },
+        "foreground": {
+          "opacity": 100
+        },
+        "driverRow": {
+          "opacity": 70
+        },
+        "countryFlags": {
+          "enabled": false
+        },
+        "carNumber": {
+          "enabled": true
+        },
+        "driverName": {
+          "enabled": true,
+          "showStatusBadges": false,
+          "removeNumbersFromName": false,
+          "subtext": "teamName",
+          "nameFormat": "name-m.-surname"
+        },
+        "teamName": {
+          "enabled": false,
+          "subtext": "none"
+        },
+        "pitStatus": {
+          "enabled": false,
+          "showPitTime": true,
+          "pitLapDisplayMode": "lapsSinceLastPit"
+        },
+        "position": {
+          "enabled": true
+        },
+        "compound": {
+          "enabled": false
+        },
+        "carManufacturer": {
+          "enabled": true,
+          "hideIfSingleMake": true
+        },
+        "radio": {
+          "persistenceSeconds": 3
+        },
+        "lapTimeDeltas": {
+          "enabled": false,
+          "numLaps": 3,
+          "decimalPlaces": 1
+        },
+        "avgLapTime": {
+          "enabled": false,
+          "numLaps": 5,
+          "timeFormat": "mixed",
+          "excludePitLaps": false
+        },
+        "lapCount": {
+          "enabled": false
+        },
+        "classHeaderStyle": {
+          "estimatedLaps": {
+            "enabled": false,
+            "numLaps": 5
+          }
+        },
+        "driverStandings": {
+          "buffer": 3,
+          "numNonClassDrivers": 1,
+          "minPlayerClassDrivers": 10,
+          "numTopDrivers": 3,
+          "topDriverDivider": "highlight",
+          "showAll": false
+        },
+        "titleBar": {
+          "enabled": false,
+          "progressBar": {
+            "enabled": true
+          }
+        },
+        "headerBar": {
+          "enabled": true,
+          "sessionName": {
+            "enabled": true
+          },
+          "strengthOfField": {
+            "enabled": false
+          },
+          "sessionTime": {
+            "enabled": true,
+            "mode": "Remaining"
+          },
+          "sessionLaps": {
+            "enabled": true
+          },
+          "incidentCount": {
+            "enabled": false
+          },
+          "brakeBias": {
+            "enabled": false
+          },
+          "localTime": {
+            "enabled": false
+          },
+          "sessionClockTime": {
+            "enabled": false
+          },
+          "trackWetness": {
+            "enabled": false
+          },
+          "trackState": {
+            "enabled": false
+          },
+          "precipitation": {
+            "enabled": false
+          },
+          "humidity": {
+            "enabled": false
+          },
+          "airTemperature": {
+            "enabled": false,
+            "unit": "Metric"
+          },
+          "trackTemperature": {
+            "enabled": false,
+            "unit": "Metric"
+          },
+          "wind": {
+            "enabled": false,
+            "speedPosition": "right"
+          },
+          "trackName": {
+            "enabled": false
+          },
+          "fuelLevel": {
+            "enabled": false
+          },
+          "lastLap": {
+            "enabled": false
+          },
+          "bestLap": {
+            "enabled": false
+          },
+          "topSpeed": {
+            "enabled": false
+          },
+          "manufacturerPosition": {
+            "enabled": false
+          },
+          "classRank": {
+            "enabled": false
+          },
+          "displayOrder": [
+            "sessionName",
+            "timeRemaining",
+            "brakeBias",
+            "strengthOfField",
+            "sessionTime",
+            "sessionLaps",
+            "incidentCount",
+            "localTime",
+            "sessionClockTime",
+            "trackWetness",
+            "trackState",
+            "precipitation",
+            "airTemperature",
+            "trackTemperature",
+            "wind",
+            "humidity",
+            "driverBadge",
+            "sof",
+            "classDrivers",
+            "trackName",
+            "fuelLevel",
+            "lastLap",
+            "bestLap",
+            "topSpeed",
+            "manufacturerPosition",
+            "classRank",
+            "trackLimits"
+          ],
+          "driverBadge": {
+            "enabled": false,
+            "showIRatingChange": false
+          },
+          "sof": {
+            "enabled": false
+          },
+          "classDrivers": {
+            "enabled": false
+          }
+        },
+        "footerBar": {
+          "enabled": false,
+          "sessionName": {
+            "enabled": false
+          },
+          "sessionTime": {
+            "enabled": false,
+            "mode": "Remaining"
+          },
+          "sessionLaps": {
+            "enabled": false
+          },
+          "incidentCount": {
+            "enabled": false
+          },
+          "brakeBias": {
+            "enabled": false
+          },
+          "localTime": {
+            "enabled": false
+          },
+          "sessionClockTime": {
+            "enabled": false
+          },
+          "trackWetness": {
+            "enabled": false
+          },
+          "trackState": {
+            "enabled": false
+          },
+          "precipitation": {
+            "enabled": false
+          },
+          "humidity": {
+            "enabled": false
+          },
+          "airTemperature": {
+            "enabled": false,
+            "unit": "Metric"
+          },
+          "trackTemperature": {
+            "enabled": false,
+            "unit": "Metric"
+          },
+          "wind": {
+            "enabled": false,
+            "speedPosition": "right"
+          },
+          "trackName": {
+            "enabled": false
+          },
+          "fuelLevel": {
+            "enabled": false
+          },
+          "lastLap": {
+            "enabled": false
+          },
+          "bestLap": {
+            "enabled": false
+          },
+          "topSpeed": {
+            "enabled": false
+          },
+          "manufacturerPosition": {
+            "enabled": false
+          },
+          "classRank": {
+            "enabled": false
+          },
+          "displayOrder": [
+            "sessionName",
+            "timeRemaining",
+            "strengthOfField",
+            "sessionTime",
+            "sessionLaps",
+            "incidentCount",
+            "brakeBias",
+            "localTime",
+            "sessionClockTime",
+            "trackWetness",
+            "trackState",
+            "precipitation",
+            "airTemperature",
+            "trackTemperature",
+            "wind",
+            "humidity",
+            "driverBadge",
+            "sof",
+            "classDrivers",
+            "trackName",
+            "fuelLevel",
+            "lastLap",
+            "bestLap",
+            "topSpeed",
+            "manufacturerPosition",
+            "classRank",
+            "trackLimits"
+          ],
+          "driverBadge": {
+            "enabled": false,
+            "showIRatingChange": false
+          },
+          "sof": {
+            "enabled": false
+          },
+          "classDrivers": {
+            "enabled": false
+          }
+        },
+        "showOnlyWhenOnTrack": false,
+        "pushToPass": {
+          "enabled": false
+        },
+        "trackLimits": {
+          "enabled": false
+        },
+        "lmuVirtualEnergy": {
+          "enabled": false
+        },
+        "displayOrder": [
+          "position",
+          "carNumber",
+          "driverName",
+          "badge",
+          "carManufacturer",
+          "interval",
+          "lastTime",
+          "fastestTime",
+          "countryFlags",
+          "driverTag",
+          "teamName",
+          "pitStatus",
+          "lmuBadge",
+          "iratingChange",
+          "positionChange",
+          "gap",
+          "compound",
+          "lapTimeDeltas",
+          "avgLapTime",
+          "lapCount",
+          "trackLimits",
+          "lmuVirtualEnergy",
+          "pushToPass"
+        ],
+        "driverTag": {
+          "enabled": false
+        },
+        "sessionVisibility": {
+          "race": true,
+          "loneQualify": true,
+          "openQualify": true,
+          "practice": true,
+          "offlineTesting": true
+        }
+      },
+      "scale": 100
+    },
+    {
+      "id": "relative",
+      "enabled": true,
+      "layout": {
+        "x": 1900,
+        "y": 30,
+        "width": 451,
+        "height": 272
+      },
+      "config": {
+        "buffer": 4,
+        "useLivePosition": true,
+        "background": {
+          "opacity": 85
+        },
+        "foreground": {
+          "opacity": 100
+        },
+        "position": {
+          "enabled": true
+        },
+        "carNumber": {
+          "enabled": true
+        },
+        "countryFlags": {
+          "enabled": false
+        },
+        "driverName": {
+          "enabled": true,
+          "showStatusBadges": false,
+          "removeNumbersFromName": false,
+          "nameFormat": "name-middlename-surname"
+        },
+        "teamName": {
+          "enabled": false
+        },
+        "pitStatus": {
+          "enabled": false,
+          "showPitTime": true,
+          "pitLapDisplayMode": "lapsSinceLastPit"
+        },
+        "carManufacturer": {
+          "enabled": false,
+          "hideIfSingleMake": false
+        },
+        "radio": {
+          "persistenceSeconds": 3
+        },
+        "lmuBadge": {
+          "enabled": false
+        },
+        "badge": {
+          "enabled": true,
+          "badgeFormat": "license-color-rating-bw",
+          "lmuFormat": "plates"
+        },
+        "iratingChange": {
+          "enabled": false
+        },
+        "positionChange": {
+          "enabled": false
+        },
+        "delta": {
+          "enabled": true,
+          "precision": 1
+        },
+        "fastestTime": {
+          "enabled": false,
+          "timeFormat": "full"
+        },
+        "lastTime": {
+          "enabled": false,
+          "timeFormat": "full"
+        },
+        "compound": {
+          "enabled": false
+        },
+        "lapTimeDeltas": {
+          "enabled": false,
+          "numLaps": 3,
+          "decimalPlaces": 1
+        },
+        "avgLapTime": {
+          "enabled": false,
+          "numLaps": 5,
+          "timeFormat": "mixed",
+          "excludePitLaps": false
+        },
+        "pushToPass": {
+          "enabled": false
+        },
+        "trackLimits": {
+          "enabled": false
+        },
+        "lmuVirtualEnergy": {
+          "enabled": false
+        },
+        "displayOrder": [
+          "position",
+          "carNumber",
+          "driverName",
+          "badge",
+          "delta",
+          "countryFlags",
+          "driverTag",
+          "teamName",
+          "pitStatus",
+          "carManufacturer",
+          "lmuBadge",
+          "iratingChange",
+          "positionChange",
+          "fastestTime",
+          "lastTime",
+          "compound",
+          "lapTimeDeltas",
+          "avgLapTime",
+          "trackLimits",
+          "lmuVirtualEnergy",
+          "pushToPass"
+        ],
+        "driverTag": {
+          "enabled": false
+        },
+        "titleBar": {
+          "enabled": false,
+          "progressBar": {
+            "enabled": true
+          }
+        },
+        "headerBar": {
+          "enabled": true,
+          "sessionName": {
+            "enabled": false
+          },
+          "strengthOfField": {
+            "enabled": true
+          },
+          "sessionTime": {
+            "enabled": false,
+            "mode": "Remaining"
+          },
+          "sessionLaps": {
+            "enabled": false
+          },
+          "incidentCount": {
+            "enabled": true
+          },
+          "brakeBias": {
+            "enabled": false
+          },
+          "localTime": {
+            "enabled": true
+          },
+          "sessionClockTime": {
+            "enabled": false
+          },
+          "trackWetness": {
+            "enabled": false
+          },
+          "trackState": {
+            "enabled": false
+          },
+          "precipitation": {
+            "enabled": false
+          },
+          "humidity": {
+            "enabled": false
+          },
+          "airTemperature": {
+            "enabled": false,
+            "unit": "Metric"
+          },
+          "trackTemperature": {
+            "enabled": true,
+            "unit": "Metric"
+          },
+          "wind": {
+            "enabled": false
+          },
+          "trackName": {
+            "enabled": false
+          },
+          "fuelLevel": {
+            "enabled": false
+          },
+          "lastLap": {
+            "enabled": false
+          },
+          "bestLap": {
+            "enabled": false
+          },
+          "topSpeed": {
+            "enabled": false
+          },
+          "manufacturerPosition": {
+            "enabled": false
+          },
+          "classRank": {
+            "enabled": false
+          },
+          "displayOrder": [
+            "sessionName",
+            "timeRemaining",
+            "brakeBias",
+            "strengthOfField",
+            "sessionTime",
+            "sessionLaps",
+            "incidentCount",
+            "localTime",
+            "sessionClockTime",
+            "trackWetness",
+            "trackState",
+            "precipitation",
+            "airTemperature",
+            "trackTemperature",
+            "wind",
+            "humidity",
+            "driverBadge",
+            "sof",
+            "classDrivers",
+            "trackName",
+            "fuelLevel",
+            "lastLap",
+            "bestLap",
+            "topSpeed",
+            "manufacturerPosition",
+            "classRank",
+            "trackLimits"
+          ],
+          "driverBadge": {
+            "enabled": false,
+            "showIRatingChange": false
+          },
+          "sof": {
+            "enabled": false
+          },
+          "classDrivers": {
+            "enabled": false
+          }
+        },
+        "footerBar": {
+          "enabled": true,
+          "sessionName": {
+            "enabled": false
+          },
+          "sessionTime": {
+            "enabled": false,
+            "mode": "Remaining"
+          },
+          "sessionLaps": {
+            "enabled": false
+          },
+          "incidentCount": {
+            "enabled": false
+          },
+          "brakeBias": {
+            "enabled": false
+          },
+          "localTime": {
+            "enabled": false
+          },
+          "sessionClockTime": {
+            "enabled": false
+          },
+          "trackWetness": {
+            "enabled": false
+          },
+          "trackState": {
+            "enabled": false
+          },
+          "precipitation": {
+            "enabled": false
+          },
+          "humidity": {
+            "enabled": false
+          },
+          "airTemperature": {
+            "enabled": false,
+            "unit": "Metric"
+          },
+          "trackTemperature": {
+            "enabled": false,
+            "unit": "Metric"
+          },
+          "wind": {
+            "enabled": false
+          },
+          "trackName": {
+            "enabled": false
+          },
+          "fuelLevel": {
+            "enabled": false
+          },
+          "lastLap": {
+            "enabled": true
+          },
+          "bestLap": {
+            "enabled": true
+          },
+          "topSpeed": {
+            "enabled": false
+          },
+          "manufacturerPosition": {
+            "enabled": false
+          },
+          "classRank": {
+            "enabled": false
+          },
+          "displayOrder": [
+            "sessionName",
+            "timeRemaining",
+            "strengthOfField",
+            "sessionTime",
+            "sessionLaps",
+            "incidentCount",
+            "brakeBias",
+            "localTime",
+            "sessionClockTime",
+            "trackWetness",
+            "trackState",
+            "precipitation",
+            "airTemperature",
+            "trackTemperature",
+            "wind",
+            "humidity",
+            "driverBadge",
+            "sof",
+            "classDrivers",
+            "trackName",
+            "fuelLevel",
+            "lastLap",
+            "bestLap",
+            "topSpeed",
+            "manufacturerPosition",
+            "classRank",
+            "trackLimits"
+          ],
+          "driverBadge": {
+            "enabled": false,
+            "showIRatingChange": false
+          },
+          "sof": {
+            "enabled": false
+          },
+          "classDrivers": {
+            "enabled": false
+          }
+        },
+        "showOnlyWhenOnTrack": false,
+        "hideDriversInPitStall": false,
+        "sessionVisibility": {
+          "race": true,
+          "loneQualify": true,
+          "openQualify": true,
+          "practice": true,
+          "offlineTesting": true
+        },
+        "stylingOptions": {
+          "badge": false,
+          "statusBadges": false,
+          "columnHeaders": {
+            "enabled": false
+          },
+          "driverPosition": {
+            "background": true
+          },
+          "driverNumber": {
+            "background": true,
+            "border": true
+          },
+          "flagContour": {
+            "enabled": false,
+            "borderWidth": 5
+          }
+        }
+      }
+    },
+    {
+      "id": "flag",
+      "enabled": false
+    },
+    {
+      "id": "input",
+      "enabled": false
+    },
+    {
+      "id": "tachometer",
+      "enabled": false
+    },
+    {
+      "id": "shiftlight",
+      "enabled": false
+    },
+    {
+      "id": "map",
+      "enabled": false
+    },
+    {
+      "id": "flatmap",
+      "enabled": false
+    },
+    {
+      "id": "weather",
+      "enabled": false
+    },
+    {
+      "id": "wind",
+      "enabled": false
+    },
+    {
+      "id": "fastercarsfrombehind",
+      "enabled": false
+    },
+    {
+      "id": "fuel",
+      "enabled": false
+    },
+    {
+      "id": "blindspotmonitor",
+      "enabled": false
+    },
+    {
+      "id": "radar",
+      "enabled": false
+    },
+    {
+      "id": "garagecover",
+      "enabled": false
+    },
+    {
+      "id": "rejoin",
+      "enabled": false
+    },
+    {
+      "id": "laptimelog",
+      "enabled": false
+    },
+    {
+      "id": "slowcarahead",
+      "enabled": false
+    },
+    {
+      "id": "battle",
+      "enabled": false
+    },
+    {
+      "id": "broadcast",
+      "enabled": false
+    },
+    {
+      "id": "broadcastweather",
+      "enabled": false
+    },
+    {
+      "id": "broadcastpodium",
+      "enabled": false
+    },
+    {
+      "id": "broadcastticker",
+      "enabled": false
+    },
+    {
+      "id": "broadcastevents",
+      "enabled": false
+    },
+    {
+      "id": "telemetryinspector",
+      "enabled": false
+    },
+    {
+      "id": "pitlanehelper",
+      "enabled": false
+    },
+    {
+      "id": "streamchat",
+      "enabled": false
+    },
+    {
+      "id": "infobar",
+      "enabled": false
+    },
+    {
+      "id": "sectordelta",
+      "enabled": false
+    },
+    {
+      "id": "carsystems",
+      "enabled": false
+    },
+    {
+      "id": "deltaspeed",
+      "enabled": false
+    },
+    {
+      "id": "heartrate",
+      "enabled": false
+    },
+    {
+      "id": "cornername",
+      "enabled": false
+    },
+    {
+      "id": "laptrace",
+      "enabled": false
+    },
+    {
+      "id": "gantry",
+      "enabled": false
+    },
+    {
+      "id": "stintplan",
+      "enabled": false
+    },
+    {
+      "id": "strategytimeline",
+      "enabled": false
+    },
+    {
+      "id": "brakepressure",
+      "enabled": false
+    },
+    {
+      "id": "cruiseodometer",
+      "enabled": false
+    },
+    {
+      "id": "damage",
+      "enabled": false
+    },
+    {
+      "id": "frictioncircle",
+      "enabled": false
+    },
+    {
+      "id": "steeringmeter",
+      "enabled": false
+    },
+    {
+      "id": "stinthistory",
+      "enabled": false
+    },
+    {
+      "id": "suspensionposition",
+      "enabled": false
+    },
+    {
+      "id": "trackclock",
+      "enabled": false
+    },
+    {
+      "id": "tyrepanel",
+      "enabled": false
+    }
+  ],
+  "generalSettings": {
+    "fontSize": "sm",
+    "colorPalette": "black",
+    "showOnlyWhenOnTrack": false,
+    "skipTaskbar": true,
+    "highlightColor": 960745,
+    "disableHardwareAcceleration": false,
+    "enableAutoStart": false,
+    "compactMode": "compact",
+    "overlayAlwaysOnTop": true,
+    "fontWeight": "normal",
+    "enableNetworkAccess": false,
+    "startMinimized": true,
+    "fontType": "lato",
+    "closeToTray": false,
+    "editMode": {
+      "pixelDistances": false,
+      "snapToGrid": false
+    },
+    "enableWebServer": false,
+    "overlayWindowMode": "widget",
+    "simulator": "auto"
+  }
+}

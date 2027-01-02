@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WidgetLayout } from '@irdashies/types';
 import { useDragWidget } from './useDragWidget';
 import { useResizeWidget } from './useResizeWidget';
+import { useNudgeWidget } from './useNudgeWidget';
 import type { ViewportGridSnapOptions } from './snapToViewportGrid';
 
 interface LayoutEditorOptions {
@@ -11,6 +12,7 @@ interface LayoutEditorOptions {
   onLayoutChange: (id: string, layout: WidgetLayout) => void;
   snapOptions?: ViewportGridSnapOptions;
   centerX?: number;
+  arrowKeysEnabled?: boolean;
 }
 
 function sameLayout(a: WidgetLayout, b: WidgetLayout) {
@@ -26,6 +28,7 @@ export function useWidgetLayoutEditor({
   onLayoutChange,
   snapOptions,
   centerX,
+  arrowKeysEnabled = false,
 }: LayoutEditorOptions) {
   const [draft, setDraft] = useState<{
     base: WidgetLayout;
@@ -42,14 +45,21 @@ export function useWidgetLayoutEditor({
     }
   }, [id, onLayoutChange]);
 
-  const edit = useCallback(
+  const stage = useCallback(
     (next: WidgetLayout) => {
       setDraft({ base: layout, next });
       pending.current = next;
       clearTimeout(timer.current);
+    },
+    [layout]
+  );
+
+  const edit = useCallback(
+    (next: WidgetLayout) => {
+      stage(next);
       timer.current = setTimeout(flush, 100);
     },
-    [flush, layout]
+    [flush, stage]
   );
 
   const displayedLayout = draft?.next ?? layout;
@@ -64,7 +74,12 @@ export function useWidgetLayoutEditor({
     centerX,
   });
   const { isResizing, getResizeHandleProps } = useResizeWidget(interaction);
-  const isInteracting = isDragging || isResizing;
+  const { isNudging } = useNudgeWidget({
+    layout: displayedLayout,
+    onLayoutChange: stage,
+    enabled: enabled && arrowKeysEnabled,
+  });
+  const isInteracting = isDragging || isResizing || isNudging;
 
   useEffect(() => {
     if (isInteracting) return;

@@ -1,15 +1,12 @@
 import { usePushToPassStoreUpdater } from '@irdashies/context';
-import { useStandingsSettings, useRelativeSettings } from '@irdashies/domain';
+import { useWidgetConfigsOfType } from '@irdashies/domain/widgetInstance';
 
 export const PushToPassUpdater = () => {
-  const standingsSettings = useStandingsSettings();
-  const relativeSettings = useRelativeSettings();
-
-  const enabled = !!(
-    standingsSettings?.pushToPass?.enabled ||
-    relativeSettings?.pushToPass?.enabled
-  );
-
+  const standings = useWidgetConfigsOfType('standings');
+  const relative = useWidgetConfigsOfType('relative');
+  const enabled =
+    standings.some((config) => config?.pushToPass?.enabled) ||
+    relative.some((config) => config?.pushToPass?.enabled);
   usePushToPassStoreUpdater(enabled);
   return null;
 };

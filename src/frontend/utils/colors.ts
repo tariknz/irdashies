@@ -79,6 +79,13 @@ const CLASS_COLOR_STYLES: Record<string, ColorStyleDefinition> = {
     canvasColor: '#763993',
     borderColor: 'border-[#763993]',
   },
+  '#6c6c6c': {
+    driverIcon: 'bg-[#6c6c6c]/30 border-[#6c6c6c]',
+    classHeader: 'bg-[#6c6c6c] border-[#6c6c6c]',
+    fill: 'fill-[#6c6c6c]',
+    canvasColor: '#6c6c6c',
+    borderColor: 'border-[#6c6c6c]',
+  },
   '#00ff6a': {
     driverIcon: 'bg-[#00ff6a]/30 border-[#00ff6a]',
     classHeader: 'bg-[#00ff6a] border-[#00ff6a]',
@@ -235,24 +242,96 @@ const CLASS_COLOR_STYLES: Record<string, ColorStyleDefinition> = {
   },
 };
 
+const CUSTOM_COLOR_STYLE_ID = 'irdashies-class-colors';
+
+// A sim class pairs a -500 header with an opaque -800 class info. Tailwind's
+// -800 keeps about 65% of the -500 lightness, so a custom (league) colour
+// gets the same darker, opaque shade: 65% of its lightness and chroma, as a
+// mix towards black. The lightness stops at yellow-800's 47.6%, the lightest
+// sim class info, so white text stays readable on a near-white colour.
+const customIconBackground = (hex: string) =>
+  `oklch(from ${hex} min(calc(l * 0.65), 0.476) calc(c * 0.65) h)`;
+
+const customColorStyles = new Map<string, ColorStyleDefinition>();
+
+let customColorSheet:
+  { element: HTMLStyleElement; registered: Set<string> } | undefined;
+
+const registerCustomColor = (key: string, hex: string) => {
+  if (typeof document === 'undefined') return;
+  if (!customColorSheet?.element.isConnected) {
+    const existing = document.getElementById(CUSTOM_COLOR_STYLE_ID);
+    const element =
+      existing instanceof HTMLStyleElement
+        ? existing
+        : document.createElement('style');
+    element.id = CUSTOM_COLOR_STYLE_ID;
+    if (!element.isConnected) document.head.appendChild(element);
+    customColorSheet = { element, registered: new Set() };
+  }
+  if (customColorSheet.registered.has(key)) return;
+  customColorSheet.registered.add(key);
+  customColorSheet.element.appendChild(
+    document.createTextNode(
+      `@layer utilities {` +
+        `.class-color-${key}-icon{background-color:${customIconBackground(hex)};border-color:${hex}}` +
+        `.class-color-${key}-header{background-color:${hex};border-color:${hex}}` +
+        `.class-color-${key}-fill{fill:${hex}}` +
+        `.class-color-${key}-border{border-color:${hex}}` +
+        `}\n`
+    )
+  );
+};
+
+const customColorStyle = (color: number): ColorStyleDefinition => {
+  const key = (color & 0xffffff).toString(16).padStart(6, '0');
+  const hex = `#${key}`;
+  registerCustomColor(key, hex);
+  let style = customColorStyles.get(key);
+  if (!style) {
+    style = {
+      driverIcon: `class-color-${key}-icon`,
+      classHeader: `class-color-${key}-header`,
+      fill: `class-color-${key}-fill`,
+      canvasColor: hex,
+      borderColor: `class-color-${key}-border`,
+    };
+    customColorStyles.set(key, style);
+  }
+  return style;
+};
+
+let leagueSingleClassColor: number | undefined;
+
+export const setLeagueSingleClassColor = (color: number | undefined) => {
+  leagueSingleClassColor = color;
+};
+
 export const getTailwindStyle = (
   color?: number,
   highlightColor?: number,
   isMultiClass = false
 ): TailwindStyles => {
   let hex: string | undefined;
+  let custom: ColorStyleDefinition | undefined;
 
-  if (isMultiClass && color !== undefined) {
-    const colorName = IRACING_CLASS_COLOR_MAP[color];
+  const leagueColor = isMultiClass ? undefined : leagueSingleClassColor;
+  const classColor = leagueColor ?? color;
+  if ((isMultiClass || leagueColor !== undefined) && classColor !== undefined) {
+    const colorName = IRACING_CLASS_COLOR_MAP[classColor];
     if (colorName) {
       hex = COLOR_NAME_TO_HEX[colorName];
     } else {
-      hex = LMU_CLASS_COLOR_HEX[color] ?? '#78716c'; // stone if unmapped
+      hex = LMU_CLASS_COLOR_HEX[classColor];
+      const rgb = classColor & 0xffffff;
+      if (!hex && (rgb === 0xffffff || rgb === 0)) hex = '#78716c';
+      else if (!hex) custom = customColorStyle(classColor);
     }
   } else if (highlightColor !== undefined) {
     hex = `#${highlightColor.toString(16).padStart(6, '0')}`;
   }
-  const style = CLASS_COLOR_STYLES[hex ?? ''] ?? CLASS_COLOR_STYLES['#0ea5e9'];
+  const style =
+    custom ?? CLASS_COLOR_STYLES[hex ?? ''] ?? CLASS_COLOR_STYLES['#0ea5e9'];
   return {
     driverIcon: style.driverIcon,
     classHeader: style.classHeader,

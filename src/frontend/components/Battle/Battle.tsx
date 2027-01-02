@@ -12,8 +12,11 @@ import {
   useWeekendInfoNumCarClasses,
   useCarIdxSpeed,
   useTrackStateSnapshot,
+  useTrackStateSelector,
+  trackStateSelectors,
   useSessionStore,
 } from '@irdashies/context';
+import { useT, type Translate } from '@irdashies/i18n';
 import { formatTime } from '@irdashies/utils/time';
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import { useBattleSettings } from './hooks/useBattleSettings';
@@ -27,9 +30,15 @@ import {
 } from '@irdashies/domain';
 
 // Format an absolute gap value for display
-const formatGap = (gap: number | null | undefined, dp: number): string => {
+const formatGap = (
+  gap: number | null | undefined,
+  dp: number,
+  t: Translate
+): string => {
   if (gap == null || !isFinite(gap)) return '—';
-  return `${Math.abs(gap).toFixed(dp)}s`;
+  return t('common:measure.seconds.short', {
+    value: Math.abs(gap).toFixed(dp),
+  });
 };
 
 type Trend = 'good' | 'bad' | 'flat' | 'none';
@@ -41,13 +50,16 @@ type Trend = 'good' | 'bad' | 'flat' | 'none';
 const aheadDelta = (
   liveGap: number | null,
   prevGap: number | null,
-  dp: number
+  dp: number,
+  t: Translate
 ): { text: string; trend: Trend } => {
   if (liveGap == null || prevGap == null) return { text: '', trend: 'none' };
   const delta = Math.abs(liveGap) - Math.abs(prevGap);
   if (Math.abs(delta) < 0.005) return { text: '—', trend: 'flat' };
   return {
-    text: `${Math.abs(delta).toFixed(dp)}s`,
+    text: t('common:measure.seconds.short', {
+      value: Math.abs(delta).toFixed(dp),
+    }),
     trend: delta < 0 ? 'good' : 'bad',
   };
 };
@@ -59,13 +71,16 @@ const aheadDelta = (
 const behindDelta = (
   liveGap: number | null,
   prevGap: number | null,
-  dp: number
+  dp: number,
+  t: Translate
 ): { text: string; trend: Trend } => {
   if (liveGap == null || prevGap == null) return { text: '', trend: 'none' };
   const delta = Math.abs(liveGap) - Math.abs(prevGap);
   if (Math.abs(delta) < 0.005) return { text: '—', trend: 'flat' };
   return {
-    text: `${Math.abs(delta).toFixed(dp)}s`,
+    text: t('common:measure.seconds.short', {
+      value: Math.abs(delta).toFixed(dp),
+    }),
     trend: delta < 0 ? 'bad' : 'good',
   };
 };
@@ -115,6 +130,14 @@ const BattleRow = memo(
     speedUnit = 'km/h',
     rowIndex,
   }: BattleRowProps) => {
+    const t = useT('widgets/battle');
+    const stintText = useMemo(
+      () =>
+        stintLaps != null && stintLaps > 0
+          ? t('common:lap.count.short', { laps: stintLaps })
+          : '—',
+      [stintLaps, t]
+    );
     const onTrack = entry?.onTrack ?? true;
     const onPitRoad = entry?.onPitRoad ?? false;
     const isLapped = entry?.lappedState === 'behind';
@@ -197,7 +220,7 @@ const BattleRow = memo(
             key="stint"
             className={`px-2 whitespace-nowrap tabular-nums text-center w-auto ${mutedColor}`}
           >
-            {stintLaps != null && stintLaps > 0 ? `${stintLaps}L` : '—'}
+            {stintText}
           </td>
         );
       } else if (key === 'lastTime' && settings?.lastTime?.enabled) {
@@ -274,6 +297,7 @@ const BattleRow = memo(
 BattleRow.displayName = 'BattleRow';
 
 export const Battle = () => {
+  const t = useT('widgets/battle');
   const settings = useBattleSettings();
   const generalSettings = useGeneralSettings();
   const { isDriving } = useDrivingState();
@@ -303,6 +327,9 @@ export const Battle = () => {
   // not filter it (only useDriverRelatives does), so we filter it here too.
   const paceCarIdx =
     useSessionStore((s) => s.session?.DriverInfo?.PaceCarIdx) ?? -1;
+
+  const alone =
+    useTrackStateSelector(trackStateSelectors.privateQualifying) ?? false;
 
   const pitLaps = usePitLap();
   const carLaps = useCarLap();
@@ -364,6 +391,15 @@ export const Battle = () => {
         behindEntry: undefined,
       };
 
+    // Alone on track in a private qualifying: there is nobody to battle.
+    if (alone)
+      return {
+        playerEntry: sameClass[playerIdx],
+        aheadEntry: undefined,
+        behindEntry: undefined,
+        positionFor,
+      };
+
     return {
       playerEntry: sameClass[playerIdx],
       aheadEntry: playerIdx > 0 ? sameClass[playerIdx - 1] : undefined,
@@ -371,7 +407,7 @@ export const Battle = () => {
         playerIdx < sameClass.length - 1 ? sameClass[playerIdx + 1] : undefined,
       positionFor,
     };
-  }, [allStandings, liveClassPositions, paceCarIdx]);
+  }, [allStandings, liveClassPositions, paceCarIdx, alone]);
 
   // Live gaps from the reference-lap-interpolated deltas (updates every frame).
   // relatives delta: positive = car is ahead of player, negative = car is behind.
@@ -427,6 +463,29 @@ export const Battle = () => {
   };
 
   const dp = settings?.gap?.decimalPlaces ?? 2;
+  // Worded only when a gap changes; positions can redraw this every frame.
+  const aheadGaps = useMemo(
+    () =>
+      gapEnabled
+        ? {
+            gap: formatGap(liveGapAhead, dp, t),
+            prevGap: formatGap(prevGapAhead, dp, t),
+            delta: aheadDelta(liveGapAhead, prevGapAhead, dp, t),
+          }
+        : undefined,
+    [gapEnabled, liveGapAhead, prevGapAhead, dp, t]
+  );
+  const behindGaps = useMemo(
+    () =>
+      gapEnabled
+        ? {
+            gap: formatGap(liveGapBehind, dp, t),
+            prevGap: formatGap(prevGapBehind, dp, t),
+            delta: behindDelta(liveGapBehind, prevGapBehind, dp, t),
+          }
+        : undefined,
+    [gapEnabled, liveGapBehind, prevGapBehind, dp, t]
+  );
   const timeFormat = settings?.lastTime?.timeFormat ?? 'mixed';
   const displayOrder = settings?.displayOrder;
 
@@ -457,13 +516,9 @@ export const Battle = () => {
             liveClassPosition={
               aheadEntry ? positionFor?.(aheadEntry.carIdx) : undefined
             }
-            gap={gapEnabled ? formatGap(liveGapAhead, dp) : undefined}
-            prevGap={gapEnabled ? formatGap(prevGapAhead, dp) : undefined}
-            delta={
-              gapEnabled
-                ? aheadDelta(liveGapAhead, prevGapAhead, dp)
-                : undefined
-            }
+            gap={aheadGaps?.gap}
+            prevGap={aheadGaps?.prevGap}
+            delta={aheadGaps?.delta}
             isPlayer={false}
             highlightColor={highlightColor}
             isMultiClass={isMultiClass}
@@ -502,13 +557,9 @@ export const Battle = () => {
             liveClassPosition={
               behindEntry ? positionFor?.(behindEntry.carIdx) : undefined
             }
-            gap={gapEnabled ? formatGap(liveGapBehind, dp) : undefined}
-            prevGap={gapEnabled ? formatGap(prevGapBehind, dp) : undefined}
-            delta={
-              gapEnabled
-                ? behindDelta(liveGapBehind, prevGapBehind, dp)
-                : undefined
-            }
+            gap={behindGaps?.gap}
+            prevGap={behindGaps?.prevGap}
+            delta={behindGaps?.delta}
             isPlayer={false}
             highlightColor={highlightColor}
             isMultiClass={isMultiClass}

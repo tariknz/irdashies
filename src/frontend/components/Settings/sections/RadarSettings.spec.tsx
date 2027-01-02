@@ -101,7 +101,7 @@ describe('RadarSettings', () => {
   it('shows the basics first and more at each level', () => {
     render(<RadarSettings />);
     openSection('Look');
-    expect(screen.getByText('Moving Centre Line')).toBeInTheDocument();
+    expect(screen.getByText('Moving Center Line')).toBeInTheDocument();
     expect(screen.queryByText(/^Edge Fade/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
@@ -129,12 +129,12 @@ describe('RadarSettings', () => {
   it('opens one section at a time from the side list', () => {
     render(<RadarSettings />);
     openSection('Look');
-    expect(screen.getByText('Moving Centre Line')).toBeInTheDocument();
+    expect(screen.getByText('Moving Center Line')).toBeInTheDocument();
     expect(screen.queryByText('Warn From')).not.toBeInTheDocument();
 
     openSection('Hazards Ahead');
     expect(screen.getByText('Warn From')).toBeInTheDocument();
-    expect(screen.queryByText('Moving Centre Line')).not.toBeInTheDocument();
+    expect(screen.queryByText('Moving Center Line')).not.toBeInTheDocument();
   });
 
   it.each(['scale', 'sca', 'widget sca', ' WIDGET SCALE '])(

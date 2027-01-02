@@ -39,62 +39,126 @@ jobs:
           - name: Storybook
             command: npm run build-storybook
             runner: ubuntu-latest
-          - name: Tests
-            command: npm test
+          - name: Replay
             runner: windows-latest
 
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.check.name == 'Replay' && 2 || 1 }}
 
-      - name: Setup Node.js
-        id: setup-node
-        uses: actions/setup-node@v6
-        with:
-          node-version: '26'
-          cache: 'npm'
+      - name: Check for changes affecting telemetry replay
+        if: matrix.check.name == 'Replay'
+        id: replay
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- src tools/telemetry-replay test-data/telemetry package.json package-lock.json .github/workflows/ci.yml .github/actions/setup-validation; then
+            echo "required=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "required=true" >> "$GITHUB_OUTPUT"
 
-      - name: Cache node_modules and native builds
-        uses: actions/cache@v5
-        id: cache-deps
-        with:
-          path: |
-            node_modules
-            .vite
-            **/node_modules
-            **/*.node
-            **/build/Release
-          # Every simulator's native sources, not only iRacing's: binding.gyp
-          # also builds src/app/lmu/native, and a key blind to it restored
-          # build/Release from main and tested a stale lmu_replay.exe.
-          key: ${{ runner.os }}-node-${{ steps.setup-node.outputs.node-version }}-v2-${{ hashFiles('**/package-lock.json') }}-${{ hashFiles('**/binding.gyp', 'src/app/*/native/**/*.c', 'src/app/*/native/**/*.cc', 'src/app/*/native/**/*.cpp', 'src/app/*/native/**/*.h', 'src/app/*/native/**/*.hpp') }}
-          restore-keys: |
-            ${{ runner.os }}-node-${{ steps.setup-node.outputs.node-version }}-v2-${{ hashFiles('**/package-lock.json') }}-
-            ${{ runner.os }}-node-${{ steps.setup-node.outputs.node-version }}-v2-
+      - uses: ./.github/actions/setup-validation
+        if: steps.replay.outputs.required != 'false'
 
-      - name: Install dependencies
-        if: steps.cache-deps.outputs.cache-hit != 'true'
-        run: npm ci
+      - name: Test native telemetry reads with sanitizers
+        if: matrix.check.name == 'Lint'
+        run: bash tools/test-native-capture.sh
 
       - name: Run ${{ matrix.check.name }}
+        if: matrix.check.name != 'Replay'
         run: ${{ matrix.check.command }}
 
+      - name: Cache the curated iRacing recording
+        if: steps.replay.outputs.required == 'true'
+        id: replay-tape
+        uses: actions/cache@v5
+        with:
+          path: test-data/telemetry/ai-race-10min.irdt
+          key: curated-replay-${{ hashFiles('test-data/telemetry/ai-race-10min.irdt') }}
+
+      - name: Fetch the curated recording from Git LFS
+        if: steps.replay.outputs.required == 'true' && steps.replay-tape.outputs.cache-hit != 'true'
+        run: git lfs pull --include="test-data/telemetry/ai-race-10min.irdt"
+
+      - name: Validate telemetry snapshots and replay tests in parallel
+        if: steps.replay.outputs.required == 'true'
+        shell: bash
+        run: |
+          # Share the cached recording and wait for both checks even if one fails.
+          npm run test:replay:curated &
+          snapshots=$!
+          status=0
+          node tools/telemetry-replay/verify-replay.mjs || status=$?
+          wait "$snapshots" || status=$?
+          exit "$status"
+
+  tests:
+    name: Tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: windows-latest
+    outputs:
+      shard-count: ${{ strategy.job-total }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-validation
+      - name: Run tests
+        run: >-
+          npm test -- --run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --reporter=default --reporter=blob --outputFile.blob=reports/shard-${{ matrix.shard }}.json
+          --coverage.reporter=none
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vitest-${{ matrix.shard }}
+          path: reports/shard-*.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Test Squirrel signing package updates
-        if: matrix.check.name == 'Tests'
+        if: matrix.shard == 1
         shell: pwsh
         run: ./tools/signing/rebuild-squirrel.spec.ps1
 
+  coverage:
+    name: Validate (Tests)
+    needs: tests
+    if: ${{ !cancelled() }}
+    # Vitest stores absolute paths in the coverage maps.
+    runs-on: windows-latest
+    steps:
+      - name: Confirm every shard passed
+        if: needs.tests.result != 'success'
+        run: throw 'One or more test shards failed'
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-validation
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vitest-*
+          path: reports
+          merge-multiple: true
+      - name: Merge test results and coverage
+        run: |
+          if ((Get-ChildItem reports/shard-*.json).Count -ne ${{ needs.tests.outputs.shard-count }}) {
+            throw 'Missing Vitest shard reports'
+          }
+          npm test -- --run --mergeReports=reports
       - name: Upload coverage report
-        if: matrix.check.name == 'Tests'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: coverage
+          if-no-files-found: error
 
   build:
     name: build
-    needs: validation
+    needs: [validation, coverage]
     if: always()
     runs-on: ubuntu-latest
 
@@ -102,9 +166,10 @@ jobs:
       - name: Confirm validation passed
         env:
           VALIDATION_RESULT: ${{ needs.validation.result }}
+          TEST_RESULT: ${{ needs.coverage.result }}
         run: |
-          if [[ "$VALIDATION_RESULT" != "success" ]]; then
-            echo "Validation result: $VALIDATION_RESULT" >&2
+          if [[ "$VALIDATION_RESULT" != "success" || "$TEST_RESULT" != "success" ]]; then
+            echo "Validation result: $VALIDATION_RESULT, tests: $TEST_RESULT" >&2
             exit 1
           fi
 
@@ -159,6 +224,10 @@ jobs:
     name: Build and sign Windows artifacts
     needs: [build, release-gate]
     if: needs.release-gate.outputs.should_release == 'true'
+    outputs:
+      digest: ${{ steps.signed.outputs.digest }}
+      signer: ${{ steps.signed.outputs.signer }}
+      version: ${{ steps.signed.outputs.version }}
     runs-on: windows-latest
     permissions:
       actions: read
@@ -195,9 +264,21 @@ jobs:
       # the signed full package keeps the embedded installer payload and the
       # RELEASES checksum consistent for fresh installs and auto-updates.
 
+      - name: Check release registration URL before signing
+        if: github.repository == 'tariknz/irdashies' && github.ref == 'refs/heads/main' && inputs.signing_smoke_test != true
+        shell: pwsh
+        env:
+          REGISTER_URL: ${{ vars.IRDASHIES_API_REGISTER_RELEASE_URL }}
+        run: |
+          if ($env:REGISTER_URL -cnotmatch '^https://[a-z0-9.-]+/[a-zA-Z0-9/_-]+$') {
+            throw 'Set a valid IRDASHIES_API_REGISTER_RELEASE_URL before signing a release.'
+          }
+
       - name: Package unsigned Windows application
         run: npx electron-forge package
         env:
+          IRDASHIES_REQUIRE_API: ${{ github.repository == 'tariknz/irdashies' && inputs.signing_smoke_test != true }}
+          IRDASHIES_API_PUBLISHABLE_KEY: ${{ vars.IRDASHIES_API_PUBLISHABLE_KEY }}
           POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
 
       - name: Verify packaged native iRacing addon
@@ -264,6 +345,7 @@ jobs:
           output-artifact-directory: signed-squirrel-package
 
       - name: Rebuild Squirrel installer from signed package
+        id: signed
         shell: pwsh
         run: |
           ./tools/signing/rebuild-squirrel.ps1 `
@@ -313,8 +395,31 @@ jobs:
           if-no-files-found: error
           path: out/make/squirrel.windows/x64/*
 
-      - name: Publish signed release
+      - name: Upload signed release draft
         if: inputs.signing_smoke_test != true
         run: npx electron-forge release --from-make
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  register-release:
+    needs: release
+    if: github.repository == 'tariknz/irdashies' && github.ref == 'refs/heads/main' && inputs.signing_smoke_test != true
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          REGISTER_URL: ${{ vars.IRDASHIES_API_REGISTER_RELEASE_URL }}
+          DIGEST: ${{ needs.release.outputs.digest }}
+          SIGNER: ${{ needs.release.outputs.signer }}
+          VERSION: ${{ needs.release.outputs.version }}
+        with:
+          script: |
+            const { REGISTER_URL: url, DIGEST, VERSION, SIGNER } = process.env;
+            if (new URL(url).protocol !== 'https:') throw Error('Invalid release registration URL');
+            const token = await core.getIDToken([url, DIGEST, VERSION, SIGNER].join('/'));
+            const response = await fetch(url, {
+              method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer ' + token }
+            });
+            if (response.status !== 204) throw Error('Release registration failed ' + response.status);

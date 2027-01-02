@@ -5,7 +5,6 @@ import {
   cornerBadgeText,
   DamageDisplay,
   damageZoom,
-  engineWarningText,
   LMU_WARNING_ICONS,
 } from './DamageDisplay';
 import { EngineWarnings } from '@irdashies/types';
@@ -65,7 +64,7 @@ describe('DamageDisplay', () => {
     expect(screen.getAllByText('70%')).toHaveLength(2);
     expect(screen.getByText('Body')).toBeTruthy();
     expect(screen.getByText('Susp')).toBeTruthy();
-    expect(screen.getByText('Tyre')).toBeTruthy();
+    expect(screen.getByText('Tire')).toBeTruthy();
     expect(screen.getByText('Repair 12.5s')).toBeTruthy();
     expect(screen.getByText('Opt 4.0s')).toBeTruthy();
   });
@@ -202,13 +201,6 @@ describe('DamageDisplay warning icons', () => {
     expect(screen.queryByRole('img', { name: 'Oil' })).toBeNull();
     expect(screen.queryByRole('img', { name: 'Fuel pressure' })).toBeNull();
     expect(screen.queryByRole('img', { name: 'Engine' })).toBeNull();
-  });
-});
-
-describe('engineWarningText', () => {
-  it('says when a warning is active', () => {
-    expect(engineWarningText('Oil', true)).toBe('Oil warning active');
-    expect(engineWarningText('Oil', false)).toBe('Oil');
   });
 });
 

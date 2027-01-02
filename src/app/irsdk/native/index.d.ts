@@ -23,7 +23,19 @@ export type NativeTelemetryDataView = {
   };
 };
 
+export interface FrameStats {
+  captured: number;
+  skipped: number;
+  overflow: number;
+  sampledOut: number;
+}
+
 export interface INativeSDK {
+  startFrameWaiter?(hz: number, wake: () => void): boolean;
+  setFrameRate?(hz: number): void;
+  /** One queued frame, empty queue, or disconnect boundary. */
+  readFrame?(): 1 | 0 | -1;
+  takeFrameStats?(): FrameStats | undefined;
   getTapeReplayStatus?: () => TapeReplayStatus;
   seekTapeReplay?: (seconds: number) => boolean;
   setTapeReplaySpeed?: (speed: number) => boolean;
@@ -39,6 +51,8 @@ export interface INativeSDK {
   isRunning(): boolean;
   waitForData(timeout?: number): boolean;
   getSessionData(): string; // full yaml
+  /** The SDK's session revision, without copying the session text. */
+  getSessionVersionNum?(): number;
   getTelemetryData(): TelemetryVarList;
   getTelemetryDataView?: () => NativeTelemetryDataView;
 
@@ -110,6 +124,10 @@ export interface INativeSDK {
 }
 
 export class NativeSDK implements INativeSDK {
+  public startFrameWaiter?: INativeSDK['startFrameWaiter'];
+  public setFrameRate?: INativeSDK['setFrameRate'];
+  public readFrame?: INativeSDK['readFrame'];
+  public takeFrameStats?: INativeSDK['takeFrameStats'];
   public getTapeReplayStatus?: () => TapeReplayStatus;
   public seekTapeReplay?: (seconds: number) => boolean;
   public setTapeReplaySpeed?: (speed: number) => boolean;
@@ -131,6 +149,8 @@ export class NativeSDK implements INativeSDK {
   public waitForData(timeout?: number): boolean;
 
   public getSessionData(): string; // full yaml
+
+  public getSessionVersionNum?(): number;
 
   public getTelemetryData(): TelemetryVarList;
   public getTelemetryDataView?: () => NativeTelemetryDataView;

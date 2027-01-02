@@ -15,6 +15,7 @@ import {
   trackStateSelectors,
   useArchivedLapHistory,
   useLapHistorySnapshot,
+  useLeagueView,
   useLapTimesStoreUpdater,
   useReplayContextSnapshot,
   useSessionDrivers,
@@ -117,7 +118,9 @@ export const GantrySessionDataProvider = ({
   const sessions = useHeld(useSessionList(), isEmptySessionList);
   const isReplayFile = replayContext.mode === 'replayFile';
   const isArchivedReplay =
-    isReplayFile && replayContext.provenance === 'archived';
+    isReplayFile &&
+    (replayContext.provenance === 'archived' ||
+      replayContext.provenance === 'reconstructed');
   // Recording is paused in a replay file, so an archived replay shows the
   // session under the replay cursor from the archive instead.
   const archivedSnapshot = useArchivedLapHistory(
@@ -132,11 +135,12 @@ export const GantrySessionDataProvider = ({
   const historyVersion = isReplayFile
     ? archivedSnapshot
     : (liveSnapshot?.version ?? -1);
+  const leagueView = useLeagueView();
   const currentHistory = useMemo(
     () => (isReplayFile ? (archivedSnapshot ?? undefined) : liveSnapshot),
     // Deliberately keyed on the version, not the snapshot identity.
     // eslint-disable-next-line @eslint-react/exhaustive-deps
-    [isReplayFile, historyVersion]
+    [isReplayFile, historyVersion, leagueView]
   );
 
   // The session the history is for, including which replay. Moving to another

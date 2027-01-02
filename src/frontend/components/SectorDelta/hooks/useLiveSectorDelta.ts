@@ -5,6 +5,7 @@ import {
   useReferenceLapStore,
   useTrackStateSnapshot,
   useDriverCarIdx,
+  findSessionDriver,
 } from '@irdashies/context';
 import { calculateReferenceDelta } from '@irdashies/domain';
 
@@ -36,9 +37,8 @@ export const useLiveSectorDelta = (): number | null => {
 
   const playerCarIdx = useDriverCarIdx();
   const playerClassId = useSessionStore((s) => {
-    const carIdx = s.session?.DriverInfo?.DriverCarIdx;
-    const drivers = s.session?.DriverInfo?.Drivers;
-    return drivers?.find((d) => d.CarIdx === carIdx)?.CarClassID ?? null;
+    const info = s.session?.DriverInfo;
+    return findSessionDriver(info, info?.DriverCarIdx)?.CarClassID ?? null;
   });
 
   return useMemo(() => {

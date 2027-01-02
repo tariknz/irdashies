@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrackLocation } from '@irdashies/types';
 import type { LapLogSnapshot } from '@irdashies/types';
 
-let snapshot: LapLogSnapshot;
+let snapshot: LapLogSnapshot | undefined;
 let drivers: { CarIdx: number; CarPath: string; CarModel?: string }[];
 const getPersonalBest = vi.fn<(track: string, car: string) => undefined>();
 
@@ -71,6 +71,45 @@ describe('Lap Timer personal-best key', () => {
 });
 
 describe('Lap Timer live delta', () => {
+  it.each([
+    { state: 'no snapshot', waitingSnapshot: undefined },
+    {
+      state: 'a cleared snapshot',
+      waitingSnapshot: {
+        ...emptySnapshot,
+        currentLapTime: 0,
+        sessionNum: null,
+        playerTrackSurface: TrackLocation.OffTrack,
+        lapDistPct: 0,
+      },
+    },
+  ])('keeps the first live lap clean after $state', ({ waitingSnapshot }) => {
+    drivers = [{ CarIdx: 0, CarPath: 'ferrari296gt3' }];
+    snapshot = waitingSnapshot;
+    const { result, rerender } = renderHook(() => useLapTimeLog());
+    expect(result.current.dirty).toBe(false);
+
+    const liveSnapshot = {
+      ...emptySnapshot,
+      incidentCount: 3,
+      deltaToSessionBestLap: -0.42,
+      deltaToSessionBestLapOk: true,
+    };
+    snapshot = liveSnapshot;
+    rerender();
+    expect(result.current).toMatchObject({ delta: -0.42, dirty: false });
+
+    snapshot = { ...liveSnapshot, incidentCount: 4 };
+    rerender();
+    expect(result.current.dirty).toBe(true);
+
+    snapshot = waitingSnapshot;
+    rerender();
+    snapshot = liveSnapshot;
+    rerender();
+    expect(result.current).toMatchObject({ delta: -0.42, dirty: false });
+  });
+
   it('drops the delta while telemetry marks it invalid and resumes when it is valid again', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     drivers = [{ CarIdx: 0, CarPath: 'ferrari296gt3' }];
@@ -107,7 +146,7 @@ describe('Lap Timer under an LMU lap void', () => {
     during: Partial<LapLogSnapshot>,
     atLine: Partial<LapLogSnapshot> = {}
   ) => {
-    snapshot = { ...snapshot, lapDistPct: 0.5, ...during };
+    snapshot = { ...emptySnapshot, ...snapshot, lapDistPct: 0.5, ...during };
     rerender();
     snapshot = { ...snapshot, lapDistPct: 0.97, ...during };
     rerender();
@@ -137,7 +176,12 @@ describe('Lap Timer under an LMU lap void', () => {
 
   it('does not carry a void still set after the line into the next lap', () => {
     const { result, rerender } = renderHook(() => useLapTimeLog());
-    snapshot = { ...snapshot, lapDistPct: 0.5, lapInvalidated: true };
+    snapshot = {
+      ...emptySnapshot,
+      ...snapshot,
+      lapDistPct: 0.5,
+      lapInvalidated: true,
+    };
     rerender();
     snapshot = { ...snapshot, lapDistPct: 0.97 };
     rerender();

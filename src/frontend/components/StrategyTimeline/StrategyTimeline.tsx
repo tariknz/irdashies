@@ -1,24 +1,12 @@
 import { useMemo } from 'react';
 import {
-  useDashboard,
-  useDriverUserId,
-  useRacePlanProgressSnapshot,
-  useRacePlanState,
-  useDemoFrame,
-} from '@irdashies/context';
-import {
-  DEMO_DRIVER_IDS,
   buildStrategyTimelineView,
-  demoRacePlanState,
-  getDemoStrategyTimelineSnapshot,
   mismatchText,
   progressNotice,
 } from '@irdashies/domain';
 import type { StrategyTimelineConfig } from '@irdashies/types';
-import {
-  everySeconds,
-  steppedDemoFrame,
-} from '@irdashies/utils/steppedDemoFrame';
+import { useT } from '@irdashies/i18n';
+import { useStrategyTimelineData } from './hooks/useStrategyTimelineData';
 import { StintRow } from './components/StintRow';
 import { TimelineStrip } from './components/TimelineStrip';
 import {
@@ -33,12 +21,6 @@ export type StrategyTimelineProps = Partial<StrategyTimelineConfig> & {
   embedded?: boolean;
 };
 
-const DEMO_USER_ID = DEMO_DRIVER_IDS[1];
-const getDemoSnapshot = steppedDemoFrame(
-  everySeconds(1),
-  getDemoStrategyTimelineSnapshot
-);
-
 export const StrategyTimeline = ({
   background,
   showElapsedTime = true,
@@ -46,45 +28,39 @@ export const StrategyTimeline = ({
   showDoneStints = true,
   showStops = true,
 }: StrategyTimelineProps) => {
-  const { isDemoMode } = useDashboard();
-  const liveSnapshot = useRacePlanProgressSnapshot();
-  const livePlan = useRacePlanState();
-  const liveUserId = useDriverUserId();
-  const demoSnapshot = useDemoFrame(isDemoMode, getDemoSnapshot);
-  const snapshot = isDemoMode ? demoSnapshot : liveSnapshot;
-  const planState = isDemoMode ? demoRacePlanState : livePlan;
-  const userId = isDemoMode ? DEMO_USER_ID : liveUserId;
+  const t = useT('widgets/strategytimeline');
+  const { snapshot, planState, userId } = useStrategyTimelineData();
 
   const view = useMemo(
     () =>
       snapshot
-        ? buildStrategyTimelineView(snapshot, planState, userId, {
+        ? buildStrategyTimelineView(t, snapshot, planState, userId, {
             showElapsed: showElapsedTime,
             showDoneStints,
           })
         : null,
-    [snapshot, planState, userId, showElapsedTime, showDoneStints]
+    [t, snapshot, planState, userId, showElapsedTime, showDoneStints]
   );
 
   const opacity = background?.opacity ?? 80;
-  const notice = progressNotice(snapshot ?? undefined);
+  const notice = progressNotice(t, snapshot ?? undefined);
   if (notice || !snapshot || !view) {
     return (
       <TimelineFrame opacity={opacity}>
         <TimelineNotice
-          title={notice?.title ?? 'Waiting for race plan data'}
+          title={notice?.title ?? t('common:racePlan.waitingForData')}
           hint={notice?.hint ?? null}
         />
       </TimelineFrame>
     );
   }
 
-  const mismatch = mismatchText(snapshot.mismatches);
+  const mismatch = mismatchText(t, snapshot.mismatches);
   const title =
     snapshot.status === 'waiting'
-      ? (view.header ?? 'Waiting for the green flag')
+      ? (view.header ?? t('state.waitingGreenFlag'))
       : snapshot.status === 'finished'
-        ? 'Race finished'
+        ? t('state.raceFinished')
         : view.header;
 
   return (
@@ -107,13 +83,13 @@ export const StrategyTimeline = ({
           <thead className="sticky top-0 bg-slate-800 text-slate-400">
             <tr>
               <th className="px-1 text-right font-normal">#</th>
-              <th className="px-1 font-normal">Driver</th>
+              <th className="px-1 font-normal">{t('header.driver')}</th>
               <th className="hidden px-1 font-normal @sm:table-cell">
-                Planned
+                {t('header.planned')}
               </th>
-              <th className="px-1 font-normal">Projected</th>
+              <th className="px-1 font-normal">{t('header.projected')}</th>
               <th className="hidden px-1 font-normal @2xs:table-cell">
-                Status
+                {t('header.status')}
               </th>
             </tr>
           </thead>

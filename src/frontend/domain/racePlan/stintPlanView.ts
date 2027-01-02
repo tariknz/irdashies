@@ -1,4 +1,5 @@
 import type { RacePlanProgressSnapshot, RacePlanState } from '@irdashies/types';
+import type { Translate } from '@irdashies/i18n';
 import { summarizeClashes, type RacePlanClashSummary } from './clashes';
 import {
   currentStint,
@@ -49,6 +50,7 @@ const litres = (value: number | null) =>
   value === null ? null : value.toFixed(2);
 
 export const buildStintPlanView = (
+  t: Translate,
   snapshot: RacePlanProgressSnapshot,
   planState: RacePlanState | null | undefined,
   options: RaceTimeOptions = {}
@@ -63,28 +65,37 @@ export const buildStintPlanView = (
   const actual = snapshot.fuelVisible ? snapshot.fuelPerLap : null;
 
   return {
-    stintLabel: `Stint ${current?.number ?? next?.number ?? 1}/${total}`,
+    stintLabel: t('common:racePlan.stintOfTotal', {
+      number: current?.number ?? next?.number ?? 1,
+      total,
+    }),
     driverName: current
-      ? driverName(planning, snapshot.driverId ?? current.driverId)
+      ? driverName(t, planning, snapshot.driverId ?? current.driverId)
       : null,
     lapLabel: current
-      ? `Lap ${snapshot.lapsInStint + 1} of ${current.laps}`
+      ? t('common:racePlan.lapOfTotal', {
+          lap: snapshot.lapsInStint + 1,
+          total: current.laps,
+        })
       : null,
     boxKind: box.kind,
-    boxLabel: boxLabel(box),
+    boxLabel: boxLabel(t, box),
     fuelTarget: litres(target),
     fuelActual: litres(actual),
     fuelLevel: fuelLevel(target, actual),
     fuelVisible: snapshot.fuelVisible,
-    nextLabel: current ? 'Next' : 'First stint',
-    nextDriverName: next ? driverName(planning, next.driverId) : null,
+    nextLabel: current
+      ? t('common:racePlan.next')
+      : t('common:racePlan.firstStint'),
+    nextDriverName: next ? driverName(t, planning, next.driverId) : null,
     nextStart: next
       ? formatRaceTime(snapshot.raceStartMs, next.startSec, options)
       : null,
-    driftText: driftText(snapshot.driftSec),
+    driftText: driftText(t, snapshot.driftSec),
     driftLevel: driftLevel(snapshot.driftSec ?? 0),
     clashes: summarizeClashes(
-      snapshotClashes(snapshot, planning, options.timeZone)
+      t,
+      snapshotClashes(t, snapshot, planning, options.timeZone)
     ),
   };
 };

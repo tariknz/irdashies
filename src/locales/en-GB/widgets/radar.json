@@ -1,0 +1,20 @@
+{
+  "manifest.axisMotion.label": "Moving Centre Line",
+  "manifest.carLength.description": "iRacing does not report car sizes. Used for classes the radar does not recognise.",
+  "manifest.edgeFade.description": "How much of the radar fades out towards the edge, so cars ease in and out. 0% for a hard edge.",
+  "manifest.hideInPit.description": "On track, hide cars in the pit lane; in the pit lane, hide cars on track.",
+  "manifest.range.description": "Metres from your car to the edge of the radar.",
+  "settings.arcStyle.sector.description": "A see-through wedge from your car towards the other: the direction reads even from the corner of your eye.",
+  "settings.arcs.summary": "Marks on the rim towards a car worth watching. Every arc is here: whether it shows, how it looks and how long it is.",
+  "settings.closeCars.arc.description": "Towards a car close by or alongside.",
+  "settings.diveBomb.arc.description": "Towards a car closing fast from behind or diving in.",
+  "settings.diveBomb.summary": "Warns about a car coming up much faster from behind before it gets to your side: amber while it closes, then pulsing red and a dashed outline where it is about to be. Off under yellow, behind the pace car and in the pit lane.",
+  "settings.page.description": "A close-range radar centred on your car. The road turns with you, so the cars around you sit where they are on track.",
+  "settings.processing.laneWidth": "Metres between cars in neighbouring lanes.",
+  "settings.processing.spotterRange": "Metres searched for the cars the spotter calls, when none overlap.",
+  "settings.rivalColour.description": "Colour rivals by licence (as on the rating badge), by car class, or all the same.",
+  "settings.rivalColour.licence": "Licence (safety rating)",
+  "settings.rivalColour.title": "Rival Colour",
+  "settings.warningColours.colourBlindFriendly": "Colour-blind friendly",
+  "settings.warningColours.title": "Warning Colours"
+}

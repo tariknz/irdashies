@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "Nejrychlejší kolo",
+  "page.manufacturers": "Výrobci",
+  "page.standings": "Pořadí",
+  "settings.page.description": "Běžící lišta dole na obrazovce. Po každém celém oběhu pokračuje dál: pořadí, nejrychlejší kola, pak nejlepší auto každého výrobce.",
+  "settings.page.title": "Vysílání: Ticker",
+  "settings.secondsPerCar": "Sekund na auto",
+  "settings.translucent.description": "Zprůhlední celý widget včetně textu, aby méně zakrýval stream."
+}

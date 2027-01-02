@@ -86,6 +86,59 @@ describe('ChannelBus', () => {
     );
   });
 
+  it('keeps 60 Hz snapshots on schedule across late timers without bursting', () => {
+    const { bus, clock } = createBus();
+    const target = createTarget();
+    bus.subscribe(target, 'snapshot', 60);
+    bus.publish('snapshot', 1);
+    clock.advance(15.5);
+    bus.publish('snapshot', 2);
+    clock.advance(15.5); // The trailing timer fires at 31 ms.
+    expect(target.send).toHaveBeenCalledTimes(2);
+
+    bus.publish('snapshot', 3);
+    clock.advance(8);
+    expect(target.send).toHaveBeenCalledTimes(2);
+    clock.advance(7.5);
+    expect(target.send).toHaveBeenCalledTimes(3);
+    expect(target.send).toHaveBeenLastCalledWith(
+      CHANNEL_DELIVERY,
+      'snapshot',
+      3
+    );
+
+    clock.advance(200);
+    bus.publish('snapshot', 4);
+    clock.advance(15);
+    bus.publish('snapshot', 5);
+    expect(target.send).toHaveBeenCalledTimes(4);
+    clock.advance(2);
+    expect(target.send).toHaveBeenCalledTimes(5);
+  });
+
+  it('bounds sustained 60 Hz delivery and drops the deadline on a rate change', () => {
+    const { bus, clock } = createBus();
+    const target = createTarget();
+    bus.subscribe(target, 'snapshot', 60);
+    for (let ms = 0; ms < 1000; ms++) {
+      bus.publish('snapshot', ms);
+      clock.advance(1);
+    }
+    expect(target.send.mock.calls.length).toBeLessThanOrEqual(61);
+    expect(target.send.mock.calls.length).toBeGreaterThanOrEqual(60);
+    bus.subscribe(target, 'snapshot', 10);
+    const count = target.send.mock.calls.length;
+    bus.publish('snapshot', 'latest');
+    clock.advance(50);
+    expect(target.send).toHaveBeenCalledTimes(count);
+    clock.advance(50);
+    expect(target.send).toHaveBeenLastCalledWith(
+      CHANNEL_DELIVERY,
+      'snapshot',
+      'latest'
+    );
+  });
+
   it('reports the highest rate any visible subscriber wants', () => {
     const { bus } = createBus();
     expect(bus.maxActiveRateHz()).toBeUndefined();
@@ -112,6 +165,33 @@ describe('ChannelBus', () => {
     bus.unsubscribe(2, 'snapshot');
     bus.unsubscribe(1, 'snapshot');
     expect(bus.maxActiveRateHz()).toBeUndefined();
+  });
+
+  it('preserves source-paced trace samples only for visible 60 Hz subscriptions', () => {
+    const clock = new FakeClock();
+    const bus = new ChannelBus({
+      now: () => clock.now,
+      schedule: clock.schedule,
+    });
+    const fast = createTarget(1);
+    const slow = createTarget(2);
+    const channel = 'driver-controls.snapshot';
+    bus.subscribe(fast, channel, 60);
+    bus.subscribe(slow, channel, 25);
+    for (let version = 1; version <= 4; version++) {
+      bus.publishSample(channel, { version });
+    }
+    expect(fast.send.mock.calls.map((call) => call[2].version)).toEqual([
+      1, 2, 3, 4,
+    ]);
+    expect(slow.send).toHaveBeenCalledOnce();
+    fast.visible = false;
+    bus.publishSample(channel, { version: 5 });
+    clock.advance(40);
+    expect(fast.send).toHaveBeenCalledTimes(4);
+    expect(slow.send).toHaveBeenLastCalledWith(CHANNEL_DELIVERY, channel, {
+      version: 5,
+    });
   });
 
   it('coalesces snapshot updates and trails with the latest value', () => {

@@ -1,34 +1,28 @@
-import { useDashboard } from '@irdashies/context';
-import type { RejoinIndicatorWidgetSettings } from '@irdashies/types';
+import {
+  getWidgetDefaultConfig,
+  type RejoinIndicatorWidgetSettings,
+} from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 const DEFAULT_CONFIG: RejoinIndicatorWidgetSettings = {
   enabled: false,
-  config: {
-    showAtSpeed: 30,
-    careGap: 2,
-    stopGap: 1,
-    sessionVisibility: {
-      race: true,
-      loneQualify: false,
-      openQualify: true,
-      practice: true,
-      offlineTesting: true,
-    },
-  },
+  config: getWidgetDefaultConfig('rejoin'),
 };
 
 export const useRejoinSettings = () => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('rejoin');
 
-  const saved = currentDashboard?.widgets.find((w) => w.id === 'rejoin') as
-    | RejoinIndicatorWidgetSettings
-    | undefined;
+  const saved = widgetInstance as RejoinIndicatorWidgetSettings | undefined;
 
   if (saved && typeof saved === 'object') {
     // Merge saved config with defaults to support older dashboards missing keys
     return {
       enabled: saved.enabled ?? DEFAULT_CONFIG.enabled,
       config: {
+        displayMode:
+          saved.config?.displayMode === 'closing-bar'
+            ? saved.config.displayMode
+            : DEFAULT_CONFIG.config.displayMode,
         showAtSpeed:
           (saved.config as RejoinIndicatorWidgetSettings['config'])
             ?.showAtSpeed ?? DEFAULT_CONFIG.config.showAtSpeed,

@@ -3,8 +3,11 @@ import { useReleaseNotesStatus } from './ReleaseNotesStatusContext';
 import { ReleaseNotesPanel } from './ReleaseNotesPanel';
 import { useReleaseNotes } from './useReleaseNotes';
 import { ReleaseNotesVersions } from './ReleaseNotesVersions';
+import { Trans } from 'react-i18next';
+import { useT } from '@irdashies/i18n';
 
 export const ReleaseNotesSettings = () => {
+  const t = useT('settings');
   const {
     status,
     error,
@@ -35,14 +38,17 @@ export const ReleaseNotesSettings = () => {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <h2 className="mb-5 shrink-0 border-b border-slate-700 pb-5 pt-1 text-xl font-semibold tracking-tight text-white">
-        Release notes
+        {t('releaseNotes.title')}
       </h2>
       {error && (
         <p role="alert" className="mb-4 text-amber-200">
-          Could not load or save release notes preferences.{' '}
-          <button onClick={loadStatus} className="underline">
-            Try again
-          </button>
+          <Trans
+            t={t}
+            i18nKey="releaseNotes.preferencesError"
+            components={{
+              1: <button onClick={loadStatus} className="underline" />,
+            }}
+          />
         </p>
       )}
       {status ? (
@@ -55,12 +61,11 @@ export const ReleaseNotesSettings = () => {
               onChange={(event) => void toggle(event.target.checked)}
               className="size-4 accent-accent-500"
             />
-            Show release notes after updates
+            {t('releaseNotes.showAfterUpdates.title')}
           </label>
           {status.simulation && (
             <p className="mb-4 text-amber-200">
-              Local upgrade simulation. Release note preferences and dismissal
-              are saved separately.
+              {t('releaseNotes.simulationNotice')}
             </p>
           )}
           {version && (
@@ -75,7 +80,7 @@ export const ReleaseNotesSettings = () => {
                 key={version}
                 className="min-w-0 flex-1 overflow-y-auto pr-1"
                 role="region"
-                aria-label={`Release notes for v${version}`}
+                aria-label={t('releaseNotes.content.ariaLabel', { version })}
               >
                 <ReleaseNotesPanel
                   version={version}
@@ -87,7 +92,7 @@ export const ReleaseNotesSettings = () => {
           )}
         </>
       ) : (
-        !error && <p role="status">Loading release notes…</p>
+        !error && <p role="status">{t('releaseNotes.loadingReleaseNotes')}</p>
       )}
     </div>
   );

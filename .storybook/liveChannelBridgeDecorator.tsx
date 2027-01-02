@@ -34,6 +34,8 @@ const defaultLapTraceSample: LapTraceSampleSnapshot = {
   lapCompleted: 0,
   incidentCount: 0,
   simLapInvalidated: false,
+  offTrack: false,
+  trackLimitsPoints: 0,
   version: 0,
 };
 
@@ -137,6 +139,8 @@ export const LiveChannelBridgeDecorator = (): Decorator => {
             lapCompleted: t.LapCompleted?.value?.[0] ?? 0,
             incidentCount: t.PlayerCarMyIncidentCount?.value?.[0] ?? 0,
             simLapInvalidated: t.LmuLapInvalidated?.value?.[0] ?? false,
+            offTrack: false,
+            trackLimitsPoints: 0,
             version: latestLapTraceSample.current.version + 1,
           } satisfies LapTraceSampleSnapshot;
           for (const cb of listeners.current['lap-trace.sample']) {

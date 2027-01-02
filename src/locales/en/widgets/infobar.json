@@ -1,0 +1,9 @@
+{
+  "manifest.background.opacity.label": "Background Opacity",
+  "manifest.foreground.opacity.label": "Session Bar Opacity",
+  "manifest.showOnlyWhenOnTrack.description": "Hide the widget when you are not in the car",
+  "manifest.showOnlyWhenOnTrack.label": "Show only when on track",
+  "settings.displayOrder.description": "Enable and reorder items for the information bar.",
+  "settings.page.description": "A standalone bar displaying session and timing information.",
+  "settings.page.title": "Information Bar"
+}

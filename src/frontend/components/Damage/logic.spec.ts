@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEMO_DAMAGE,
+  SAMPLE_DAMAGE,
   UNDAMAGED,
   aeroIntegrity,
   bodyIntegrity,
   bodyTier,
   cornerIntegrity,
   formatDamagedPct,
-  getDemoDamage,
   hasCarDamage,
   integrityFraction,
   iracingBodyTier,
@@ -92,14 +91,6 @@ describe('damage logic', () => {
     expect(formatDamagedPct(0.8)).toBe('80%');
   });
 
-  it('animates demo damage beyond repair timers', () => {
-    const a = getDemoDamage(0);
-    const b = getDemoDamage(7);
-    expect(a.dentSeverity).not.toEqual(b.dentSeverity);
-    expect(a.suspensionDamage).not.toEqual(b.suspensionDamage);
-    expect(a.aeroDamage).not.toBe(b.aeroDamage);
-  });
-
   it('reads a lost wheel as 0% even when suspension damage is reported', () => {
     expect(
       suspensionIntegrity([0.01, 0.05, 0.02, 0.1], [false, false, false, true])
@@ -153,7 +144,7 @@ describe('damage logic', () => {
 
   it('detects damage without treating normal tyre wear as damage', () => {
     expect(hasCarDamage(UNDAMAGED)).toBe(false);
-    expect(hasCarDamage(DEMO_DAMAGE)).toBe(true);
+    expect(hasCarDamage(SAMPLE_DAMAGE)).toBe(true);
     expect(
       hasCarDamage({
         ...UNDAMAGED,

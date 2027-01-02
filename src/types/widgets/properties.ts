@@ -1,5 +1,44 @@
 import type { SessionVisibilitySettings } from '../widgetConfigs';
 
+export const compoundProperties = {
+  'compound.displayMode': {
+    type: 'enum',
+    label: 'Display Mode',
+    options: [
+      { value: 'stack', label: 'Stack' },
+      { value: 'trail', label: 'Trail' },
+      { value: 'dots', label: 'Dots' },
+    ],
+  },
+  'compound.history': {
+    type: 'enum',
+    label: 'Tire History',
+    control: 'select',
+    description:
+      'Show every pit stop, only compound changes, or just the latest tire.',
+    options: [
+      { value: 'current', label: 'Latest only' },
+      { value: 'all', label: 'All pit stops' },
+      { value: 'changes', label: 'Changes only' },
+    ],
+  },
+  'compound.iconStyle': {
+    type: 'enum',
+    label: 'Tire Icon',
+    options: [
+      { value: 'original', label: 'Original tire' },
+      { value: 'ring', label: 'Colored ring' },
+      { value: 'letter', label: 'Ring with letter' },
+    ],
+  },
+  'compound.showPitCount': {
+    type: 'boolean',
+    label: 'Show Pit Stop Count',
+    description:
+      'Count completed stops, including stops on the same compound. Drive-throughs are excluded.',
+  },
+} as const;
+
 export const timeFormatOptions = [
   { value: 'full', label: '1:42.123' },
   { value: 'mixed', label: '1:42.1' },

@@ -1,12 +1,34 @@
 import { app, ipcMain } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
-import { FuelDatabase } from '../storage/fuelDatabase';
+import { getActiveSimulator } from './iracingSdk/setup';
+import { isLiveHistorySource } from './iracingSdk/telemetrySource';
+import { getCommunityConsumption } from '../storage/pitTimingCatalogue';
+import type { FuelDatabase } from '../storage/fuelDatabase';
 import type { FuelLapData } from '@irdashies/types';
 import logger from '../logger';
 
-export const setupFuelCalculatorBridge = () => {
-  const fuelDb = new FuelDatabase();
+export const setupFuelCalculatorBridge = (
+  fuelDb: FuelDatabase,
+  isReplayFile: () => boolean
+) => {
+  const liveSimulator = () =>
+    isLiveHistorySource() && !isReplayFile() ? getActiveSimulator() : undefined;
+  ipcMain.handle(
+    'fuel:getCommunityConsumption',
+    (_, track: unknown, car: unknown) => {
+      const sim = liveSimulator();
+      if (
+        !sim ||
+        (typeof track !== 'string' && typeof track !== 'number') ||
+        typeof car !== 'string' ||
+        !track ||
+        !car
+      )
+        return;
+      return getCommunityConsumption(sim, String(track) + ':' + car);
+    }
+  );
 
   ipcMain.handle(
     'fuel:getHistoricalLaps',
@@ -24,7 +46,7 @@ export const setupFuelCalculatorBridge = () => {
       logger.info(
         `[Main] Saving lap ${lap.lapNumber} for ${carName} at track ${trackId}`
       );
-      return fuelDb.saveLap(trackId, carName, lap);
+      return fuelDb.saveLap(trackId, carName, lap, liveSimulator());
     }
   );
 

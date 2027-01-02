@@ -37,6 +37,7 @@ const simulatorMock = vi.hoisted(() => ({
 }));
 
 vi.mock('@irdashies/context', () => ({
+  useLeagueView: () => undefined,
   useLapTimesStoreUpdater: vi.fn(),
   useDashboard: () => ({ currentDashboard: dashboardMock.current }),
   // Read by GantrySessionDataProvider for the lap graph; unused here.

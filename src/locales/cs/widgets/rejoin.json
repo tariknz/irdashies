@@ -1,0 +1,22 @@
+{
+  "carsInGap.caution_one": "Pozor · {{count}} auto",
+  "carsInGap.caution_few": "Pozor · {{count}} auta",
+  "carsInGap.caution_other": "Pozor · {{count}} aut",
+  "carsInGap.hold_one": "Čekej · {{count}} auto",
+  "carsInGap.hold_few": "Čekej · {{count}} auta",
+  "carsInGap.hold_other": "Čekej · {{count}} aut",
+  "gap": "odstup {{seconds}}s",
+  "manifest.careGap.description": "Odstup od auta za tebou, při kterém je při návratu potřeba opatrnost. Poznámka: volno se ukáže, když je další auto nad tímto odstupem",
+  "manifest.careGap.label": "Odstup pro opatrnost",
+  "manifest.displayMode.label": "Režim zobrazení",
+  "manifest.displayMode.options.classic.label": "Klasické",
+  "manifest.displayMode.options.closing-bar.label": "Pruh přibližování",
+  "manifest.showAtSpeed.description": "Zobrazit widget návratu, když jedeš touto rychlostí nebo pomaleji",
+  "manifest.showAtSpeed.label": "Zobrazit do rychlosti",
+  "manifest.stopGap.description": "Odstup od auta za tebou, při kterém není bezpečné se vrátit",
+  "manifest.stopGap.label": "Odstup pro čekání",
+  "settings.page.description": "Nastavení widgetu Návrat na trať. Poznámka: widget se automaticky skryje, když jsi v garáži, na stání v boxech nebo v boxové uličce.",
+  "settings.page.title": "Návrat na trať",
+  "state.clear": "Volno",
+  "state.hold": "Čekej"
+}

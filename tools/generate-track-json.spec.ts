@@ -39,7 +39,7 @@ beforeAll(async () => {
   );
   const assetDirectory = path.join(directory, 'asset-data');
   await fs.mkdir(assetDirectory);
-  const ids = [1, 219, 242, 599];
+  const ids = [1, 127, 219, 242, 599];
   await fs.writeFile(
     path.join(assetDirectory, 'track-info.json'),
     JSON.stringify(
@@ -68,6 +68,7 @@ beforeAll(async () => {
   }
   // Use actual checked-in overrides, with deliberately different downloaded SVGs.
   for (const [id, file] of [
+    [127, 'pit-road.json'],
     [242, 'active.svg'],
     [599, 'turns.svg'],
     [219, 'start-point.json'],
@@ -143,12 +144,20 @@ describe('track-generation entry points', () => {
     expect(await fs.readdir(tracks)).toEqual(['by-id']);
     expect((await fs.readdir(path.join(tracks, 'by-id'))).sort()).toEqual([
       '1.json',
+      '127.json',
       '219.json',
       '242.json',
       '599.json',
     ]);
     expect(drawings['1'].active.inside).toBe(basePath);
     expect(drawings['1'].active.totalLength).toBe(400);
+  });
+
+  it('includes only calibrated pit roads and reproduces the bundled route', async () => {
+    const { default: atlanta } =
+      await import('../src/frontend/domain/track/tracks/by-id/127.json');
+    expect(drawings['127'].pitRoad).toEqual(atlanta.pitRoad);
+    expect(drawings['1'].pitRoad).toBeUndefined();
   });
 
   it('uses an active SVG override instead of the downloaded path', () => {

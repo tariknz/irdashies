@@ -1,6 +1,9 @@
 import { render } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { LmuRatingBadge, lmuRankLabel } from './LmuRatingBadge';
+import { windowLanguage } from '../../../i18n/windowLanguage';
+
+const t = windowLanguage.getSnapshot().translator('common');
 
 /**
  * What an LMU driver's ranks actually look like in a standings row.
@@ -12,22 +15,22 @@ import { LmuRatingBadge, lmuRankLabel } from './LmuRatingBadge';
  */
 describe('lmuRankLabel', () => {
   it('abbreviates a tiered rank to its initial and tier', () => {
-    expect(lmuRankLabel('Bronze', 3)).toBe('B3');
-    expect(lmuRankLabel('Silver', 2)).toBe('S2');
-    expect(lmuRankLabel('Gold', 1)).toBe('G1');
-    expect(lmuRankLabel('Platinum', 3)).toBe('P3');
+    expect(lmuRankLabel('Bronze', 3, t)).toBe('B3');
+    expect(lmuRankLabel('Silver', 2, t)).toBe('S2');
+    expect(lmuRankLabel('Gold', 1, t)).toBe('G1');
+    expect(lmuRankLabel('Platinum', 3, t)).toBe('P3');
   });
 
   it('spells Pro out, since it has no tier', () => {
-    expect(lmuRankLabel('Pro')).toBe('PRO');
+    expect(lmuRankLabel('Pro', undefined, t)).toBe('PRO');
     // A tier alongside Pro is ignored rather than printed.
-    expect(lmuRankLabel('Pro', 2)).toBe('PRO');
+    expect(lmuRankLabel('Pro', 2, t)).toBe('PRO');
   });
 
   it('falls back to the bare initial when the tier is missing', () => {
     // Better than printing a zero, which would read as a real tier.
-    expect(lmuRankLabel('Bronze')).toBe('B');
-    expect(lmuRankLabel('Silver', 0)).toBe('S');
+    expect(lmuRankLabel('Bronze', undefined, t)).toBe('B');
+    expect(lmuRankLabel('Silver', 0, t)).toBe('S');
   });
 });
 

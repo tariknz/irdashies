@@ -1,0 +1,20 @@
+{
+  "bands": "Wewn. · Środek · Zewn.",
+  "corner.frontLeft.short": "LP",
+  "corner.frontRight.short": "PP",
+  "corner.rearLeft.short": "LT",
+  "corner.rearRight.short": "PT",
+  "settings.coldBelow.description": "Temperatura w °C. Zmiana jednostek wyświetlania nie zmienia progów.",
+  "settings.coldBelow.title": "Zimne poniżej",
+  "settings.hotAbove.title": "Gorące powyżej",
+  "settings.replaceBelow.title": "Wymień przy lub poniżej",
+  "settings.temperatureBands.title": "Zakresy temperatur",
+  "settings.treadBands.title": "Zakresy bieżnika",
+  "settings.useFahrenheit": "Używaj stopni Fahrenheita",
+  "settings.usePsi": "Używaj PSI",
+  "settings.wornBelow.description": "Pozostały procent bieżnika.",
+  "settings.wornBelow.title": "Zużyte przy lub poniżej",
+  "state.live": "Na żywo",
+  "state.pitSnapshot": "Stan z pit stopu",
+  "title": "Opony"
+}

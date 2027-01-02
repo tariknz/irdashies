@@ -95,8 +95,57 @@ export interface Incident {
   type: IncidentType;
   lapDistPct: number;
   timestamp: number;
+  /** First observed session time of a pit visit, before its detection delay. */
+  startedAt?: number;
   debug?: IncidentDebugSnapshot;
 }
+
+// Match the start of a sustained condition, keeping detection time for display.
+// Older pit archives only recorded the configured delay, not the observed start.
+function conditionStart(incident: Incident): number | undefined {
+  if (Number.isFinite(incident.startedAt)) return incident.startedAt;
+  const debug = incident.debug;
+  if (!debug) return undefined;
+  const elapsed =
+    debug.trigger === 'pit-entry'
+      ? debug.thresholds?.pitEntryDurationSeconds
+      : debug.trigger === 'off-track'
+        ? debug.carStateAtDetection?.offTrackForSeconds
+        : debug.trigger === 'sustained-slow'
+          ? debug.carStateAtDetection?.slowForSeconds
+          : undefined;
+  return elapsed !== undefined && Number.isFinite(elapsed) && elapsed >= 0
+    ? incident.sessionTime - elapsed
+    : undefined;
+}
+
+export const isSameIncident = (a: Incident, b: Incident): boolean => {
+  if (
+    a.sessionNum !== b.sessionNum ||
+    a.carIdx !== b.carIdx ||
+    a.type !== b.type
+  )
+    return false;
+  const startA = conditionStart(a);
+  const startB = conditionStart(b);
+  if (startA !== undefined && startB !== undefined)
+    // At 16x, adjacent 60 Hz samples span about 267 ms of replay time.
+    // Compare detection times too so distinct sustained conditions survive.
+    return (
+      Math.abs(startA - startB) < 1 / 60 ||
+      (Math.abs(startA - startB) <= 16 / 60 &&
+        (Math.abs(a.sessionTime - b.sessionTime) <= 16 / 60 ||
+          // Speed averaging can delay detection across passes even though
+          // the same slow period started within one sample on both passes.
+          (a.debug?.trigger === 'sustained-slow' &&
+            b.debug?.trigger === 'sustained-slow' &&
+            Math.max(startA, startB) < Math.min(a.sessionTime, b.sessionTime))))
+    );
+  return (
+    Math.abs(a.sessionTime - b.sessionTime) <
+    INCIDENT_THRESHOLD_BOUNDS.cooldownSeconds.min
+  );
+};
 
 /** Which sessions the incident feed shows: every one, the live one, or one by number. */
 export type IncidentSessionFilter = 'all' | 'current' | number;
@@ -138,8 +187,18 @@ export interface CarIncidentState {
    * Duration is measured against these rather than counting frames.
    */
   slowSinceSessionTime: number | null;
+  /** Keep a rolling slowdown separate from the absolute stop/tow debounce. */
+  relativeSlow: boolean;
+  crashActive: boolean;
+  recoverySince: number | null;
+  /** A gradual stop is pending only once it has met the slow debounce. */
+  towCheck: 'braking' | 'pending' | null;
+  /** Most recent observed excursion, independent of notification cooldowns. */
+  lastOffTrackTime: number | null;
   offTrackSinceSessionTime: number | null;
   onPitRoadSinceSessionTime: number | null;
+  /** A first position jump needs a stall at the same location to confirm a tow. */
+  unconfirmedPitJump: boolean;
   /**
    * Latches so a sustained condition reports once per occurrence rather than
    * once per cooldown window. Cleared when the condition ends, and set during
@@ -149,6 +208,11 @@ export interface CarIncidentState {
   pitEntryReported: boolean;
   offTrackReported: boolean;
   slowReported: boolean;
+  /** LMU only: the latest contact seen, and the latest hard enough to matter. */
+  lmuContactSeen?: number;
+  lmuContactTime?: number;
+  /** LMU only: outstanding penalties last seen. */
+  lmuPenalties?: number;
   /** Last incident time by type, in telemetry session seconds. */
   lastIncidentTime: Record<string, number>;
   hasPrevFrame: boolean;
@@ -172,8 +236,19 @@ export interface RaceControlBridge {
   replayIncident: (incident: Incident, seconds: number) => Promise<void>;
   /** Jumps the replay to a pit stop, always on the Far Chase camera. */
   replayPitStop: (stop: PitStopReplayTarget, seconds: number) => Promise<void>;
-  /** Points the sim's camera at a car, without moving the replay position. */
+  /**
+   * Points the sim's camera at a car, keeping the current camera group and
+   * replay position.
+   */
   focusDriver: (carNumber: string) => Promise<void>;
+  /**
+   * Switches the sim to a camera group from the session's CameraInfo, keeping
+   * the car the camera is pointed at.
+   */
+  gridCommand?: (
+    command: import('./gridPlayback').GridCommand
+  ) => Promise<void>;
+  switchCamera: (groupNum: number) => Promise<void>;
   clearIncidents: () => Promise<void>;
   /** Resolves false when the Gantry widget is disabled and nothing opened. */
   showGantryWindow: () => Promise<boolean>;

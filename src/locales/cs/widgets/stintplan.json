@@ -1,0 +1,22 @@
+{
+  "availabilityWarning_one": "{{count}} upozornění na dostupnost",
+  "availabilityWarning_few": "{{count}} upozornění na dostupnost",
+  "availabilityWarning_other": "{{count}} upozornění na dostupnost",
+  "clash_one": "{{count}} kolize s dostupností jezdců",
+  "clash_few": "{{count}} kolize s dostupností jezdců",
+  "clash_other": "{{count}} kolizí s dostupností jezdců",
+  "fuel.actual": "Skutečnost",
+  "fuel.litresPerLap": "L/kolo",
+  "fuel.target": "Cíl",
+  "manifest.background.opacity.label": "Krytí pozadí",
+  "manifest.showElapsedTime.description": "Zobrazit vedle místního času čas závodu, například 01:42 (+12:42).",
+  "manifest.showElapsedTime.label": "Zobrazit uplynulý čas závodu",
+  "manifest.showFuel.description": "Porovnat plánované palivo na kolo s naměřenou hodnotou. Skryto, když palivo týmového auta není vidět.",
+  "manifest.showFuel.label": "Zobrazit cíl paliva",
+  "manifest.showNextDriver.description": "Zobrazit, kdo jede další a kdy jeho stint začíná.",
+  "manifest.showNextDriver.label": "Zobrazit dalšího jezdce",
+  "settings.page.description": "Jak si tvé auto stojí proti plánu závodu: stint, kolo do boxů, cíl paliva, kdo jede další a jak daleko od plánu jsi. Vyžaduje plán závodu z Nástroje, Plán závodu.",
+  "settings.page.title": "Plán stintů",
+  "state.raceFinished": "Závod skončil",
+  "state.waitingGreenFlag": "Čeká se na zelenou vlajku"
+}

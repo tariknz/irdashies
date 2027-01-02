@@ -34,10 +34,17 @@ import {
   getOrCreateDefaultDashboardForProfile,
   withDashboardDefaults,
 } from '../../storage/dashboards';
-import { writeData } from '../../storage/storage';
+import { writeDataAsync } from '../../storage/storage';
+import { storageErrorCode } from '../../storage/storageStatus';
+import {
+  getWheelImageAsDataUrl,
+  saveWheelImage,
+} from '../../storage/wheelImages';
 import { OverlayManager } from '../../overlayManager';
 import { loadSimWidgetSupport } from '../../storage/simWidgetSupport';
 import {
+  getPitTimingSharing,
+  setPitTimingSharing,
   getAnalyticsOptOut as getAnalyticsOptOutStorage,
   setAnalyticsOptOut as setAnalyticsOptOutStorage,
 } from '../../storage/analytics';
@@ -57,6 +64,7 @@ import {
 } from '@irdashies/types';
 import { Analytics } from '../../analytics';
 import logger from '../../logger';
+import { mainText } from '../../i18n/mainLanguage';
 
 const PROFILE_TRIGGER_KEYS: ProfileTriggerKey[] = [
   ...SESSION_PROFILE_KEYS,
@@ -115,9 +123,36 @@ const getEditableDriverTagSettings = () =>
 const dashboardUpdateCallbacks = new Set<DashboardUpdateListener>();
 const demoModeCallbacks = new Set<(isDemoMode: boolean) => void>();
 
-/**
- * Main dashboard bridge instance exposed to component server
- */
+async function persistDashboard(
+  id: string,
+  dashboard: DashboardLayout,
+  saveId?: string,
+  layoutOnly = false
+) {
+  try {
+    if (layoutOnly) {
+      await writeDataAsync('dashboards', {
+        ...listDashboards(),
+        [id]: dashboard,
+      });
+      return dashboard;
+    }
+    return await saveDashboard(id, dashboard, saveId, writeDataAsync);
+  } catch (error) {
+    logger.error('Failed to persist dashboard settings', {
+      code: storageErrorCode(error),
+    });
+  }
+}
+
+function isLatestSave(
+  id: string,
+  saved: DashboardLayout | undefined
+): saved is DashboardLayout {
+  return !!saved && getDashboard(id) === saved;
+}
+
+/** Main dashboard bridge instance exposed to component server. */
 export const dashboardBridge: DashboardBridge = {
   onEditModeToggled: () => {
     // Not used by component server, but required by interface
@@ -130,15 +165,19 @@ export const dashboardBridge: DashboardBridge = {
   reloadDashboard: () => {
     // Not used by component server
   },
-  saveDashboard: (
+  saveDashboard: async (
     dashboard: DashboardLayout,
     options?: SaveDashboardOptions
   ) => {
     const targetProfileId = options?.profileId || getCurrentProfileId();
     const saveId = readSaveId(options);
-    saveDashboard(targetProfileId, dashboard, saveId);
-    const savedDashboard =
-      getDashboard(targetProfileId) ?? withDashboardDefaults(dashboard);
+    const savedDashboard = await persistDashboard(
+      targetProfileId,
+      dashboard,
+      saveId
+    );
+    // Browser and OBS clients can pin a profile independently of Electron.
+    if (!isLatestSave(targetProfileId, savedDashboard)) return;
     if (dashboardUpdateCallbacks.size > 0) {
       dashboardUpdateCallbacks.forEach((callback) => {
         try {
@@ -235,6 +274,8 @@ export const dashboardBridge: DashboardBridge = {
   getPlayerIconImageAsDataUrl: (imagePath: string) => {
     return getPlayerIconImageAsDataUrl(imagePath);
   },
+  saveWheelImage,
+  getWheelImageAsDataUrl,
   exportDashboardToFile: async () => false,
   importDashboardFromFile: async () => null,
   openLogFolder: async () => undefined,
@@ -333,7 +374,11 @@ export async function publishDashboardUpdates(
   });
   ipcMain.on(
     'saveDashboard',
-    (_, savedDashboard: DashboardLayout, options?: SaveDashboardOptions) => {
+    async (
+      _,
+      savedDashboard: DashboardLayout,
+      options?: SaveDashboardOptions
+    ) => {
       const currentProfileId = getCurrentProfileId();
       if (
         options?.profileId !== undefined &&
@@ -351,12 +396,18 @@ export async function publishDashboardUpdates(
         ? withDashboardDefaults(savedDashboard)
         : savedDashboard;
       const saveId = readSaveId(options);
-      // For layout-only changes (drag/resize), skip the window refresh
+      const saved = await persistDashboard(
+        currentProfileId,
+        dashboard,
+        saveId,
+        options?.skipWindowRefresh
+      );
+      if (
+        currentProfileId !== getCurrentProfileId() ||
+        !isLatestSave(currentProfileId, saved)
+      )
+        return;
       if (options?.skipWindowRefresh) {
-        // Save without emitting event to avoid window recreation
-        const existingDashboards = listDashboards();
-        existingDashboards[currentProfileId] = dashboard;
-        writeData('dashboards', existingDashboards);
         // Create windows for any new displays the widget may have been dragged to
         overlayManager.ensureDisplayWindows(dashboard);
         overlayManager.publishMessage(
@@ -368,9 +419,8 @@ export async function publishDashboardUpdates(
         return;
       }
 
-      saveDashboard(currentProfileId, dashboard, saveId);
       if (options?.forceReload) {
-        overlayManager.forceRefreshOverlays(dashboard);
+        overlayManager.forceRefreshOverlays(saved);
       }
     }
   );
@@ -438,6 +488,12 @@ export async function publishDashboardUpdates(
       throw err;
     }
   });
+  ipcMain.handle('saveWheelImage', (_, bytes: unknown) =>
+    saveWheelImage(bytes)
+  );
+  ipcMain.handle('getWheelImageAsDataUrl', (_, filename: unknown) =>
+    getWheelImageAsDataUrl(filename)
+  );
 
   ipcMain.handle(
     'getPlayerIconImageAsDataUrl',
@@ -451,6 +507,17 @@ export async function publishDashboardUpdates(
     }
   );
   ipcMain.handle('getSimWidgetSupport', () => loadSimWidgetSupport());
+
+  ipcMain.handle(
+    'getPitTimingSharing',
+    ({ sender }) =>
+      overlayManager.isSettingsWebContents(sender) && getPitTimingSharing()
+  );
+  ipcMain.handle('setPitTimingSharing', ({ sender }, enabled: unknown) => {
+    if (!overlayManager.isSettingsWebContents(sender))
+      throw new Error('Only Settings can change pit timing sharing');
+    return setPitTimingSharing(enabled);
+  });
 
   ipcMain.handle('getAnalyticsOptOut', () => {
     return getAnalyticsOptOutStorage();
@@ -544,7 +611,7 @@ export async function publishDashboardUpdates(
     async (_, dashboard: DashboardLayout) => {
       const { dialog } = await import('electron');
       const { canceled, filePath } = await dialog.showSaveDialog({
-        title: 'Export Dashboard',
+        title: mainText()('dialog.exportDashboard.title'),
         defaultPath: 'dashboard.json',
         filters: [{ name: 'JSON', extensions: ['json'] }],
       });
@@ -576,9 +643,14 @@ export async function publishDashboardUpdates(
     }
 
     const { canceled, filePath } = await dialog.showSaveDialog({
-      title: 'Export Log File',
+      title: mainText()('dialog.exportLogFile.title'),
       defaultPath: 'irdashies.log',
-      filters: [{ name: 'Log Files', extensions: ['log', 'txt'] }],
+      filters: [
+        {
+          name: mainText()('dialog.filter.logFiles'),
+          extensions: ['log', 'txt'],
+        },
+      ],
     });
     if (canceled || !filePath) return false;
 
@@ -589,7 +661,7 @@ export async function publishDashboardUpdates(
   ipcMain.handle('importDashboardFromFile', async () => {
     const { dialog } = await import('electron');
     const { canceled, filePaths } = await dialog.showOpenDialog({
-      title: 'Import Dashboard',
+      title: mainText()('dialog.importDashboard.title'),
       filters: [{ name: 'JSON', extensions: ['json'] }],
       properties: ['openFile'],
     });

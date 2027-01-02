@@ -15,7 +15,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@irdashies/context', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@irdashies/context')>()),
-  useDashboard: () => ({ isDemoMode: false }),
   useRacePlanProgressSnapshot: () => mocks.snapshot,
   useRacePlanState: () => demoRacePlanState,
   useDriverUserId: () => DEMO_DRIVER_IDS[1],

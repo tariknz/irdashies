@@ -1,15 +1,13 @@
 import {
-  useDashboard,
   sessionBarSelectors,
   trackStateSelectors,
   useSessionBarSelector,
   useTrackStateSelector,
-  useSessionVisibility,
   useThrottledWeather,
   useActiveSimulator,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useTrackTemperature } from './hooks/useTrackTemperature';
-import { useWindDemoData } from '../../domain/weather/useWindDemoData';
 import { WeatherTemp } from './WeatherTemp/WeatherTemp';
 import { WeatherTrackWetness } from './WeatherTrackWetness/WeatherTrackWetness';
 import { WeatherTrackRubbered } from './WeatherTrackRubbered/WeatherTrackRubbered';
@@ -20,6 +18,7 @@ import { WeatherHumidity } from './WeatherHumidity/WeatherHumidity';
 import { WeatherPrecipitation } from './WeatherPrecipitation/WeatherPrecipitation';
 import { useMemo } from 'react';
 import { RoadHorizonIcon, ThermometerIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 
 type WeatherColumnId =
   | 'trackTemp'
@@ -31,11 +30,14 @@ type WeatherColumnId =
   | 'trackState';
 
 export const Weather = () => {
-  const { isDemoMode } = useDashboard();
+  const t = useT('widgets/weather');
   const settings = useWeatherSettings();
   const displayUnits = useSessionBarSelector(sessionBarSelectors.displayUnits);
   const isOnTrack = useTrackStateSelector(trackStateSelectors.isOnTrack);
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const visible = useWidgetVisibility(
+    settings?.sessionVisibility,
+    !settings?.showOnlyWhenOnTrack || !!isOnTrack
+  );
   // LMU simulates no wind: its wind vector is always zero, so the cell could
   // only ever show 0 with the arrow fixed on a headwind.
   const simulatesWind = useActiveSimulator() !== 'lmu';
@@ -59,9 +61,6 @@ export const Weather = () => {
   // Derived values
   const relativeWindDirection =
     (weather.windDirection ?? 0) - (weather.windYaw ?? 0);
-  const demoWind = useWindDemoData(isDemoMode, isMetric);
-  const windSpeedMs = demoWind?.speedMs ?? weather.windVelocity;
-  const windDirection = demoWind?.direction ?? relativeWindDirection;
 
   // Column ordering: depends ONLY on settings, NOT on telemetry data.
   // Settings change when the user edits config (very rare during a session).
@@ -128,7 +127,7 @@ export const Weather = () => {
         return (
           <WeatherTemp
             key={id}
-            title="Track"
+            title={t('temperature.track')}
             value={trackTemp}
             icon={RoadHorizonIcon}
             variant={componentVariant}
@@ -138,7 +137,7 @@ export const Weather = () => {
         return (
           <WeatherTemp
             key={id}
-            title="Air"
+            title={t('temperature.air')}
             value={airTemp}
             icon={ThermometerIcon}
             variant={componentVariant}
@@ -148,8 +147,8 @@ export const Weather = () => {
         return (
           <WindDirection
             key={id}
-            speedMs={windSpeedMs}
-            direction={windDirection}
+            speedMs={weather.windVelocity}
+            direction={relativeWindDirection}
             metric={isMetric}
             variant={componentVariant}
           />
@@ -189,11 +188,7 @@ export const Weather = () => {
     }
   };
 
-  if (settings?.showOnlyWhenOnTrack && !isOnTrack) {
-    return null;
-  }
-
-  if (!isSessionVisible) return <></>;
+  if (!visible) return null;
 
   return (
     <div

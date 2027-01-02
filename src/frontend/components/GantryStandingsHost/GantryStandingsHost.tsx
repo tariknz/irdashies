@@ -9,9 +9,9 @@ import {
 } from '@irdashies/context';
 import {
   StandingsInteractionProvider,
-  StandingsSettingsProvider,
   useFocusDriver,
 } from '@irdashies/domain';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import {
   resolveGantryStandings,
@@ -20,6 +20,7 @@ import {
   type ResolvedGantryStandings,
   type StandingsWidgetSettings,
 } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { getWidget } from '../../WidgetIndex';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
 import { ErrorBoundary } from '../ErrorBoundary/ErrorBoundary';
@@ -70,12 +71,17 @@ const StandingsUpdaters = ({ config }: { config: StandingsConfig }) => {
   return null;
 };
 
-const STANDINGS_ERROR = (
-  <div className="h-full flex flex-col items-center justify-center gap-2 p-3 text-center text-xs text-slate-400">
-    <WarningIcon size={18} className="text-slate-500" />
-    <p>The standings hit a problem. They will try again shortly.</p>
-  </div>
-);
+const StandingsError = () => {
+  const t = useT('widgets/gantry');
+  return (
+    <div className="h-full flex flex-col items-center justify-center gap-2 p-3 text-center text-xs text-slate-400">
+      <WarningIcon size={18} className="text-slate-500" />
+      <p>{t('standingsHost.failed')}</p>
+    </div>
+  );
+};
+
+const STANDINGS_ERROR = <StandingsError />;
 
 interface GantryStandingsHostProps {
   widget: DashboardWidget;
@@ -90,6 +96,7 @@ interface GantryStandingsHostProps {
  */
 export const GantryStandingsHost = memo(
   ({ widget, source, followedCarIdx }: GantryStandingsHostProps) => {
+    const t = useT('widgets/gantry');
     const { running } = useRunningState();
     const { holding } = useSessionHold();
     const drivers = useSessionDrivers();
@@ -102,6 +109,13 @@ export const GantryStandingsHost = memo(
           source
         ),
       [widget.config, source]
+    );
+    const renderedWidget = useMemo(
+      () => ({
+        ...widget,
+        config: config as unknown as Record<string, unknown>,
+      }),
+      [widget, config]
     );
 
     const handleSelectCar = useCallback(
@@ -136,8 +150,8 @@ export const GantryStandingsHost = memo(
           {running || holding ? (
             <>
               <StandingsUpdaters config={config} />
-              <WidgetScale scale={widget.scale}>
-                <StandingsSettingsProvider config={config}>
+              <WidgetScale scale={widget.scale} corners={widget.corners}>
+                <WidgetInstanceProvider widget={renderedWidget}>
                   <StandingsInteractionProvider value={interaction}>
                     <div className="h-full overflow-y-auto">
                       {/* No fixed height here, so the table takes its own and
@@ -147,12 +161,12 @@ export const GantryStandingsHost = memo(
                       </div>
                     </div>
                   </StandingsInteractionProvider>
-                </StandingsSettingsProvider>
+                </WidgetInstanceProvider>
               </WidgetScale>
             </>
           ) : (
             <div className="h-full flex items-center justify-center p-3 text-xs text-slate-400">
-              Waiting for iRacing.
+              {t('dock.waitingForIRacing')}
             </div>
           )}
         </WidgetRuntimeProvider>

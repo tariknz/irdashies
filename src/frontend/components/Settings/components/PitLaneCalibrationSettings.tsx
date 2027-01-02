@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CurrentTrackPitLaneInfo, PitLaneBridge } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { SettingsSection } from './SettingSection';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -10,6 +11,7 @@ interface PitLaneCalibrationSettingsProps {
 export const PitLaneCalibrationSettings = ({
   bridge = window.pitLaneBridge,
 }: PitLaneCalibrationSettingsProps) => {
+  const t = useT('widgets/pitlanehelper');
   const [track, setTrack] = useState<CurrentTrackPitLaneInfo | null>(null);
   const [confirmTrack, setConfirmTrack] =
     useState<CurrentTrackPitLaneInfo | null>(null);
@@ -51,9 +53,7 @@ export const PitLaneCalibrationSettings = ({
         if (active) {
           setTrack(null);
           setLoading(false);
-          setReadError(
-            'Could not read the current track. Try again when the simulator is connected.'
-          );
+          setReadError(t('settings.calibration.couldNotReadTrack'));
         }
       }
     };
@@ -63,7 +63,7 @@ export const PitLaneCalibrationSettings = ({
       active = false;
       clearInterval(timer);
     };
-  }, [bridge, applyTrackInfo]);
+  }, [bridge, applyTrackInfo, t]);
 
   const reset = async () => {
     if (!bridge || !confirmTrack || busy) return;
@@ -83,22 +83,18 @@ export const PitLaneCalibrationSettings = ({
       if (currentTrackId.current === selected.trackId) {
         feedbackTrackId.current = selected.trackId;
         setMessage(
-          `Calibration reset for ${selected.trackName}. Pit entry and exit will be learned again as cars use the pit lane.`
+          t('settings.calibration.resetDone', { track: selected.trackName })
         );
       }
       try {
         applyTrackInfo(await bridge.getCurrentTrackPitLaneInfo());
       } catch {
-        setReadError(
-          'Calibration was reset, but the current track status could not be refreshed.'
-        );
+        setReadError(t('settings.calibration.resetDoneNoStatus'));
       }
     } catch {
       if (currentTrackId.current === selected.trackId) {
         feedbackTrackId.current = selected.trackId;
-        setError(
-          'Could not reset calibration. Check that the same track is still connected, then try again.'
-        );
+        setError(t('settings.calibration.resetFailed'));
       }
     } finally {
       setPendingAction(null);
@@ -121,29 +117,23 @@ export const PitLaneCalibrationSettings = ({
         setTrack((current) =>
           current ? { ...current, learningPaused: false } : current
         );
-        setMessage(
-          'Calibration file reloaded. Saved edits are now applied to the overlays.'
-        );
+        setMessage(t('settings.calibration.reloaded'));
         try {
           applyTrackInfo((await bridge?.getCurrentTrackPitLaneInfo()) ?? null);
         } catch {
-          setReadError(
-            'Calibration was reloaded, but the current track status could not be refreshed.'
-          );
+          setReadError(t('settings.calibration.reloadedNoStatus'));
         }
       } else {
         setTrack((current) =>
           current ? { ...current, learningPaused: true } : current
         );
-        setMessage(
-          'Opened pitLaneData.json. Save your changes, then choose Reload file. Automatic learning stays paused until a valid reload.'
-        );
+        setMessage(t('settings.calibration.opened'));
       }
     } catch {
       setError(
         action === 'open'
-          ? 'Could not open the calibration file. Check your default application for JSON files, then try again.'
-          : 'Could not reload the calibration file. Check the JSON, track IDs, and pitEntryPct/pitExitPct values (0 to 1 or null), then try again.'
+          ? t('settings.calibration.openFailed')
+          : t('settings.calibration.reloadFailed')
       );
     } finally {
       setPendingAction(null);
@@ -151,21 +141,24 @@ export const PitLaneCalibrationSettings = ({
   };
 
   const explanation = loading
-    ? 'Checking the current track…'
+    ? t('settings.calibration.checkingTrack')
     : !track
-      ? 'Connect to a simulator session to reset calibration for the current track.'
+      ? t('settings.calibration.notConnected')
       : track.learningPaused
-        ? 'Automatic learning is paused while editing. Save changes, then Reload file to resume learning and enable Reset.'
+        ? t('settings.calibration.learningPaused')
         : !track.hasCalibration
-          ? 'No learned calibration for this track. Pit entry and exit are learned as cars use the pit lane.'
-          : 'Clear learned pit entry and exit positions for this track. Other tracks are kept.';
+          ? t('settings.calibration.noCalibration')
+          : t('settings.calibration.resetHint');
 
   return (
-    <SettingsSection title="Pit Lane Calibration">
+    <SettingsSection title={t('settings.calibration.title')}>
+      <p className="text-sm text-slate-400">
+        {t('settings.calibration.intro')}
+      </p>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-52">
           <h4 className="text-md font-medium text-slate-300">
-            {track?.trackName ?? 'Current track unavailable'}
+            {track?.trackName ?? t('settings.calibration.trackUnavailable')}
           </h4>
           <p className="mt-1 text-sm text-slate-500">{explanation}</p>
         </div>
@@ -177,18 +170,18 @@ export const PitLaneCalibrationSettings = ({
           onClick={() => setConfirmTrack(track)}
           className="settings-button shrink-0"
         >
-          {pendingAction === 'reset' ? 'Resetting…' : 'Reset calibration'}
+          {pendingAction === 'reset'
+            ? t('settings.calibration.resetting')
+            : t('settings.calibration.reset')}
         </button>
       </div>
       {(bridge?.openPitLaneDataFile || bridge?.reloadPitLaneDataFile) && (
         <div className="mt-4 border-t border-slate-700/50 pt-4">
           <h4 className="text-md font-medium text-slate-300">
-            Calibration file
+            {t('settings.calibration.file.title')}
           </h4>
           <p className="mt-1 text-sm text-slate-500">
-            View or edit pitLaneData.json. Positions are lap fractions from 0 to
-            1, or null. Opening pauses automatic learning. Save changes, then
-            Reload file to apply them and resume learning.
+            {t('settings.calibration.file.description')}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {bridge.openPitLaneDataFile && (
@@ -199,8 +192,8 @@ export const PitLaneCalibrationSettings = ({
                 className="settings-button"
               >
                 {pendingAction === 'open'
-                  ? 'Opening…'
-                  : 'Open calibration file'}
+                  ? t('settings.calibration.file.opening')
+                  : t('settings.calibration.file.open')}
               </button>
             )}
             {bridge.reloadPitLaneDataFile && (
@@ -210,7 +203,9 @@ export const PitLaneCalibrationSettings = ({
                 onClick={() => void editFile('reload')}
                 className="settings-button"
               >
-                {pendingAction === 'reload' ? 'Reloading…' : 'Reload file'}
+                {pendingAction === 'reload'
+                  ? t('settings.calibration.file.reloading')
+                  : t('settings.calibration.file.reload')}
               </button>
             )}
           </div>
@@ -233,9 +228,15 @@ export const PitLaneCalibrationSettings = ({
       )}
       <ConfirmDialog
         isOpen={confirmTrack !== null}
-        title="Reset pit lane calibration?"
-        message={`Clear learned pit entry and exit positions for ${confirmTrack?.trackName ?? 'this track'}? The overlay will relearn them as cars use the pit lane.`}
-        confirmText="Reset calibration"
+        title={t('settings.calibration.confirmReset.title')}
+        message={
+          confirmTrack
+            ? t('settings.calibration.confirmReset.message', {
+                track: confirmTrack.trackName,
+              })
+            : t('settings.calibration.confirmReset.messageThisTrack')
+        }
+        confirmText={t('settings.calibration.reset')}
         onConfirm={() => void reset()}
         onCancel={() => setConfirmTrack(null)}
       />

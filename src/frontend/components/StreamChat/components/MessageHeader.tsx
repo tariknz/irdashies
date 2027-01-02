@@ -6,6 +6,7 @@ import {
   WrenchIcon,
   YoutubeLogoIcon,
 } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 import type { StreamChatBadge, StreamChatPlatform } from '@irdashies/types';
 
 export const PLATFORM_ICON_COLOR: Record<StreamChatPlatform, string> = {
@@ -41,16 +42,17 @@ const BADGE_COLOR: Record<StreamChatBadge['kind'], string> = {
 
 interface BadgeIconProps {
   badge: StreamChatBadge;
+  label: string | undefined;
   size: number;
 }
 
-const BadgeIcon = ({ badge, size }: BadgeIconProps) => {
+const BadgeIcon = ({ badge, label, size }: BadgeIconProps) => {
   if (badge.imageUrl) {
     return (
       <img
         src={badge.imageUrl}
-        alt={badge.label}
-        title={badge.label}
+        alt={label}
+        title={label}
         style={{
           height: size,
           width: size,
@@ -65,7 +67,7 @@ const BadgeIcon = ({ badge, size }: BadgeIconProps) => {
     size,
     weight: 'fill' as const,
     color: BADGE_COLOR[badge.kind],
-    'aria-label': badge.label,
+    'aria-label': label,
     style: {
       display: 'inline',
       verticalAlign: 'middle',
@@ -91,13 +93,17 @@ export const MessageHeader = ({
   showPlatformIcon,
   fontSize,
 }: MessageHeaderProps) => {
+  const t = useT('widgets/streamchat');
   const size = Math.round(fontSize * 1.1);
+  const badgeLabel = ({ kind, label }: StreamChatBadge) =>
+    label ?? (kind === 'other' ? undefined : t(`badge.${kind}`));
   return (
     <>
       {showPlatformIcon && <PlatformIcon platform={platform} size={size} />}
       {badges?.map((badge) => (
         <BadgeIcon
           key={`${badge.kind}-${badge.label}`}
+          label={badgeLabel(badge)}
           badge={badge}
           size={size}
         />

@@ -6,6 +6,7 @@ import type {
 } from '@irdashies/types';
 import { EMPTY_SESSION_TIMING } from '../../types/channels/channel';
 import { SessionState } from '../../types/irSdk/enums';
+import { simSessionOf } from '../league/simSession';
 import type { TelemetryProcessor } from './TelemetryProcessor';
 
 const UPDATE_INTERVAL_SECONDS = 0.2;
@@ -45,7 +46,7 @@ export class SessionTimingProcessor implements TelemetryProcessor<SessionTimingS
   constructor(private readonly lapTimes: () => readonly number[] = () => []) {}
 
   init(session: Session): void {
-    this.session = session;
+    this.session = simSessionOf(session);
     const carIdx = session.DriverInfo?.DriverCarIdx;
     this.driverCarIdx =
       typeof carIdx === 'number' && carIdx >= 0 ? carIdx : null;
@@ -89,7 +90,12 @@ export class SessionTimingProcessor implements TelemetryProcessor<SessionTimingS
         ? rawElapsed
         : null;
     const laps = numberArray(frame, 'CarIdxLap');
-    const positions = numberArray(frame, 'CarIdxPosition');
+    const positions = numberArray(
+      frame,
+      frame.LeagueSimCarIdxPosition
+        ? 'LeagueSimCarIdxPosition'
+        : 'CarIdxPosition'
+    );
     const lapDistPcts = numberArray(frame, 'CarIdxLapDistPct');
     const currentLap = finiteAt(laps, focusCarIdx);
     let leaderCarIdx = -1;
@@ -293,9 +299,10 @@ export class SessionTimingProcessor implements TelemetryProcessor<SessionTimingS
     if (carIdx === null || carIdx < 0) return 0;
     const average = this.lapTimes()[carIdx] ?? 0;
     if (average > 0) return average;
-    const driver = this.session?.DriverInfo?.Drivers?.find(
-      (entry) => entry?.CarIdx === carIdx
-    );
+    const info = this.session?.DriverInfo;
+    const driver =
+      info?.Drivers?.find((entry) => entry?.CarIdx === carIdx) ??
+      info?.LeagueHiddenDrivers?.find((entry) => entry?.CarIdx === carIdx);
     const estimate = driver?.CarClassEstLapTime;
     return typeof estimate === 'number' && estimate > 1 ? estimate : 0;
   }

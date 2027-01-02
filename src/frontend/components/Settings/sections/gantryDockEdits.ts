@@ -94,10 +94,10 @@ export const removeDockPanel = (
 };
 
 /**
- * Deletes a fuel layout. A Gantry-only layout also takes its dock panels with
- * it; a panel on an overlay layout stays and says its layout was removed.
+ * Deletes a widget instance. A Gantry-only one also takes its dock panels with
+ * it; a panel on an overlay instance stays and says its layout was removed.
  */
-export const deleteFuelLayout = (
+export const deleteWidgetInstance = (
   dashboard: DashboardLayout,
   widgetId: string
 ): DashboardLayout => {

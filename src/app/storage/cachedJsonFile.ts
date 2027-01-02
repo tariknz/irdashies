@@ -9,17 +9,20 @@ export function openCachedJsonFile<T>(
   decode: (value: unknown) => T
 ) {
   let value = empty;
+  let readFailed = false;
   const ready = fsp
     .readFile(filePath, 'utf8')
     .then((text) => {
       value = decode(JSON.parse(text));
     })
     .catch((error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT') {
+        readFailed = code !== undefined;
         logger.warn(
           'Failed to load saved data',
           path.basename(filePath),
-          (error as NodeJS.ErrnoException).code ?? 'Invalid data'
+          code ?? 'Invalid data'
         );
       }
     });
@@ -27,6 +30,8 @@ export function openCachedJsonFile<T>(
   return {
     ready,
     get: () => value,
+    /** The file exists but could not be read, so what it holds is unknown. */
+    readFailed: () => readFailed,
     flush: () => pending,
     update(change: (current: T) => T) {
       const save = pending.then(async () => {

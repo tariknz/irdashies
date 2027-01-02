@@ -16,14 +16,16 @@ export function SortableList<T extends SortableItem>({
   onReorder,
   renderItem,
 }: SortableListProps<T>) {
-  const { getItemProps, displayItems } = useSortableList({
+  const { getItemProps, displayItems, dragging } = useSortableList({
     items,
     onReorder,
     getItemId: (item) => item.id,
   });
 
   return (
-    <div className="space-y-3">
+    <div
+      className={`relative [overflow-anchor:none] ${dragging ? '[&_[data-sortable-content]]:pointer-events-none' : ''}`}
+    >
       {displayItems.map((item) => renderItem(item, getItemProps(item)))}
     </div>
   );

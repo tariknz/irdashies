@@ -5,6 +5,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { useT } from '@irdashies/i18n';
 
 const KEY_STEP_PERCENT = 2;
 
@@ -34,6 +35,7 @@ export const PanelDivider = memo(
     onNudge,
     onReset,
   }: PanelDividerProps) => {
+    const t = useT('widgets/gantry');
     const pointerIdRef = useRef<number | null>(null);
     const startXRef = useRef(0);
 
@@ -105,7 +107,7 @@ export const PanelDivider = memo(
         onLostPointerCapture={endDrag}
         onKeyDown={handleKeyDown}
         onDoubleClick={onReset}
-        title="Drag to resize. Double-click to reset."
+        title={t('split.resize.tooltip')}
         className="settings-shell group flex-none w-3 flex items-center justify-center rounded-sm cursor-col-resize touch-none select-none outline-none focus-visible:outline-2 focus-visible:outline-accent-400"
       >
         <span

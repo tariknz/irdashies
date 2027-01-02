@@ -1,0 +1,13 @@
+{
+  "embed.title": "Tętno z HypeRate",
+  "sample.bpm": "BPM",
+  "sample.description": "Tylko przykład. Rzeczywisty wygląd pochodzi z HypeRate.",
+  "settings.page.description": "Pokazuje Twoje tętno na żywo przez HypeRate — bez klucza API.",
+  "settings.page.title": "Tętno",
+  "settings.sessionId.description": "Użyj kodu z końca linku udostępniania HypeRate, na przykład KiY.",
+  "settings.sessionId.label": "ID sesji",
+  "settings.sessionId.placeholder": "np. KiY",
+  "settings.widgetTheme.description": "Wklej link lub nazwę widgetu HypeRate. ID sesji zostanie uzupełnione automatycznie; zostaw puste, aby użyć domyślnego animowanego serca.",
+  "settings.widgetTheme.label": "Widget / motyw <1>(opcjonalnie)</1>",
+  "settings.widgetTheme.placeholder": "np. Bouncing_Heart_Widget"
+}

@@ -5,7 +5,7 @@ import {
   SessionProvider,
   StoryTelemetryProvider,
 } from '@irdashies/context';
-import { generateMockDataFromPath } from '../src/app/bridge/iracingSdk/mock-data/generateMockData';
+import { generateMockDataFromPath } from '../src/app/demo/generateMockData';
 import { mockDashboardBridge } from './mockDashboardBridge';
 import type { DashboardBridge, DashboardLayout } from '@irdashies/types';
 import { defaultDashboard } from '@irdashies/types';

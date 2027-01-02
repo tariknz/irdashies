@@ -12,16 +12,22 @@ import { SettingsSection } from '../components/SettingSection';
 import { SettingDivider } from '../components/SettingDivider';
 import { HIGHLIGHT_COLOR_PRESETS } from './GeneralSettings';
 import { SettingProps, settingPropFor } from '../components/SettingProp';
+import { useT } from '@irdashies/i18n';
 
 const SETTING_ID = 'blindspotmonitor';
 const SettingProp = settingPropFor(SETTING_ID);
 
 const defaultConfig = getWidgetDefaultConfig('blindspotmonitor');
 
-export const BlindSpotMonitorSettings = () => {
+export const BlindSpotMonitorSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
+  const t = useT('widgets/blindspotmonitor');
   const { currentDashboard } = useDashboard();
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as BlindSpotMonitorWidgetSettings | undefined;
   const settings: BlindSpotMonitorWidgetSettings = {
     enabled: savedSettings?.enabled ?? false,
@@ -37,15 +43,15 @@ export const BlindSpotMonitorSettings = () => {
   ]);
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
 
   return (
     <BaseSettingsSection
-      title="Blind Spot Monitor"
-      description="Configure settings for the blind spot monitor widget that displays visual indicators when cars are detected on your left or right side."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -60,28 +66,31 @@ export const BlindSpotMonitorSettings = () => {
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Display
+                {t('common:settingsPage.tab.display')}
               </TabButton>
               <TabButton
                 id="options"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Options
+                {t('common:settingsPage.tab.options')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
               {activeTab === 'display' && (
                 <>
-                  <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection
+                    title={t('common:settingsPage.display')}
+                    scaleWidgetId={widgetId}
+                  >
                     <SettingProp path="displayMode" />
 
                     {(settings.config.displayMode ?? 'standard') ===
@@ -93,7 +102,7 @@ export const BlindSpotMonitorSettings = () => {
                         <div className="flex items-center justify-between gap-4 py-2">
                           <div>
                             <p className="text-sm font-medium text-slate-200">
-                              Indicator Color
+                              {t('settings.indicatorColor')}
                             </p>
                           </div>
                           <div className="flex items-center gap-2">
@@ -119,7 +128,7 @@ export const BlindSpotMonitorSettings = () => {
                                 HIGHLIGHT_COLOR_PRESETS.entries()
                               ).map(([key, value]) => (
                                 <option key={key} value={key}>
-                                  {value}
+                                  {t(`common:color.${value.toLowerCase()}`)}
                                 </option>
                               ))}
                             </select>
@@ -139,7 +148,7 @@ export const BlindSpotMonitorSettings = () => {
                           <div className="flex items-center justify-between gap-4 py-2">
                             <div>
                               <p className="text-sm font-medium text-slate-200">
-                                Square Colour
+                                {t('settings.squareColour')}
                               </p>
                             </div>
                             <div className="flex items-center gap-2">
@@ -167,7 +176,7 @@ export const BlindSpotMonitorSettings = () => {
                                   HIGHLIGHT_COLOR_PRESETS.entries()
                                 ).map(([key, value]) => (
                                   <option key={key} value={key}>
-                                    {value}
+                                    {t(`common:color.${value.toLowerCase()}`)}
                                   </option>
                                 ))}
                               </select>
@@ -178,7 +187,7 @@ export const BlindSpotMonitorSettings = () => {
                           <>
                             <div className="flex items-center justify-between gap-4 py-2">
                               <p className="text-sm text-slate-400">
-                                1 car colour
+                                {t('settings.oneCarColour')}
                               </p>
                               <div className="flex items-center gap-2">
                                 <span
@@ -205,7 +214,7 @@ export const BlindSpotMonitorSettings = () => {
                                     HIGHLIGHT_COLOR_PRESETS.entries()
                                   ).map(([key, value]) => (
                                     <option key={key} value={key}>
-                                      {value}
+                                      {t(`common:color.${value.toLowerCase()}`)}
                                     </option>
                                   ))}
                                 </select>
@@ -213,7 +222,7 @@ export const BlindSpotMonitorSettings = () => {
                             </div>
                             <div className="flex items-center justify-between gap-4 py-2">
                               <p className="text-sm text-slate-400">
-                                2+ cars colour
+                                {t('settings.twoCarsColour')}
                               </p>
                               <div className="flex items-center gap-2">
                                 <span
@@ -240,7 +249,7 @@ export const BlindSpotMonitorSettings = () => {
                                     HIGHLIGHT_COLOR_PRESETS.entries()
                                   ).map(([key, value]) => (
                                     <option key={key} value={key}>
-                                      {value}
+                                      {t(`common:color.${value.toLowerCase()}`)}
                                     </option>
                                   ))}
                                 </select>
@@ -255,7 +264,7 @@ export const BlindSpotMonitorSettings = () => {
               )}
 
               {activeTab === 'options' && (
-                <SettingsSection title="Options">
+                <SettingsSection title={t('common:settingsPage.options')}>
                   <SettingProp path="distAhead" />
 
                   <SettingProp path="distBehind" />
@@ -263,7 +272,9 @@ export const BlindSpotMonitorSettings = () => {
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

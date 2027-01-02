@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { useDashboard, useSessionDrivers } from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
 import type { Driver, ExcludedCar } from '@irdashies/types';
 import { SettingsSection } from '../components/SettingSection';
 import {
@@ -44,12 +45,12 @@ const sessionCarModels = (
   );
 };
 
-const countLabel = (count: number | undefined) => {
-  if (!count) return 'not in this session';
-  return `${count} ${count === 1 ? 'car' : 'cars'} in this session`;
-};
-
 export const BroadcastExcludedCarsSettings = () => {
+  const t = useT('widgets/broadcast');
+  const countLabel = (count: number) =>
+    count
+      ? t('settings.excludedCars.inSession', { count })
+      : t('settings.excludedCars.notInSession');
   const { currentDashboard, onDashboardUpdated } = useDashboard();
   const drivers = useSessionDrivers();
   const towerConfig = currentDashboard?.widgets.find(
@@ -77,11 +78,9 @@ export const BroadcastExcludedCarsSettings = () => {
   };
 
   return (
-    <SettingsSection title="Excluded cars">
+    <SettingsSection title={t('settings.excludedCars.title')}>
       <p className="text-sm text-slate-400">
-        Hidden from the Tower, Ticker, Events and Podium, with every other
-        car&apos;s position renumbered. The Gantry lists them separately as
-        Excluded Cars.
+        {t('settings.excludedCars.description')}
       </p>
 
       {missing.length > 0 && (
@@ -94,7 +93,10 @@ export const BroadcastExcludedCarsSettings = () => {
               className="settings-button"
             >
               <PlusIcon size={16} />
-              Add {model.car.name} ({model.count})
+              {t('settings.excludedCars.add', {
+                name: model.car.name,
+                details: model.count,
+              })}
             </button>
           ))}
         </div>
@@ -102,7 +104,7 @@ export const BroadcastExcludedCarsSettings = () => {
 
       {excludedCars.length === 0 && (
         <p className="text-sm text-slate-400">
-          No cars excluded. Join a session to add its cars.
+          {t('settings.excludedCars.empty')}
         </p>
       )}
       {excludedCars.map((car) => (
@@ -116,7 +118,9 @@ export const BroadcastExcludedCarsSettings = () => {
           </span>
           <button
             type="button"
-            aria-label={`Remove ${car.name}`}
+            aria-label={t('settings.excludedCars.remove.ariaLabel', {
+              name: car.name,
+            })}
             onClick={() =>
               save(
                 excludedCars.filter(
@@ -127,7 +131,7 @@ export const BroadcastExcludedCarsSettings = () => {
             className="settings-button-danger"
           >
             <TrashIcon size={16} />
-            Remove
+            {t('common:action.remove')}
           </button>
         </div>
       ))}

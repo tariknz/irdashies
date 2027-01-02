@@ -1,4 +1,5 @@
 import { ReactNode, useContext, useState } from 'react';
+import { useInRouterContext } from 'react-router-dom';
 import { menuHasToggle } from '../menuItems';
 import { ToggleSwitch } from './ToggleSwitch';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -9,12 +10,16 @@ import {
   useSimWidgetSupport,
 } from '@irdashies/context';
 import {
-  widgetDisabledMessage,
-  widgetIncompatibleLabel,
+  widgetAllowsInstances,
+  SIMULATOR_LABELS,
+  type WidgetId,
 } from '@irdashies/types';
 import { SettingsPreviewContext } from '@irdashies/domain/widgetPreview/settingsPreviewContext';
 import { WidgetPreview } from './WidgetPreview';
 import { SettingsPreviewLayout } from './SettingsPreviewLayout';
+import { WidgetInstanceManager } from './WidgetInstanceManager';
+import { simDisabledText } from '../simSupportText';
+import { useT, WidgetLanguageOwner } from '@irdashies/i18n';
 
 const isConfigObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -80,6 +85,7 @@ export const BaseSettingsSection = <T,>({
   hidePositionReset = false,
   previewWidgetId: explicitPreviewWidgetId,
 }: BaseSettingsSectionProps<T>) => {
+  const t = useT('settings');
   const selectedWidgetId = useContext(SettingsPreviewContext);
   const previewWidgetId =
     explicitPreviewWidgetId ??
@@ -90,9 +96,11 @@ export const BaseSettingsSection = <T,>({
   // The running sim cannot show this widget. The toggle is greyed and the saved
   // setting is left untouched, so it returns as the user left it under a sim
   // that supports it.
-  const simDisabledReason = widgetDisabledMessage(
+  const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
+  const simDisabledReason = simDisabledText(
+    t,
     supportConfig,
-    widgetId,
+    savedWidget?.type ?? widgetId,
     simulator
   );
   // The settings menu already has this widget's switch; skip the duplicate.
@@ -101,12 +109,29 @@ export const BaseSettingsSection = <T,>({
     !simDisabledReason &&
     !!widgetId &&
     menuHasToggle(widgetId, currentDashboard?.widgets.map((w) => w.id) ?? []);
-  const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   // The Gantry renders its own layouts whatever their enabled flag says.
   const isGantryOnly = savedWidget?.placement === 'gantry';
-  const simIncompatibleLabel = simDisabledReason
-    ? widgetIncompatibleLabel(simulator)
-    : null;
+  const simIncompatibleLabel =
+    simDisabledReason && simulator
+      ? t('simSupport.notCompatible', {
+          simulator: SIMULATOR_LABELS[simulator],
+        })
+      : null;
+  const widgetType = savedWidget?.type ?? widgetId;
+  const isInstance = !!savedWidget && widgetType !== savedWidget.id;
+  const displayTitle = isInstance ? `${title} - ${widgetId}` : title;
+  const inRouter = useInRouterContext();
+  const instanceManager =
+    inRouter &&
+    Heading === 'h2' &&
+    widgetId &&
+    widgetType &&
+    widgetAllowsInstances(widgetType) ? (
+      <WidgetInstanceManager
+        widgetType={widgetType as WidgetId}
+        widgetId={widgetId}
+      />
+    ) : null;
 
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
@@ -196,7 +221,11 @@ export const BaseSettingsSection = <T,>({
     <>
       {children && (
         <div className="space-y-4">
-          {typeof children === 'function' ? children(updateWidget) : children}
+          {/* The page's own rows follow the widget's translation, so a widget
+              that is not translated keeps every row of its page in English. */}
+          <WidgetLanguageOwner value={widgetType}>
+            {typeof children === 'function' ? children(updateWidget) : children}
+          </WidgetLanguageOwner>
         </div>
       )}
       {!hidePositionReset && (
@@ -204,17 +233,17 @@ export const BaseSettingsSection = <T,>({
           <button
             type="button"
             onClick={handleResetPosition}
-            className="min-h-9 rounded-md border border-settings-boundary bg-slate-800 px-3 py-1.5 text-sm text-slate-200 transition-colors hover:border-accent-400"
+            className="settings-control-size rounded-md border border-settings-boundary bg-slate-800 text-sm text-slate-200 transition-colors hover:border-accent-400"
           >
-            Reset Position
+            {t('page.resetPosition.title')}
           </button>
         </div>
       )}
       <ConfirmDialog
         isOpen={showResetConfirm}
-        title="Reset Position"
-        message="This will reset the position for both the on-screen overlay and the browser/URL source version."
-        confirmText="Reset Position"
+        title={t('page.resetPosition.title')}
+        message={t('page.resetPosition.message')}
+        confirmText={t('page.resetPosition.title')}
         onConfirm={confirmResetPosition}
         onCancel={() => setShowResetConfirm(false)}
       />
@@ -236,11 +265,21 @@ export const BaseSettingsSection = <T,>({
               }
             >
               {title}
+              {isInstance && (
+                <>
+                  {' '}
+                  <span className="text-base font-normal italic">
+                    - {widgetId}
+                  </span>
+                </>
+              )}
             </Heading>
             <div className="flex flex-col items-end gap-0.5">
               {!menuToggles && !isGantryOnly && (
                 <ToggleSwitch
-                  ariaLabel={`Enable ${title}`}
+                  ariaLabel={t('page.enableWidget.ariaLabel', {
+                    widget: displayTitle,
+                  })}
                   enabled={settings.enabled}
                   disabled={!!simDisabledReason}
                   disabledReason={simDisabledReason ?? undefined}
@@ -265,6 +304,7 @@ export const BaseSettingsSection = <T,>({
         <SettingsPreviewLayout
           widgetId={previewWidgetId}
           scroll={!disableInternalScroll}
+          panelHeader={instanceManager}
         >
           {content}
         </SettingsPreviewLayout>
@@ -272,6 +312,7 @@ export const BaseSettingsSection = <T,>({
         <div
           className={`${disableInternalScroll ? '' : 'flex-1 overflow-y-auto min-h-0 [scrollbar-gutter:stable]'} pt-5 pr-1`}
         >
+          {instanceManager && <div className="mb-4">{instanceManager}</div>}
           {content}
         </div>
       )}

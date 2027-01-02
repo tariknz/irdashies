@@ -1,15 +1,6 @@
-import { useDashboard } from '@irdashies/context';
-import type {
-  TachometerWidgetSettings,
-  DashboardWidget,
-} from '@irdashies/types';
+import type { TachometerWidgetSettings } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
-const SETTING_ID = 'tachometer';
-
-export const useTachometerSettings = () => {
-  const { currentDashboard } = useDashboard();
-  const widget = currentDashboard?.widgets?.find(
-    (w: DashboardWidget) => w.id === SETTING_ID
-  );
-  return widget?.config as TachometerWidgetSettings['config'] | undefined;
-};
+export const useTachometerSettings = () =>
+  useWidgetOfType('tachometer')?.config as
+    TachometerWidgetSettings['config'] | undefined;

@@ -45,7 +45,7 @@ import {
   maxOver,
   minOver,
   valueAtDistance,
-} from '@irdashies/utils/lapTrace/lapSamples';
+} from '@irdashies/shared/lapTrace/lapSamples';
 import {
   nextEventIndex,
   signedLapDelta,
@@ -145,7 +145,7 @@ export interface BrakeCuePointOptions {
  * already behave.
  */
 export function selectBrakeCuePoints(
-  lap: LapTraceView,
+  lap: Pick<LapTraceView, 'events' | 'samples' | 'trackLengthM'>,
   options?: BrakeCuePointOptions
 ): Float32Array {
   const minPeak = options?.minPeak;

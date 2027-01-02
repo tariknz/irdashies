@@ -8,7 +8,16 @@ import { SessionState, TrackLocation } from '../../types/irSdk/enums';
 // Fixed ceiling prevents session-derived arrays growing beyond an SDK grid.
 const MAX_CARS = 256;
 
-/** Owned by StandingsProcessor, so every window sees the same finish timing. */
+type RaceFinishFrame = Pick<
+  StandingsSnapshot,
+  | 'sessionNum'
+  | 'sessionTime'
+  | 'sessionState'
+  | 'carIdxLapDistPct'
+  | 'carIdxTrackSurface'
+  | 'carIdxPosition'
+>;
+
 export class RaceFinishTracker {
   readonly timings: (RaceFinishTiming | null)[] = [];
   private readonly previousLaps: (number | undefined)[] = [];
@@ -23,15 +32,21 @@ export class RaceFinishTracker {
     this.previousLaps.length = 0;
     this.previousPct.length = 0;
     this.crossings.length = 0;
-    this.previousTime = null;
+    this.breakContinuity();
     this.sawRacing = false;
     this.leaderFinish = null;
   }
 
+  /** Keep confirmed finishes without measuring a crossing across a seek. */
+  breakContinuity(): void {
+    this.previousTime = null;
+  }
+
   update(
-    snapshot: StandingsSnapshot,
+    snapshot: RaceFinishFrame,
     completed: readonly unknown[] | undefined,
-    session: Session | undefined
+    session: Session | undefined,
+    positions: readonly number[] = snapshot.carIdxPosition
   ): void {
     const currentSession = session?.SessionInfo?.Sessions?.find(
       (entry) => entry.SessionNum === snapshot.sessionNum
@@ -80,7 +95,7 @@ export class RaceFinishTracker {
     this.previousPct.length = count;
 
     if (afterFlag) {
-      const leader = snapshot.carIdxPosition.findIndex(
+      const leader = positions.findIndex(
         (position, car) =>
           position === 1 && car !== session?.DriverInfo?.PaceCarIdx
       );

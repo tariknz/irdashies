@@ -1,0 +1,9 @@
+{
+  "page.fastestLap": "Volta mais rápida",
+  "page.manufacturers": "Marcas",
+  "page.standings": "Classificação",
+  "settings.page.description": "Ticker a deslizar no fundo do ecrã. Após cada passagem completa, avança: classificação, voltas mais rápidas e, por fim, o melhor carro de cada marca.",
+  "settings.page.title": "Ticker da transmissão",
+  "settings.secondsPerCar": "Segundos por carro",
+  "settings.translucent.description": "Torna translúcido todo o widget, incluindo o texto, para tapar menos a stream."
+}

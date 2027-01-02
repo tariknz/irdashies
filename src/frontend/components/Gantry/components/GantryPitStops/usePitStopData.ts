@@ -1,5 +1,13 @@
-import { useMemo, useState } from 'react';
-import { usePitStopsSnapshot, useSessionDrivers } from '@irdashies/context';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  leaguePitStops,
+  useLeagueView,
+  useReplayContextSnapshot,
+  useTrackStateSelector,
+  trackStateSelectors,
+  usePitStopsSnapshot,
+  useSessionDrivers,
+} from '@irdashies/context';
 import {
   buildPitStopRows,
   summarisePitTeams,
@@ -7,10 +15,14 @@ import {
   type PitStopRow,
   type PitTeamSummary,
 } from '@irdashies/domain';
-import { sanitizeGantryPitStops } from '@irdashies/types';
+import {
+  type PitStopsSnapshot,
+  sanitizeGantryPitStops,
+} from '@irdashies/types';
 import { useGantrySessionData } from '../../hooks/useGantrySessionData';
 import { useGantrySettings } from '../../hooks/useGantrySettings';
 import { useHeld } from '../../hooks/useGantrySessionHold';
+import { demoable } from '@irdashies/frontend/widgetDemo/demoable';
 
 export interface PitClass {
   id: string;
@@ -29,14 +41,58 @@ export interface PitStopData {
   receivedAt: number;
   /** The session the stops were recorded in. */
   sessionNum: number | null;
+  /** The session clock is standing still, so stops in progress do not age. */
+  clockStopped?: boolean;
 }
 
 const isEmptyRoster = (drivers: readonly unknown[] | undefined) =>
   !drivers || drivers.length === 0;
 
 /** Stops, the cars that made them and the team summary, for the Pit Stops tab. */
-export const usePitStopData = (): PitStopData => {
-  const snapshot = usePitStopsSnapshot();
+const useLivePitStopData = (): PitStopData => {
+  const live = usePitStopsSnapshot();
+  const { mode, version, provenance, subSessionId } =
+    useReplayContextSnapshot();
+  const sessionNum = useTrackStateSelector(trackStateSelectors.sessionNum);
+  const [archive, setArchive] = useState<PitStopsSnapshot | null>(null);
+  const replay = mode === 'replayFile';
+  useEffect(() => {
+    if (
+      !replay ||
+      sessionNum == null ||
+      sessionNum < 0 ||
+      !(provenance === 'archived' || provenance === 'reconstructed')
+    )
+      return;
+    let cancelled = false;
+    window.replayRebuildBridge
+      ?.getStops(version, sessionNum)
+      .then((data) => {
+        if (!cancelled) setArchive(data);
+      })
+      .catch(() => {
+        if (!cancelled) setArchive(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [replay, version, sessionNum, provenance]);
+  const view = useLeagueView();
+  const selectedArchive =
+    replay &&
+    archive?.version === version &&
+    archive.subSessionId === Number(subSessionId) &&
+    archive.sessionNum === sessionNum
+      ? archive
+      : null;
+  const replaySnapshot = useMemo(
+    () =>
+      selectedArchive && view
+        ? leaguePitStops(selectedArchive, view)
+        : selectedArchive,
+    [selectedArchive, view]
+  );
+  const snapshot = replay ? replaySnapshot : live;
   const { standingsByClass, excludedCars } = useGantrySessionData();
   const roster = useHeld(useSessionDrivers(), isEmptyRoster);
   const settings = useGantrySettings();
@@ -127,6 +183,7 @@ export const usePitStopData = (): PitStopData => {
           : (classes[0]?.id ?? null),
       receivedAt,
       sessionNum: snapshot?.sessionNum ?? null,
+      clockStopped: snapshot?.clockStopped,
     };
   }, [
     snapshot,
@@ -138,3 +195,5 @@ export const usePitStopData = (): PitStopData => {
     receivedAt,
   ]);
 };
+
+export const usePitStopData = demoable(useLivePitStopData);

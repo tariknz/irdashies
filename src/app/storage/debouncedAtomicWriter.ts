@@ -52,6 +52,7 @@ export function createDebouncedWrite(
   };
 
   return {
+    isDirty: () => dirty,
     schedule,
     cancel,
     pause() {
@@ -75,14 +76,18 @@ export function createDebouncedWrite(
 
 export function createDebouncedAtomicWriter(options: {
   filePath: string;
-  serialize(): string;
+  serialize(): string | Promise<Uint8Array>;
   onSuccess(): void;
   onError(error: unknown): void;
 }) {
   return createDebouncedWrite(
     250,
     async () => {
-      await writeFileAtomically(options.filePath, options.serialize());
+      const payload = options.serialize();
+      await writeFileAtomically(
+        options.filePath,
+        typeof payload === 'string' ? payload : await payload
+      );
       options.onSuccess();
     },
     options.onError

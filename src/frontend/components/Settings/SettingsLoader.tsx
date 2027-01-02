@@ -29,6 +29,7 @@ import { StreamChatSettings } from './sections/StreamChatSettings';
 import { DriverTagsSettings } from './sections/DriverTagsSettings';
 import { KeybindingsSettings } from './sections/KeybindingsSettings';
 import { RacePlanSettings } from './sections/RacePlanSettings';
+import { LeagueSettings } from './sections/league/LeagueSettings';
 import { LapTimeLogSettings } from './sections/LapTimeLogSettings';
 import { InformationBarSettings } from './sections/InformationBarSettings';
 import { useDashboard } from '@irdashies/context';
@@ -50,6 +51,7 @@ import { drivingMetricSettingsPages } from './sections/DrivingMetricSettings';
 import { DamageSettings } from './sections/DamageSettings';
 import { StintPlanSettings } from './sections/StintPlanSettings';
 import { StrategyTimelineSettings } from './sections/StrategyTimelineSettings';
+import { useT } from '@irdashies/i18n';
 
 /**
  * Settings page per widget type. Telemetry Inspector has none of its own: its
@@ -92,6 +94,7 @@ export const WIDGET_SETTINGS: Record<
   broadcastevents: BroadcastSettingsPage,
   broadcastweather: BroadcastSettingsPage,
   broadcastpodium: BroadcastSettingsPage,
+  startinggrid: BroadcastSettingsPage,
   gantry: GantrySettings,
   damage: DamageSettings,
   ...drivingMetricSettingsPages,
@@ -104,6 +107,7 @@ interface SettingsLoaderProps {
 }
 
 export const SettingsLoader = ({ previewMode }: SettingsLoaderProps = {}) => {
+  const t = useT('settings');
   const { widgetId } = useParams<{ widgetId: string }>();
   const { currentDashboard } = useDashboard();
 
@@ -119,6 +123,7 @@ export const SettingsLoader = ({ previewMode }: SettingsLoaderProps = {}) => {
   if (widgetId === 'driver-tags') return <DriverTagsSettings />;
   if (widgetId === 'keybindings') return <KeybindingsSettings />;
   if (widgetId === 'race-plan') return <RacePlanSettings />;
+  if (widgetId === 'league') return <LeagueSettings />;
   if (widgetId === 'broadcast-settings')
     return (
       <BroadcastTransitionSettings>
@@ -136,13 +141,15 @@ export const SettingsLoader = ({ previewMode }: SettingsLoaderProps = {}) => {
   if (Settings)
     return (
       <SettingsPreviewContext value={previewMode ? undefined : widgetId}>
-        <Settings widgetId={widget?.id} widgetType={type} />
+        <Settings key={widgetId} widgetId={widget?.id} widgetType={type} />
       </SettingsPreviewContext>
     );
 
   return widget ? (
-    <div className="text-red-400">No settings available for {type}</div>
+    <div className="text-red-400">
+      {t('layout.noSettingsForWidget', { type })}
+    </div>
   ) : (
-    <div className="text-slate-400">Select a widget to edit</div>
+    <div className="text-slate-400">{t('layout.selectWidgetEdit')}</div>
   );
 };

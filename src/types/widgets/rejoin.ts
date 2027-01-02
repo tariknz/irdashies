@@ -13,6 +13,7 @@ export default defineWidgetManifest({
     height: 500,
   },
   config: {
+    displayMode: 'classic',
     showAtSpeed: 30,
     clearGap: 3.5,
     careGap: 2,
@@ -27,6 +28,15 @@ export default defineWidgetManifest({
     },
   },
   properties: {
+    displayMode: {
+      type: 'enum',
+      control: 'select',
+      label: 'Display Mode',
+      options: [
+        { value: 'classic', label: 'Classic' },
+        { value: 'closing-bar', label: 'Closing Bar' },
+      ],
+    },
     showAtSpeed: {
       type: 'number',
       control: 'input',

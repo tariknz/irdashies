@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "Podstawowy rozmiar czcionki nazw zakrętów (px)",
+  "manifest.fontSize.label": "Rozmiar czcionki",
+  "manifest.showCornerNumber.description": "Pokazuje odznakę z numerem zakrętu (np. T1, T3)",
+  "manifest.showCornerNumber.label": "Pokazuj numer zakrętu",
+  "manifest.showProgressBar.description": "Pokazuje postęp w bieżącym odcinku",
+  "manifest.showProgressBar.label": "Pokazuj pasek postępu",
+  "manifest.showTrackPct.description": "Pokazuje ogólną pozycję na torze w procentach",
+  "manifest.showTrackPct.label": "Pokazuj procent toru",
+  "settings.appearance": "Wygląd",
+  "settings.opacity.title": "Krycie",
+  "settings.page.description": "Pokazuje nazwę bieżącego odcinka toru, numer zakrętu i postęp w odcinku. Dane torów pochodzą z lovely-track-data.",
+  "settings.page.title": "Nazwy zakrętów",
+  "settings.tab.appearance": "Wygląd"
+}

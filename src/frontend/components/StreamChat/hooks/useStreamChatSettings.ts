@@ -1,17 +1,17 @@
-import { useDashboard } from '@irdashies/context';
 import {
   deepMergeConfig,
   getWidgetDefaultConfig,
   type StreamChatConfig,
   type StreamChatWidgetSettings,
 } from '@irdashies/types';
+import { useWidgetOfType } from '@irdashies/domain/widgetInstance';
 
 const DEFAULT_CONFIG = getWidgetDefaultConfig('streamchat');
 
 export const useStreamChatSettings = (): StreamChatWidgetSettings => {
-  const { currentDashboard } = useDashboard();
+  const widgetInstance = useWidgetOfType('streamchat');
 
-  const saved = currentDashboard?.widgets.find((w) => w.id === 'streamchat');
+  const saved = widgetInstance;
 
   if (saved && typeof saved === 'object') {
     return {

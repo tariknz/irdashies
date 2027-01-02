@@ -97,7 +97,9 @@ export const DEFAULT_LAP_TRACE_LAYOUT_TREE: LayoutNode = lapTraceTreeFromLegacy(
 
 export const LAST_CORNER_DISPLAY_ORDER = [
   'corner',
+  'cornerTime',
   'cornerTimeDelta',
+  'brakingSpeedDelta',
   'brakePointDelta',
   'apexSpeedDelta',
 ] as const satisfies readonly LastCornerDisplayColumn[];

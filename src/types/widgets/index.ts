@@ -76,3 +76,8 @@ export const WIDGET_MANIFESTS: readonly WidgetManifest[] = Object.values(
 /** Accepts a raw string; unknown and prototype keys return undefined. */
 export const getWidgetManifest = (id: string): WidgetManifest | undefined =>
   WIDGET_MANIFESTS.find((manifest) => manifest.id === id);
+
+export const widgetAllowsInstances = (type: string): boolean => {
+  const manifest = getWidgetManifest(type);
+  return !!manifest && !manifest.singleInstance;
+};

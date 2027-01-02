@@ -1,12 +1,12 @@
 {
   "version": "1.0",
-  "timestamp": 1792867569632,
+  "timestamp": 1797037767713,
   "cars": {
     "action-express-racing": {
       "_schemaVersion": "v2.0.0",
       "carName": "Action Express Racing",
       "carId": "Action Express Racing",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -146,9 +146,9 @@
     },
     "adess-ad25-lmp3": {
       "_schemaVersion": "v2.0.0",
-      "carName": "ADESS AD25 LMP3",
+      "carName": "Adess AD25 LMP3",
       "carId": "ADESS AD25 LMP3",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -277,7 +277,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "AF Corse 2024",
       "carId": "AF Corse 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -439,7 +439,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "AF Corse",
       "carId": "AF Corse",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -550,7 +550,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "AF Corse",
       "carId": "AF Corse",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -679,7 +679,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Algarve Pro Racing 2024",
       "carId": "Algarve Pro Racing 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -808,7 +808,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Algarve Pro Racing",
       "carId": "Algarve Pro Racing",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -937,7 +937,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Alpine A424",
       "carId": "Alpine A424",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -1092,7 +1092,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Alpine Elf Team 2024",
       "carId": "Alpine Elf Team 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -1221,7 +1221,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Alpine Elf Team",
       "carId": "Alpine Elf Team",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -1350,7 +1350,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Alpine Endurance Team 2024",
       "carId": "Alpine Endurance Team 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -1505,7 +1505,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "AO by TF 2024",
       "carId": "AO by TF 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -1634,7 +1634,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Aston Martin Valkyrie LMH",
       "carId": "Aston Martin Valkyrie LMH",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -1789,7 +1789,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Aston Martin Vantage AMR LMGT",
       "carId": "Aston Martin Vantage AMR LMGT",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -1922,7 +1922,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Aston Martin Vantage AMR",
       "carId": "Aston Martin Vantage AMR",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2055,7 +2055,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "BMW M Hybrid V8",
       "carId": "BMW M Hybrid V8",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2265,7 +2265,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "BMW M Team WRT 2024",
       "carId": "BMW M Team WRT 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2475,7 +2475,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "BMW M4 LMGT3",
       "carId": "BMW M4 LMGT3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2652,7 +2652,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Cadillac Racing 2024",
       "carId": "Cadillac Racing 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2794,7 +2794,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Cadillac Racing",
       "carId": "Cadillac Racing",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -2936,7 +2936,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Cadillac V-Series.R",
       "carId": "Cadillac V-Series.R",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -3074,11 +3074,127 @@
         }
       ]
     },
+    "chevrolet-camaro-zl1": {
+      "_schemaVersion": "v2.0.0",
+      "carName": "Chevrolet Camaro ZL1",
+      "carId": "Chevrolet Camaro ZL1",
+      "carClass": "inv",
+      "ledNumber": 10,
+      "redlineBlinkInterval": 0,
+      "ledColor": [
+        "#FF0000FF",
+        "#FF00FF00",
+        "#FF00FF00",
+        "#FFFFFF00",
+        "#FFFF0000",
+        "#FFFF0000",
+        "#FFFF0000",
+        "#FFFF0000",
+        "#FFFFFF00",
+        "#FF00FF00",
+        "#FF00FF00"
+      ],
+      "ledRpm": [
+        {
+          "1": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "2": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "3": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "4": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "5": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "R": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "N": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ]
+        }
+      ]
+    },
     "chevrolet-corvette-z06-lmgt3": {
       "_schemaVersion": "v2.0.0",
       "carName": "Chevrolet Corvette Z06 LMGT3.",
       "carId": "Chevrolet Corvette Z06 LMGT3.",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -3211,7 +3327,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Cool Racing 2024",
       "carId": "Cool Racing 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -3340,7 +3456,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Cool Racing",
       "carId": "Cool Racing",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -3469,7 +3585,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Corvette C8.R GTE",
       "carId": "Corvette C8.R GTE",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -3646,7 +3762,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Corvette Racing",
       "carId": "Corvette Racing",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -3823,7 +3939,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Crowdstrike Racing by APR 2024",
       "carId": "Crowdstrike Racing by APR 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -3952,7 +4068,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "D'station Racing",
       "carId": "D'station Racing",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4085,7 +4201,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Dempsey-Proton Racing",
       "carId": "Dempsey-Proton Racing",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4240,7 +4356,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "DKR Engineering 2024",
       "carId": "DKR Engineering 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4369,7 +4485,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "DKR Engineering",
       "carId": "DKR Engineering",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4498,7 +4614,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Duqueine D09 P3",
       "carId": "Duqueine D09 P3",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -4627,7 +4743,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Duqueine Team 2024",
       "carId": "Duqueine Team 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4756,7 +4872,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Duqueine Team",
       "carId": "Duqueine Team",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4885,7 +5001,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ferrari 296 LMGT3 Evo",
       "carId": "Ferrari 296 LMGT3 Evo",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -4996,7 +5112,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ferrari 296 LMGT3",
       "carId": "Ferrari 296 LMGT3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5107,7 +5223,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ferrari 488 GTE EVO",
       "carId": "Ferrari 488 GTE EVO",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5218,7 +5334,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ferrari 499P",
       "carId": "Ferrari 499P",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5380,7 +5496,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ferrari AF Corse 2024",
       "carId": "Ferrari AF Corse 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5542,7 +5658,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ferrari AF Corse",
       "carId": "Ferrari AF Corse",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5704,7 +5820,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Floyd Vanwall Racing Team",
       "carId": "Floyd Vanwall Racing Team",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -5859,7 +5975,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ford Mustang LMGT3",
       "carId": "Ford Mustang LMGT3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6014,7 +6130,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Genesis GMR-001",
       "carId": "Genesis GMR-001",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6156,7 +6272,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ginetta G61-LT-P325 Evo",
       "carId": "Ginetta G61-LT-P325 Evo",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -6285,7 +6401,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Glickenhaus Racing",
       "carId": "Glickenhaus Racing",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6440,7 +6556,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Glickenhaus SCG007",
       "carId": "Glickenhaus SCG007",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6595,7 +6711,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "GMB Motorsport",
       "carId": "GMB Motorsport",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6728,7 +6844,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "GR Racing 2024",
       "carId": "GR Racing 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6839,7 +6955,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "GR Racing",
       "carId": "GR Racing",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -6994,7 +7110,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Graff Racing 2024",
       "carId": "Graff Racing 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -7123,7 +7239,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Graff Racing",
       "carId": "Graff Racing",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -7250,9 +7366,9 @@
     },
     "gt3-296gt3-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_296GT3 Custom Team 2024",
+      "carName": "296GT3 Custom Team 2024",
       "carId": "GT3_296GT3 Custom Team 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -7361,9 +7477,9 @@
     },
     "gt3-296gt3-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_296GT3 Custom Team 2025",
+      "carName": "296GT3 Custom Team 2025",
       "carId": "GT3_296GT3 Custom Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -7472,9 +7588,9 @@
     },
     "gt3-296gt3-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_296GT3 Custom Team 2026",
+      "carName": "296GT3 Custom Team 2026",
       "carId": "GT3_296GT3 Custom Team 2026_397",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -7583,9 +7699,9 @@
     },
     "gt3-911gt3r-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_911GT3R Custom Team 2024",
+      "carName": "911GT3R Custom Team 2024",
       "carId": "GT3_911GT3R Custom Team 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -7804,9 +7920,9 @@
     },
     "gt3-911gt3r-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_911GT3R Custom Team 2025",
+      "carName": "911GT3R Custom Team 2025",
       "carId": "GT3_911GT3R Custom Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -8025,9 +8141,9 @@
     },
     "gt3-911gt3r-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_911GT3R Custom Team 2026",
+      "carName": "911GT3R Custom Team 2026",
       "carId": "GT3_911GT3R Custom Team 2026_397",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -8248,7 +8364,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "AF Corse 2025",
       "carId": "GT3_AF Corse 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -8357,9 +8473,9 @@
     },
     "gt3-akkodis-asp-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Akkodis ASP Team 2024",
+      "carName": "Akkodis ASP Team 2024",
       "carId": "GT3_Akkodis ASP Team 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -8490,9 +8606,9 @@
     },
     "gt3-akkodis-asp-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Akkodis ASP Team 2025",
+      "carName": "Akkodis ASP Team 2025",
       "carId": "GT3_Akkodis ASP Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -8623,9 +8739,9 @@
     },
     "gt3-akkodis-asp-team-2026-78": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Akkodis ASP Team 2026",
+      "carName": "Akkodis ASP Team 2026",
       "carId": "GT3_Akkodis ASP Team 2026_78",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -8756,9 +8872,9 @@
     },
     "gt3-akkodis-asp-team-2026-87": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Akkodis ASP Team 2026",
+      "carName": "Akkodis ASP Team 2026",
       "carId": "GT3_Akkodis ASP Team 2026_87",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -8889,9 +9005,9 @@
     },
     "gt3-amr-gt3-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_AMR GT3 Custom Team 2025",
+      "carName": "AMR GT3 Custom Team 2025",
       "carId": "GT3_AMR GT3 Custom Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9022,9 +9138,9 @@
     },
     "gt3-amr-gt3-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_AMR GT3 Custom Team 2026",
+      "carName": "AMR GT3 Custom Team 2026",
       "carId": "GT3_AMR GT3 Custom Team 2026_397",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9155,9 +9271,9 @@
     },
     "gt3-amr-gt3-custom-team": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_AMR GT3 Custom Team",
+      "carName": "AMR GT3 Custom Team",
       "carId": "GT3_AMR GT3 Custom Team",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9288,9 +9404,9 @@
     },
     "gt3-awa-racing-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_AWA Racing 2025",
+      "carName": "AWA Racing 2025",
       "carId": "GT3_AWA Racing 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9421,9 +9537,9 @@
     },
     "gt3-bmw-gt3-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_BMW GT3 Custom Team 2025",
+      "carName": "BMW GT3 Custom Team 2025",
       "carId": "GT3_BMW GT3 Custom Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9598,9 +9714,9 @@
     },
     "gt3-bmw-gt3-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_BMW GT3 Custom Team 2026",
+      "carName": "BMW GT3 Custom Team 2026",
       "carId": "GT3_BMW GT3 Custom Team 2026_397",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9775,9 +9891,9 @@
     },
     "gt3-bmw-gt3-custom-team": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_BMW GT3 Custom Team",
+      "carName": "BMW GT3 Custom Team",
       "carId": "GT3_BMW GT3 Custom Team",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -9952,9 +10068,9 @@
     },
     "gt3-d-station-racing-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_D'Station Racing 2024",
+      "carName": "D'Station Racing 2024",
       "carId": "GT3_D'Station Racing 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10085,9 +10201,9 @@
     },
     "gt3-garage-59-2026-10": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Garage 59 2026",
+      "carName": "Garage 59 2026",
       "carId": "GT3_Garage 59 2026_10",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10262,9 +10378,9 @@
     },
     "gt3-garage-59-2026-58": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Garage 59 2026",
+      "carName": "Garage 59 2026",
       "carId": "GT3_Garage 59 2026_58",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10441,7 +10557,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "GR Racing 2025",
       "carId": "GT3_GR Racing 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10550,9 +10666,9 @@
     },
     "gt3-heart-of-racing-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Heart of Racing Team 2024",
+      "carName": "Heart of Racing Team 2024",
       "carId": "GT3_Heart of Racing Team 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10683,9 +10799,9 @@
     },
     "gt3-heart-of-racing-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Heart of Racing Team 2025",
+      "carName": "Heart of Racing Team 2025",
       "carId": "GT3_Heart of Racing Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10816,9 +10932,9 @@
     },
     "gt3-heart-of-racing-team-2026-23": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Heart of Racing Team 2026",
+      "carName": "Heart of Racing Team 2026",
       "carId": "GT3_Heart of Racing Team 2026_23",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -10949,9 +11065,9 @@
     },
     "gt3-heart-of-racing-team-2026-27": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Heart of Racing Team 2026",
+      "carName": "Heart of Racing Team 2026",
       "carId": "GT3_Heart of Racing Team 2026_27",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -11082,9 +11198,9 @@
     },
     "gt3-huracan-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Huracan Custom Team 2024",
+      "carName": "Huracan Custom Team 2024",
       "carId": "GT3_Huracan Custom Team 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -11259,9 +11375,9 @@
     },
     "gt3-huracan-custom-team-2026": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Huracan Custom Team 2026",
+      "carName": "Huracan Custom Team 2026",
       "carId": "GT3_Huracan Custom Team 2026",
-      "carClass": "GT3 2026",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -11438,7 +11554,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Iron Dames 2024",
       "carId": "GT3_Iron Dames 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -11613,9 +11729,9 @@
     },
     "gt3-iron-dames-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Iron Dames 2025",
+      "carName": "Iron Dames 2025",
       "carId": "GT3_Iron Dames 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -11834,9 +11950,9 @@
     },
     "gt3-iron-lynx-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Iron Lynx 2024",
+      "carName": "Iron Lynx 2024",
       "carId": "GT3_Iron Lynx 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -12013,7 +12129,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Mercedes AMG LMGT3",
       "carId": "GT3_Iron Lynx 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -12160,7 +12276,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Mercedes AMG LMGT3 2026",
       "carId": "GT3_Iron Lynx 2026_61",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -12307,7 +12423,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Mercedes AMG LMGT3 2026",
       "carId": "GT3_Iron Lynx 2026_79",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -12454,7 +12570,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "JMW Motorsport 2025",
       "carId": "GT3_JMW Motorsport 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -12563,9 +12679,9 @@
     },
     "gt3-kessel-racing-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Kessel Racing 2025",
+      "carName": "Kessel Racing 2025",
       "carId": "GT3_Kessel Racing 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -12674,9 +12790,9 @@
     },
     "gt3-lexus-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Lexus Custom Team 2024",
+      "carName": "Lexus Custom Team 2024",
       "carId": "GT3_Lexus Custom Team 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -12807,9 +12923,9 @@
     },
     "gt3-lexus-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Lexus Custom Team 2025",
+      "carName": "Lexus Custom Team 2025",
       "carId": "GT3_Lexus Custom Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -12940,9 +13056,9 @@
     },
     "gt3-lexus-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Lexus Custom Team 2026",
+      "carName": "Lexus Custom Team 2026",
       "carId": "GT3_Lexus Custom Team 2026_397",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -13075,7 +13191,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_1",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -13252,7 +13368,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_10",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -13429,7 +13545,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_11",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -13606,7 +13722,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_12",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -13783,7 +13899,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_2",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -13960,7 +14076,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -14137,7 +14253,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_4",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -14314,7 +14430,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_5",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -14491,7 +14607,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_6",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -14668,7 +14784,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_7",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -14845,7 +14961,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_8",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -15022,7 +15138,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S GT3",
       "carId": "GT3_Logitech G Challenge_9",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -15197,9 +15313,9 @@
     },
     "gt3-manthey-1st-phorm-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Manthey 1st Phorm 2025",
+      "carName": "Manthey 1st Phorm 2025",
       "carId": "GT3_Manthey 1st Phorm 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -15418,9 +15534,9 @@
     },
     "gt3-manthey-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Manthey 2025",
+      "carName": "Manthey 2025",
       "carId": "GT3_Manthey 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -15639,9 +15755,9 @@
     },
     "gt3-manthey-dk-engineering-2026-91": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Manthey DK Engineering 2026",
+      "carName": "Manthey DK Engineering 2026",
       "carId": "GT3_Manthey DK Engineering 2026_91",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -15860,9 +15976,9 @@
     },
     "gt3-manthey-ema-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Manthey Ema 2024",
+      "carName": "Manthey Ema 2024",
       "carId": "GT3_Manthey Ema 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -16081,9 +16197,9 @@
     },
     "gt3-manthey-purerxcing-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Manthey PureRxcing 2024",
+      "carName": "Manthey PureRxcing 2024",
       "carId": "GT3_Manthey PureRxcing 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -16302,9 +16418,9 @@
     },
     "gt3-mclaren-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_McLaren Custom Team 2024",
+      "carName": "McLaren Custom Team 2024",
       "carId": "GT3_McLaren Custom Team 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -16479,9 +16595,9 @@
     },
     "gt3-mclaren-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_McLaren Custom Team 2025",
+      "carName": "McLaren Custom Team 2025",
       "carId": "GT3_McLaren Custom Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -16656,9 +16772,9 @@
     },
     "gt3-mclaren-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_McLaren Custom Team 2026",
+      "carName": "McLaren Custom Team 2026",
       "carId": "GT3_McLaren Custom Team 2026_397",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -16835,7 +16951,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Mercedes AMG LMGT3",
       "carId": "GT3_Mercedes AMG Custom Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -16982,7 +17098,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Mercedes AMG LMGT3 2026",
       "carId": "GT3_Mercedes AMG Custom Team 2026_397",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -17127,9 +17243,9 @@
     },
     "gt3-mustang-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Mustang Custom Team 2024",
+      "carName": "Mustang Custom Team 2024",
       "carId": "GT3_Mustang Custom Team 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -17282,9 +17398,9 @@
     },
     "gt3-mustang-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Mustang Custom Team 2025",
+      "carName": "Mustang Custom Team 2025",
       "carId": "GT3_Mustang Custom Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -17437,9 +17553,9 @@
     },
     "gt3-mustang-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Mustang Custom Team 2026",
+      "carName": "Mustang Custom Team 2026",
       "carId": "GT3_Mustang Custom Team 2026_397",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -17594,7 +17710,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Proton Competition #60",
       "carId": "GT3_Proton Competition 2025_60",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -17813,9 +17929,9 @@
     },
     "gt3-proton-competition-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Proton Competition 2025",
+      "carName": "Proton Competition 2025",
       "carId": "GT3_Proton Competition 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -17968,9 +18084,9 @@
     },
     "gt3-proton-competition-2026-77": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Proton Competition 2026",
+      "carName": "Proton Competition 2026",
       "carId": "GT3_Proton Competition 2026_77",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -18123,9 +18239,9 @@
     },
     "gt3-proton-competition-2026-88": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Proton Competition 2026",
+      "carName": "Proton Competition 2026",
       "carId": "GT3_Proton Competition 2026_88",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -18278,9 +18394,9 @@
     },
     "gt3-proton-racing-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Proton Racing 2024",
+      "carName": "Proton Racing 2024",
       "carId": "GT3_Proton Racing 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -18433,9 +18549,9 @@
     },
     "gt3-racing-spirit-of-leman-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Racing Spirit of Léman 2025",
+      "carName": "Racing Spirit of Léman 2025",
       "carId": "GT3_Racing Spirit of Léman 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -18566,9 +18682,9 @@
     },
     "gt3-racing-team-turkey-by-tf-2026-34": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Racing Team Turkey by TF 2026",
+      "carName": "Racing Team Turkey by TF 2026",
       "carId": "GT3_Racing Team Turkey by TF 2026_34",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -18699,9 +18815,9 @@
     },
     "gt3-richard-mille-af-corse-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Richard Mille AF Corse 2025",
+      "carName": "Richard Mille AF Corse 2025",
       "carId": "GT3_Richard Mille AF Corse 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -18812,7 +18928,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Spirit of Race 2025",
       "carId": "GT3_Spirit of Race 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -18921,9 +19037,9 @@
     },
     "gt3-team-qatar-by-iron-lynx-2026-62": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Team Qatar by Iron Lynx 2026",
+      "carName": "Team Qatar by Iron Lynx 2026",
       "carId": "GT3_Team Qatar by Iron Lynx 2026_62",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -19098,9 +19214,9 @@
     },
     "gt3-team-wrt-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Team WRT 2025",
+      "carName": "Team WRT 2025",
       "carId": "GT3_Team WRT 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -19275,9 +19391,9 @@
     },
     "gt3-team-wrt-2026-32": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Team WRT 2026",
+      "carName": "Team WRT 2026",
       "carId": "GT3_Team WRT 2026_32",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -19452,9 +19568,9 @@
     },
     "gt3-team-wrt-2026-69": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Team WRT 2026",
+      "carName": "Team WRT 2026",
       "carId": "GT3_Team WRT 2026_69",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -19629,9 +19745,9 @@
     },
     "gt3-tf-sport-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_TF Sport 2025",
+      "carName": "TF Sport 2025",
       "carId": "GT3_TF Sport 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -19762,9 +19878,9 @@
     },
     "gt3-tf-sport-2026-33": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_TF Sport 2026",
+      "carName": "TF Sport 2026",
       "carId": "GT3_TF Sport 2026_33",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -19895,9 +20011,9 @@
     },
     "gt3-tf-sport": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_TF Sport",
+      "carName": "TF Sport",
       "carId": "GT3_TF Sport",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -20028,9 +20144,9 @@
     },
     "gt3-the-bend-manthey-2026-92": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_The Bend Manthey 2026",
+      "carName": "The Bend Manthey 2026",
       "carId": "GT3_The Bend Manthey 2026_92",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -20249,9 +20365,9 @@
     },
     "gt3-the-bend-team-wrt-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_The Bend Team WRT 2025",
+      "carName": "The Bend Team WRT 2025",
       "carId": "GT3_The Bend Team WRT 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -20426,9 +20542,9 @@
     },
     "gt3-united-autosports-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_United Autosports 2024",
+      "carName": "United Autosports 2024",
       "carId": "GT3_United Autosports 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -20603,9 +20719,9 @@
     },
     "gt3-united-autosports-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_United Autosports 2025",
+      "carName": "United Autosports 2025",
       "carId": "GT3_United Autosports 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -20778,233 +20894,233 @@
         }
       ]
     },
-    "gt3-vista-af-corsa-2026-21": {
-      "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Vista AF Corsa 2026",
-      "carId": "GT3_Vista AF Corsa 2026_21",
-      "carClass": "GT3",
-      "ledNumber": 6,
-      "redlineBlinkInterval": 0,
-      "ledColor": [
-        "#FFFF0000",
-        "#FF00FF00",
-        "#FF00FF00",
-        "#FFFFFF00",
-        "#FFFFFF00",
-        "#FFFF0000",
-        "#FFFF0000"
-      ],
-      "ledRpm": [
-        {
-          "1": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "2": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "3": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "4": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "5": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "6": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "7": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "8": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "R": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "N": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ]
-        }
-      ]
-    },
-    "gt3-vista-af-corsa-2026-54": {
-      "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Vista AF Corsa 2026",
-      "carId": "GT3_Vista AF Corsa 2026_54",
-      "carClass": "GT3",
-      "ledNumber": 6,
-      "redlineBlinkInterval": 0,
-      "ledColor": [
-        "#FFFF0000",
-        "#FF00FF00",
-        "#FF00FF00",
-        "#FFFFFF00",
-        "#FFFFFF00",
-        "#FFFF0000",
-        "#FFFF0000"
-      ],
-      "ledRpm": [
-        {
-          "1": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "2": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "3": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "4": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "5": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "6": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "7": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "8": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "R": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ],
-          "N": [
-            7260,
-            6745,
-            6830,
-            6915,
-            7000,
-            7085,
-            7170
-          ]
-        }
-      ]
-    },
     "gt3-vista-af-corse-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Vista AF Corse 2025",
+      "carName": "Vista AF Corse 2025",
       "carId": "GT3_Vista AF Corse 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
+      "ledNumber": 6,
+      "redlineBlinkInterval": 0,
+      "ledColor": [
+        "#FFFF0000",
+        "#FF00FF00",
+        "#FF00FF00",
+        "#FFFFFF00",
+        "#FFFFFF00",
+        "#FFFF0000",
+        "#FFFF0000"
+      ],
+      "ledRpm": [
+        {
+          "1": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "2": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "3": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "4": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "5": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "6": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "7": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "8": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "R": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "N": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ]
+        }
+      ]
+    },
+    "gt3-vista-af-corse-2026-21": {
+      "_schemaVersion": "v2.0.0",
+      "carName": "Vista AF Corse 2026",
+      "carId": "GT3_Vista AF Corse 2026_21",
+      "carClass": "gt3",
+      "ledNumber": 6,
+      "redlineBlinkInterval": 0,
+      "ledColor": [
+        "#FFFF0000",
+        "#FF00FF00",
+        "#FF00FF00",
+        "#FFFFFF00",
+        "#FFFFFF00",
+        "#FFFF0000",
+        "#FFFF0000"
+      ],
+      "ledRpm": [
+        {
+          "1": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "2": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "3": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "4": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "5": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "6": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "7": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "8": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "R": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ],
+          "N": [
+            7260,
+            6745,
+            6830,
+            6915,
+            7000,
+            7085,
+            7170
+          ]
+        }
+      ]
+    },
+    "gt3-vista-af-corse-2026-54": {
+      "_schemaVersion": "v2.0.0",
+      "carName": "Vista AF Corse 2026",
+      "carId": "GT3_Vista AF Corse 2026_54",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -21113,9 +21229,9 @@
     },
     "gt3-z06gt3r-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Z06GT3R Custom Team 2025",
+      "carName": "Z06GT3R Custom Team 2025",
       "carId": "GT3_Z06GT3R Custom Team 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -21246,9 +21362,9 @@
     },
     "gt3-z06gt3r-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Z06GT3R Custom Team 2026",
+      "carName": "Z06GT3R Custom Team 2026",
       "carId": "GT3_Z06GT3R Custom Team 2026_397",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -21379,9 +21495,9 @@
     },
     "gt3-z06gt3r-custom-team": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Z06GT3R Custom Team",
+      "carName": "Z06GT3R Custom Team",
       "carId": "GT3_Z06GT3R Custom Team",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -21512,9 +21628,9 @@
     },
     "gt3-ziggo-sport-tempesta-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GT3_Ziggo Sport Tempesta 2025",
+      "carName": "Ziggo Sport Tempesta 2025",
       "carId": "GT3_Ziggo Sport Tempesta 2025",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -21623,9 +21739,9 @@
     },
     "gte-488gte-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GTE_488GTE Custom Team 2023",
+      "carName": "488GTE Custom Team 2023",
       "carId": "GTE_488GTE Custom Team 2023",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -21734,9 +21850,9 @@
     },
     "gte-911gte-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GTE_911GTE Custom Team 2023",
+      "carName": "911GTE Custom Team 2023",
       "carId": "GTE_911GTE Custom Team 2023",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -21889,9 +22005,9 @@
     },
     "gte-amv-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GTE_AMV Custom Team 2023",
+      "carName": "AMV Custom Team 2023",
       "carId": "GTE_AMV Custom Team 2023",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -22022,9 +22138,9 @@
     },
     "gte-c8rgte-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GTE_C8RGTE Custom Team 2023",
+      "carName": "C8RGTE Custom Team 2023",
       "carId": "GTE_C8RGTE Custom Team 2023",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -22199,9 +22315,9 @@
     },
     "gte-northwest-amr": {
       "_schemaVersion": "v2.0.0",
-      "carName": "GTE_Northwest AMR",
+      "carName": "Northwest AMR",
       "carId": "GTE_Northwest AMR",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -22334,7 +22450,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Hertz Team Jota 2024",
       "carId": "Hertz Team Jota 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -22476,7 +22592,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Hertz Team Jota",
       "carId": "Hertz Team Jota",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -22616,9 +22732,9 @@
     },
     "hyper-499p-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_499P Custom Team 2023",
+      "carName": "499P Custom Team 2023",
       "carId": "Hyper_499P Custom Team 2023",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -22778,9 +22894,9 @@
     },
     "hyper-499p-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_499P Custom Team 2024",
+      "carName": "499P Custom Team 2024",
       "carId": "Hyper_499P Custom Team 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -22940,9 +23056,9 @@
     },
     "hyper-499p-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_499P Custom Team 2025",
+      "carName": "499P Custom Team 2025",
       "carId": "Hyper_499P Custom Team 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -23102,9 +23218,9 @@
     },
     "hyper-499p-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_499P Custom Team 2026",
+      "carName": "499P Custom Team 2026",
       "carId": "Hyper_499P Custom Team 2026_397",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -23264,9 +23380,9 @@
     },
     "hyper-9x8-wing-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_9x8 Wing Custom Team 2024",
+      "carName": "9x8 Wing Custom Team 2024",
       "carId": "Hyper_9x8 Wing Custom Team 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -23419,9 +23535,9 @@
     },
     "hyper-9x8-wing-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_9x8 Wing Custom Team 2025",
+      "carName": "9x8 Wing Custom Team 2025",
       "carId": "Hyper_9x8 Wing Custom Team 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -23574,9 +23690,9 @@
     },
     "hyper-9x8-wing-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_9x8 Wing Custom Team 2026",
+      "carName": "9x8 Wing Custom Team 2026",
       "carId": "Hyper_9x8 Wing Custom Team 2026_397",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -23729,9 +23845,9 @@
     },
     "hyper-af-corse-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_AF Corse 2025",
+      "carName": "AF Corse 2025",
       "carId": "Hyper_AF Corse 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -23891,9 +24007,9 @@
     },
     "hyper-af-corse-2026-83": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_AF Corse 2026",
+      "carName": "AF Corse 2026",
       "carId": "Hyper_AF Corse 2026_83",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -24053,9 +24169,9 @@
     },
     "hyper-alpine-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Alpine Custom Team 2024",
+      "carName": "Alpine Custom Team 2024",
       "carId": "Hyper_Alpine Custom Team 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -24208,9 +24324,9 @@
     },
     "hyper-alpine-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Alpine Custom Team 2025",
+      "carName": "Alpine Custom Team 2025",
       "carId": "Hyper_Alpine Custom Team 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -24363,9 +24479,9 @@
     },
     "hyper-alpine-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Alpine Custom Team 2026",
+      "carName": "Alpine Custom Team 2026",
       "carId": "Hyper_Alpine Custom Team 2026_397",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -24518,9 +24634,9 @@
     },
     "hyper-alpine-endurance-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Alpine Endurance Team 2025",
+      "carName": "Alpine Endurance Team 2025",
       "carId": "Hyper_Alpine Endurance Team 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -24673,9 +24789,9 @@
     },
     "hyper-alpine-endurance-team-2026-35": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Alpine Endurance Team 2026",
+      "carName": "Alpine Endurance Team 2026",
       "carId": "Hyper_Alpine Endurance Team 2026_35",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -24828,9 +24944,9 @@
     },
     "hyper-alpine-endurance-team-2026-36": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Alpine Endurance Team 2026",
+      "carName": "Alpine Endurance Team 2026",
       "carId": "Hyper_Alpine Endurance Team 2026_36",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -24985,7 +25101,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "AM Valkyrie Custom Team 2025",
       "carId": "Hyper_AM Valkyrie Custom Team 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -25140,7 +25256,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "AM Valkyrie Custom Team 2026",
       "carId": "Hyper_AM Valkyrie Custom Team 2026",
-      "carClass": "HYP 2026",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -25295,7 +25411,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Aston Martin THOR Team 2025",
       "carId": "Hyper_Aston Martin THOR Team 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -25448,9 +25564,9 @@
     },
     "hyper-aston-martin-thor-team-2026-007": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Aston Martin THOR Team 2026",
+      "carName": "Aston Martin THOR Team 2026",
       "carId": "Hyper_Aston Martin THOR Team 2026_007",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -25603,9 +25719,9 @@
     },
     "hyper-aston-martin-thor-team-2026-009": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Aston Martin THOR Team 2026",
+      "carName": "Aston Martin THOR Team 2026",
       "carId": "Hyper_Aston Martin THOR Team 2026_009",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -25758,9 +25874,9 @@
     },
     "hyper-bmw-m-team-wrt-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_BMW M Team WRT 2025",
+      "carName": "BMW M Team WRT 2025",
       "carId": "Hyper_BMW M Team WRT 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -25968,9 +26084,9 @@
     },
     "hyper-bmw-m-team-wrt-2026-15": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_BMW M Team WRT 2026",
+      "carName": "BMW M Team WRT 2026",
       "carId": "Hyper_BMW M Team WRT 2026_15",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -26178,9 +26294,9 @@
     },
     "hyper-bmw-m-team-wrt-2026-20": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_BMW M Team WRT 2026",
+      "carName": "BMW M Team WRT 2026",
       "carId": "Hyper_BMW M Team WRT 2026_20",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -26388,9 +26504,9 @@
     },
     "hyper-bmwmh-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_BMWMH Custom Team 2024",
+      "carName": "BMWMH Custom Team 2024",
       "carId": "Hyper_BMWMH Custom Team 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -26598,9 +26714,9 @@
     },
     "hyper-bmwmh-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_BMWMH Custom Team 2025",
+      "carName": "BMWMH Custom Team 2025",
       "carId": "Hyper_BMWMH Custom Team 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -26808,9 +26924,9 @@
     },
     "hyper-bmwmh-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_BMWMH Custom Team 2026",
+      "carName": "BMWMH Custom Team 2026",
       "carId": "Hyper_BMWMH Custom Team 2026_397",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -27018,9 +27134,9 @@
     },
     "hyper-cadillac-hertz-team-jota-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Cadillac Hertz Team Jota 2025",
+      "carName": "Cadillac Hertz Team Jota 2025",
       "carId": "Hyper_Cadillac Hertz Team Jota 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -27160,9 +27276,9 @@
     },
     "hyper-cadillac-hertz-team-jota-2026-12": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Cadillac Hertz Team Jota 2026",
+      "carName": "Cadillac Hertz Team Jota 2026",
       "carId": "Hyper_Cadillac Hertz Team Jota 2026_12",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -27302,9 +27418,9 @@
     },
     "hyper-cadillac-hertz-team-jota-2026-38": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Cadillac Hertz Team Jota 2026",
+      "carName": "Cadillac Hertz Team Jota 2026",
       "carId": "Hyper_Cadillac Hertz Team Jota 2026_38",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -27444,9 +27560,9 @@
     },
     "hyper-cadillac-whelen-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Cadillac Whelen 2025",
+      "carName": "Cadillac Whelen 2025",
       "carId": "Hyper_Cadillac Whelen 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -27586,9 +27702,9 @@
     },
     "hyper-cadillac-wtr-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Cadillac WTR 2025",
+      "carName": "Cadillac WTR 2025",
       "carId": "Hyper_Cadillac WTR 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -27728,9 +27844,9 @@
     },
     "hyper-ferrari-af-corse-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Ferrari AF Corse 2025",
+      "carName": "Ferrari AF Corse 2025",
       "carId": "Hyper_Ferrari AF Corse 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -27890,9 +28006,9 @@
     },
     "hyper-ferrari-af-corse-2026-50": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Ferrari AF Corse 2026",
+      "carName": "Ferrari AF Corse 2026",
       "carId": "Hyper_Ferrari AF Corse 2026_50",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -28052,9 +28168,9 @@
     },
     "hyper-ferrari-af-corse-2026-51": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Ferrari AF Corse 2026",
+      "carName": "Ferrari AF Corse 2026",
       "carId": "Hyper_Ferrari AF Corse 2026_51",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -28214,9 +28330,9 @@
     },
     "hyper-genesis-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Genesis Custom Team 2026",
+      "carName": "Genesis Custom Team 2026",
       "carId": "Hyper_Genesis Custom Team 2026_397",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -28356,9 +28472,9 @@
     },
     "hyper-genesis-custom-team-2026": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Genesis Custom Team 2026",
+      "carName": "Genesis Custom Team 2026",
       "carId": "Hyper_Genesis Custom Team 2026",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -28498,9 +28614,9 @@
     },
     "hyper-genesis-magma-racing-2026-17": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Genesis Magma Racing 2026",
+      "carName": "Genesis Magma Racing 2026",
       "carId": "Hyper_Genesis Magma Racing 2026_17",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -28640,9 +28756,9 @@
     },
     "hyper-genesis-magma-racing-2026-19": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Genesis Magma Racing 2026",
+      "carName": "Genesis Magma Racing 2026",
       "carId": "Hyper_Genesis Magma Racing 2026_19",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -28782,9 +28898,9 @@
     },
     "hyper-glickenhaus-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Glickenhaus Custom Team 2023",
+      "carName": "Glickenhaus Custom Team 2023",
       "carId": "Hyper_Glickenhaus Custom Team 2023",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -28937,9 +29053,9 @@
     },
     "hyper-isotta-fraschini-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Isotta Fraschini Custom Team 2024",
+      "carName": "Isotta Fraschini Custom Team 2024",
       "carId": "Hyper_Isotta Fraschini Custom Team 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -29147,9 +29263,9 @@
     },
     "hyper-peugeot-9x8-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Peugeot 9x8 Custom Team 2023",
+      "carName": "Peugeot 9x8 Custom Team 2023",
       "carId": "Hyper_Peugeot 9x8 Custom Team 2023",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -29302,9 +29418,9 @@
     },
     "hyper-peugeot-totalenergies-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Peugeot TotalEnergies 2025",
+      "carName": "Peugeot TotalEnergies 2025",
       "carId": "Hyper_Peugeot TotalEnergies 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -29457,9 +29573,9 @@
     },
     "hyper-peugeot-totalenergies-2026-93": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Peugeot TotalEnergies 2026",
+      "carName": "Peugeot TotalEnergies 2026",
       "carId": "Hyper_Peugeot TotalEnergies 2026_93",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -29612,9 +29728,9 @@
     },
     "hyper-peugeot-totalenergies-2026-94": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Peugeot TotalEnergies 2026",
+      "carName": "Peugeot TotalEnergies 2026",
       "carId": "Hyper_Peugeot TotalEnergies 2026_94",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -29767,9 +29883,9 @@
     },
     "hyper-porsche-963-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Porsche 963 Custom Team 2023",
+      "carName": "Porsche 963 Custom Team 2023",
       "carId": "Hyper_Porsche 963 Custom Team 2023",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -29909,9 +30025,9 @@
     },
     "hyper-porsche-963-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Porsche 963 Custom Team 2024",
+      "carName": "Porsche 963 Custom Team 2024",
       "carId": "Hyper_Porsche 963 Custom Team 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -30051,9 +30167,9 @@
     },
     "hyper-porsche-963-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Porsche 963 Custom Team 2025",
+      "carName": "Porsche 963 Custom Team 2025",
       "carId": "Hyper_Porsche 963 Custom Team 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -30193,9 +30309,9 @@
     },
     "hyper-porsche-963-custom-team-2026": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Porsche 963 Custom Team 2026",
+      "carName": "Porsche 963 Custom Team 2026",
       "carId": "Hyper_Porsche 963 Custom Team 2026",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -30335,9 +30451,9 @@
     },
     "hyper-porsche-penske-motorsport-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Porsche Penske Motorsport 2025",
+      "carName": "Porsche Penske Motorsport 2025",
       "carId": "Hyper_Porsche Penske Motorsport 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -30477,9 +30593,9 @@
     },
     "hyper-proton-competition-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Proton Competition 2025",
+      "carName": "Proton Competition 2025",
       "carId": "Hyper_Proton Competition 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -30619,9 +30735,9 @@
     },
     "hyper-sc63-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_SC63 Custom Team 2024",
+      "carName": "SC63 Custom Team 2024",
       "carId": "Hyper_SC63 Custom Team 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -30763,7 +30879,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Toyota Gazoo Racing",
       "carId": "Hyper_Toyota Gazoo Racing 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -30973,7 +31089,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Toyota Gazoo Racing",
       "carId": "Hyper_Toyota GR010 Custom Team 2023",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -31183,7 +31299,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Toyota Gazoo Racing",
       "carId": "Hyper_Toyota GR010 Custom Team 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -31393,7 +31509,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Toyota Gazoo Racing",
       "carId": "Hyper_Toyota GR010 Custom Team 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -31601,9 +31717,9 @@
     },
     "hyper-toyota-racing-2026-7": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Toyota Racing 2026",
+      "carName": "Toyota Racing 2026",
       "carId": "Hyper_Toyota Racing 2026_7",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -31811,9 +31927,9 @@
     },
     "hyper-toyota-racing-2026-8": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Toyota Racing 2026",
+      "carName": "Toyota Racing 2026",
       "carId": "Hyper_Toyota Racing 2026_8",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -32023,7 +32139,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Toyota Gazoo Racing 2026",
       "carId": "Hyper_Toyota TR010 Custom Team 2026_397",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -32231,9 +32347,9 @@
     },
     "hyper-vanwall-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_Vanwall Custom Team 2023",
+      "carName": "Vanwall Custom Team 2023",
       "carId": "Hyper_Vanwall Custom Team 2023",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -32386,9 +32502,9 @@
     },
     "hyper-vlmdh-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_VLMDH Custom Team 2023",
+      "carName": "VLMDH Custom Team 2023",
       "carId": "Hyper_VLMDH Custom Team 2023",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -32528,9 +32644,9 @@
     },
     "hyper-vlmdh-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_VLMDH Custom Team 2024",
+      "carName": "VLMDH Custom Team 2024",
       "carId": "Hyper_VLMDH Custom Team 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -32670,9 +32786,9 @@
     },
     "hyper-vlmdh-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_VLMDH Custom Team 2025",
+      "carName": "VLMDH Custom Team 2025",
       "carId": "Hyper_VLMDH Custom Team 2025",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -32812,9 +32928,9 @@
     },
     "hyper-vlmdh-custom-team-2026-397": {
       "_schemaVersion": "v2.0.0",
-      "carName": "Hyper_VLMDH Custom Team 2026",
+      "carName": "VLMDH Custom Team 2026",
       "carId": "Hyper_VLMDH Custom Team 2026_397",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -32956,7 +33072,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "IDEC Sport 2024",
       "carId": "IDEC Sport 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -33085,7 +33201,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "IDEC Sport",
       "carId": "IDEC Sport",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -33214,7 +33330,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Inception Racing 2024",
       "carId": "Inception Racing 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -33387,11 +33503,243 @@
         }
       ]
     },
+    "innovative-hendrick-motorsport-2023-24": {
+      "_schemaVersion": "v2.0.0",
+      "carName": "Hendrick Motorsport 2023",
+      "carId": "Innovative_Hendrick Motorsport 2023_24",
+      "carClass": "inv",
+      "ledNumber": 10,
+      "redlineBlinkInterval": 0,
+      "ledColor": [
+        "#FF0000FF",
+        "#FF00FF00",
+        "#FF00FF00",
+        "#FFFFFF00",
+        "#FFFF0000",
+        "#FFFF0000",
+        "#FFFF0000",
+        "#FFFF0000",
+        "#FFFFFF00",
+        "#FF00FF00",
+        "#FF00FF00"
+      ],
+      "ledRpm": [
+        {
+          "1": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "2": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "3": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "4": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "5": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "R": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "N": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ]
+        }
+      ]
+    },
+    "innovative-zl1-custom-team-2023-397": {
+      "_schemaVersion": "v2.0.0",
+      "carName": "Chevrolet Camaro ZL1",
+      "carId": "Innovative_ZL1 Custom Team 2023_397",
+      "carClass": "inv",
+      "ledNumber": 10,
+      "redlineBlinkInterval": 0,
+      "ledColor": [
+        "#FF0000FF",
+        "#FF00FF00",
+        "#FF00FF00",
+        "#FFFFFF00",
+        "#FFFF0000",
+        "#FFFF0000",
+        "#FFFF0000",
+        "#FFFF0000",
+        "#FFFFFF00",
+        "#FF00FF00",
+        "#FF00FF00"
+      ],
+      "ledRpm": [
+        {
+          "1": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "2": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "3": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "4": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "5": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "R": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ],
+          "N": [
+            8700,
+            8240,
+            8320,
+            8400,
+            8480,
+            8560,
+            8560,
+            8480,
+            8400,
+            8320,
+            8240
+          ]
+        }
+      ]
+    },
     "inter-europol-competition-2024": {
       "_schemaVersion": "v2.0.0",
       "carName": "Inter Europol Competition 2024",
       "carId": "Inter Europol Competition 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -33520,7 +33868,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Inter Europol Competition",
       "carId": "Inter Europol Competition",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -33649,7 +33997,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Iron Dames",
       "carId": "Iron Dames",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -33804,7 +34152,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Iron Lynx",
       "carId": "Iron Lynx",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -33959,7 +34307,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Isotta Fraschini TIPO6",
       "carId": "Isotta Fraschini TIPO6",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -34169,7 +34517,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Isotta TIPO6 2024",
       "carId": "Isotta TIPO6 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -34379,7 +34727,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "JMW Motorsport 2024 2024",
       "carId": "JMW Motorsport 2024 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -34490,7 +34838,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "JMW Motorsport",
       "carId": "JMW Motorsport",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -34599,9 +34947,9 @@
     },
     "jota-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "JOTA 2024",
+      "carName": "Jota 2024",
       "carId": "JOTA 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -34728,9 +35076,9 @@
     },
     "jota": {
       "_schemaVersion": "v2.0.0",
-      "carName": "JOTA",
+      "carName": "Jota",
       "carId": "JOTA",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -34859,7 +35207,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Kessel Racing",
       "carId": "Kessel Racing",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -34970,7 +35318,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Lamborghini Huracan LMGT3 Evo",
       "carId": "Lamborghini Huracan LMGT3 Evo",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -35147,7 +35495,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Lamborghini Iron Lynx 2024",
       "carId": "Lamborghini Iron Lynx 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -35289,7 +35637,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Lamborghini SC63",
       "carId": "Lamborghini SC63",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -35431,7 +35779,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Lexus RCF LMGT3",
       "carId": "Lexus RCF LMGT3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -35564,7 +35912,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ligier JS P325",
       "carId": "Ligier JS P325",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -35691,9 +36039,9 @@
     },
     "lmp2-af-corse-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "LMP2_AF Corse 2024",
+      "carName": "AF Corse 2024",
       "carId": "LMP2_AF Corse 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -35822,7 +36170,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "AF Corse 2025",
       "carId": "LMP2_AF Corse 2025_183",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -35951,7 +36299,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Algarve Pro Racing 2025",
       "carId": "LMP2_Algarve Pro Racing 2025_25",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -36080,7 +36428,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Algarve Pro Racing 2025",
       "carId": "LMP2_Algarve Pro Racing 2025_45",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -36209,7 +36557,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "AO by TF 2025",
       "carId": "LMP2_AO by TF 2025_199",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -36338,7 +36686,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "CLX - Pure Rxcing 2025",
       "carId": "LMP2_CLX - Pure Rxcing 2025_37",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -36467,7 +36815,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "AF Corse",
       "carId": "LMP2_ELMS_AF Corse",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -36596,7 +36944,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Algarve Pro Racing",
       "carId": "LMP2_ELMS_Algarve Pro Racing",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -36725,7 +37073,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ao by TF",
       "carId": "LMP2_ELMS_AO by TF",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -36854,7 +37202,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "CLX Motorsport",
       "carId": "LMP2_ELMS_CLX Motorsport",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -36983,7 +37331,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "CLX - Pure Rxcing",
       "carId": "LMP2_ELMS_CLX - Pure Rxcing",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -37112,7 +37460,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "DKR Engineering",
       "carId": "LMP2_ELMS_DKR Engineering",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -37241,7 +37589,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Duqueine Team",
       "carId": "LMP2_ELMS_Duqueine Team",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -37370,7 +37718,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "IDEC Sport",
       "carId": "LMP2_ELMS_IDEC Sport",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -37499,7 +37847,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Inter Europol Competition",
       "carId": "LMP2_ELMS_Inter Europol Competition",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -37628,7 +37976,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Iron Lynx - Proton",
       "carId": "LMP2_ELMS_Iron Lynx - Proton",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -37757,7 +38105,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Nielsen Racing",
       "carId": "LMP2_ELMS_Nielsen Racing",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -37886,7 +38234,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Oreca 07 Custom Team",
       "carId": "LMP2_ELMS_Oreca 07 ELMS Custom Team 2025_397",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -38015,7 +38363,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Oreca 07 Custom Team",
       "carId": "LMP2_ELMS_Oreca 07 ELMS Custom Team 2025",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -38144,7 +38492,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Oreca 07 Custom Team 2026",
       "carId": "LMP2_ELMS_Oreca 07 ELMS Custom Team 2025_397 2026",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -38273,7 +38621,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Proton Competition",
       "carId": "LMP2_ELMS_Proton Competition",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -38402,7 +38750,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "TDS Racing",
       "carId": "LMP2_ELMS_TDS Racing",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -38531,7 +38879,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "United Autosports",
       "carId": "LMP2_ELMS_United Autosports",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -38660,7 +39008,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "VDS Panis Racing",
       "carId": "LMP2_ELMS_VDS Panis Racing",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -38789,7 +39137,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Vector Sport",
       "carId": "LMP2_ELMS_Vector Sport",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -38918,7 +39266,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "IDEC Sport 2025",
       "carId": "LMP2_IDEC Sport 2025_18",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -39047,7 +39395,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "IDEC Sport 2025",
       "carId": "LMP2_IDEC Sport 2025_28",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -39176,7 +39524,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Inter Europol Competition 2025",
       "carId": "LMP2_Inter Europol Competition 2025_34",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -39305,7 +39653,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Inter Europol Competition 2025",
       "carId": "LMP2_Inter Europol Competition 2025_43",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -39434,7 +39782,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Iron Lynx - Proton 2025",
       "carId": "LMP2_Iron Lynx - Proton 2025_9",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -39563,7 +39911,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Nielsen Racing 2025",
       "carId": "LMP2_Nielsen Racing 2025_24",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -39690,9 +40038,9 @@
     },
     "lmp2-oreca-07-custom-team-2023": {
       "_schemaVersion": "v2.0.0",
-      "carName": "LMP2_Oreca 07 Custom Team 2023",
+      "carName": "Oreca 07 Custom Team 2023",
       "carId": "LMP2_Oreca 07 Custom Team 2023",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -39819,9 +40167,9 @@
     },
     "lmp2-oreca-07-custom-team-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "LMP2_Oreca 07 Custom Team 2024",
+      "carName": "Oreca 07 Custom Team 2024",
       "carId": "LMP2_Oreca 07 Custom Team 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -39948,9 +40296,9 @@
     },
     "lmp2-oreca-07-custom-team-2025": {
       "_schemaVersion": "v2.0.0",
-      "carName": "LMP2_Oreca 07 Custom Team 2024",
+      "carName": "Oreca 07 Custom Team 2024",
       "carId": "LMP2_Oreca 07 Custom Team 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -40077,9 +40425,9 @@
     },
     "lmp2-oreca-07-custom-team-2026": {
       "_schemaVersion": "v2.0.0",
-      "carName": "LMP2_Oreca 07 Custom Team 2026",
+      "carName": "Oreca 07 Custom Team 2026",
       "carId": "LMP2_Oreca 07 Custom Team 2026",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -40206,9 +40554,9 @@
     },
     "lmp2-proton-competition-2024": {
       "_schemaVersion": "v2.0.0",
-      "carName": "LMP2_Proton Competition 2024",
+      "carName": "Proton Competition 2024",
       "carId": "LMP2_Proton Competition 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -40337,7 +40685,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Proton Competition 2025",
       "carId": "LMP2_Proton Competition 2025_11",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -40466,7 +40814,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "RLR MSport 2025",
       "carId": "LMP2_RLR MSport 2025_16",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -40595,7 +40943,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "TDS Racing 2025",
       "carId": "LMP2_TDS Racing 2025_29",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -40724,7 +41072,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "United Autosports 2025",
       "carId": "LMP2_United Autosports 2025_22",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -40853,7 +41201,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "United Autosports 2025",
       "carId": "LMP2_United Autosports 2025_23",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -40982,7 +41330,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "VDS Panis Racing 2025",
       "carId": "LMP2_VDS Panis Racing 2025_48",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -41111,7 +41459,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "ADESS AD25 Custom Team",
       "carId": "LMP3_ADESS AD25 Custom Team 2025_397",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -41240,7 +41588,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "ADESS AD25 Custom Team",
       "carId": "LMP3_ADESS AD25 Custom Team 2026_397",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -41369,7 +41717,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "ADESS Factory Racing Team 2025",
       "carId": "LMP3_ADESS Factory Racing Team 2025_46",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -41498,7 +41846,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "LMP3 Team Virage",
       "carId": "LMP3_Team Virage",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -41627,7 +41975,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "DKR Engineering_4",
       "carId": "LMP3_DKR Engineering_4",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -41756,7 +42104,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Duqueine D09 Custom Team",
       "carId": "LMP3_Duqueine D09 P3 Custom Team 2025_397",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -41885,7 +42233,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Duqueine D09 Custom Team",
       "carId": "LMP3_Duqueine D09 P3 Custom Team 2026_397",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -42014,7 +42362,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "LMP3 Team Virage",
       "carId": "LMP3_Team Virage",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -42143,7 +42491,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ginetta G61-LT-P3 Custom Team",
       "carId": "LMP3_Ginetta G61-LT-P3 Custom Team 2026_397",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -42272,7 +42620,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Ginetta G61-LT-P3 Custom Team",
       "carId": "LMP3_Ginetta G61-LT-P3 Custom Team_397",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -42401,7 +42749,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "LMP3 Team Virage",
       "carId": "LMP3_Team Virage",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -42530,7 +42878,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "LMP3 Team Virage",
       "carId": "LMP3_Team Virage",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -42659,7 +43007,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "LMP3 Team Virage",
       "carId": "LMP3_Team Virage",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -42788,7 +43136,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "LMP3 Team Virage",
       "carId": "LMP3_Team Virage",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -42917,7 +43265,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "LMP3 Team Virage",
       "carId": "LMP3_Team Virage",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -43046,7 +43394,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "LMP3 Team Virage",
       "carId": "LMP3_Team Virage",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -43175,7 +43523,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "LMP3 Team Virage",
       "carId": "LMP3_Team Virage",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -43304,7 +43652,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "LMP3 Team Virage",
       "carId": "LMP3_Team Virage",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -43433,7 +43781,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "WTM by Rinaldi Racing",
       "carId": "LMP3_WTM by Rinaldi Racing 2025_12",
-      "carClass": "LMP3",
+      "carClass": "lmp3",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -43562,7 +43910,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "McLaren 720S LMGT3 Evo",
       "carId": "McLaren 720S LMGT3 Evo",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -43739,7 +44087,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Mercedes-AMG LMGT3",
       "carId": "Mercedes-AMG LMGT3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -43886,7 +44234,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Nielsen Racing 2024",
       "carId": "Nielsen Racing 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -44015,7 +44363,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Nielsen Racing",
       "carId": "Nielsen Racing",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -44144,7 +44492,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Northwest AMR",
       "carId": "Northwest AMR",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -44277,7 +44625,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Oreca 07 ELMS",
       "carId": "Oreca 07 ELMS",
-      "carClass": "LMP2_ELMS",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -44406,7 +44754,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Oreca 07",
       "carId": "Oreca 07",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -44535,7 +44883,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "ORT by TF",
       "carId": "ORT by TF",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -44668,7 +45016,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Panis Racing 2024",
       "carId": "Panis Racing 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -44797,7 +45145,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Panis Racing",
       "carId": "Panis Racing",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -44926,7 +45274,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Peugeot 9x8",
       "carId": "Peugeot 9x8",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -45081,7 +45429,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Peugeot Sport 2024",
       "carId": "Peugeot Sport 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -45236,7 +45584,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Peugeot Sport",
       "carId": "Peugeot Sport",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -45391,7 +45739,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Peugeot TotalEnergies 2024",
       "carId": "Peugeot TotalEnergies 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -45546,7 +45894,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Peugeot TotalEnergies",
       "carId": "Peugeot TotalEnergies",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -45701,7 +46049,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Porsche 911 GT3 R LMGT3",
       "carId": "Porsche 911 GT3 R LMGT3",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 16,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -45922,7 +46270,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Porsche 911 RSR-19",
       "carId": "Porsche 911 RSR-19",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -46077,7 +46425,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Porsche 963",
       "carId": "Porsche 963",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -46219,7 +46567,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Porsche Penske Motorsport 2024",
       "carId": "Porsche Penske Motorsport 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -46361,7 +46709,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Porsche Penske Motorsport",
       "carId": "Porsche Penske Motorsport",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -46503,7 +46851,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Prema Racing 2024",
       "carId": "Prema Racing 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -46632,7 +46980,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Prema Racing",
       "carId": "Prema Racing",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -46761,7 +47109,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Project 1 - AO",
       "carId": "Project 1 - AO",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -46916,7 +47264,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Proton Competition 2024",
       "carId": "Proton Competition 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -47058,7 +47406,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Proton Competition GTE",
       "carId": "Proton Competition GTE",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -47213,7 +47561,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Proton Competition",
       "carId": "Proton Competition",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 100,
       "ledColor": [
@@ -47355,7 +47703,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Racing Team Turkey 2024",
       "carId": "Racing Team Turkey 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -47484,7 +47832,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Racing Team Turkey",
       "carId": "Racing Team Turkey",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -47613,7 +47961,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Spirit Of Race 2024",
       "carId": "Spirit Of Race 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -47724,7 +48072,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Team WRT 2024",
       "carId": "Team WRT 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 12,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -47901,7 +48249,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Team WRT",
       "carId": "Team WRT",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -48030,7 +48378,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "TF Sport",
       "carId": "TF Sport",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -48163,7 +48511,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "The Heart of Racing",
       "carId": "The Heart of Racing",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 8,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -48296,7 +48644,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Tower Motorsports 2024",
       "carId": "Tower Motorsports 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -48425,7 +48773,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Tower Motorsports",
       "carId": "Tower Motorsports",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -48554,7 +48902,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Toyota Gazoo Racing",
       "carId": "Toyota Gazoo Racing 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -48764,7 +49112,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Toyota Gazoo Racing",
       "carId": "Toyota Gazoo Racing",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -48974,7 +49322,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Toyota GR010",
       "carId": "Toyota GR010",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -49184,7 +49532,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Toyota TR010",
       "carId": "Toyota TR010",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 15,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -49394,7 +49742,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "United Autosports 2024",
       "carId": "United Autosports 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -49523,7 +49871,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "United Autosports USA 2024",
       "carId": "United Autosports USA 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -49652,7 +50000,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "United Autosports",
       "carId": "United Autosports",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -49781,7 +50129,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Vanwall 680",
       "carId": "Vanwall 680",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -49936,7 +50284,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Vector Sport 2024",
       "carId": "Vector Sport 2024",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -50065,7 +50413,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Vector Sport",
       "carId": "Vector Sport",
-      "carClass": "LMP2",
+      "carClass": "lmp2",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -50194,7 +50542,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Vista AF Corse 2024",
       "carId": "Vista AF Corse 2024",
-      "carClass": "GT3",
+      "carClass": "gt3",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -50305,7 +50653,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Walkenhorst Motorsport",
       "carId": "Walkenhorst Motorsport",
-      "carClass": "GTE",
+      "carClass": "gte",
       "ledNumber": 6,
       "redlineBlinkInterval": 0,
       "ledColor": [
@@ -50416,7 +50764,7 @@
       "_schemaVersion": "v2.0.0",
       "carName": "Whelen Cadillac Racing 2024",
       "carId": "Whelen Cadillac Racing 2024",
-      "carClass": "HYP",
+      "carClass": "hyp",
       "ledNumber": 10,
       "redlineBlinkInterval": 0,
       "ledColor": [

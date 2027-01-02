@@ -86,7 +86,7 @@ const tilesOf = (container: HTMLElement, layer: Layer, trace: string): Tile[] =>
     .map((svg) => {
       const width = Number(svg.getAttribute('viewBox')?.split(' ')[2]);
       const pct = Number(
-        /translateX\((-?[\d.]+)%\)/.exec(svg.style.transform)?.[1] ?? 0
+        /translate(?:X|3d)\((-?[\d.]+)%/.exec(svg.style.transform)?.[1] ?? 0
       );
       const offset = (pct / 100) * width;
       const d =
@@ -114,6 +114,59 @@ const shownPoints = (
   tilesOf(container, layer, trace)
     .flatMap((t) => t.shown)
     .sort((a, b) => a.x - b.x);
+
+/**
+ * The stretches of the window a trace covers, as [left, right] in viewBox
+ * units, merged across every layer that draws it: the settled part of the
+ * driver's lap and the stretch at the car are separate layers that meet.
+ */
+const coverage = (
+  container: HTMLElement,
+  layer: Layer,
+  trace: string
+): [number, number][] => {
+  const runs: [number, number][] = [];
+  for (const tile of tilesOf(container, layer, trace)) {
+    for (const sub of tile.d.split('M').slice(1)) {
+      const xs = pointsOf(`M${sub}`).map((p) => p.x);
+      if (xs.length === 0) continue;
+      const lo = Math.max(Math.min(...xs), 0) + tile.offset;
+      const hi = Math.min(Math.max(...xs), tile.width) + tile.offset;
+      const left = Math.max(lo, 0);
+      const right = Math.min(hi, VIEW_WIDTH);
+      if (right >= left) runs.push([left, right]);
+    }
+  }
+  runs.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const run of runs) {
+    const last = merged[merged.length - 1];
+    if (last && run[0] <= last[1] + 0.5) last[1] = Math.max(last[1], run[1]);
+    else merged.push([run[0], run[1]]);
+  }
+  return merged;
+};
+
+/** Whether any layer of the ABS fill is blended. */
+const absBlended = (container: HTMLElement) =>
+  [
+    ...container.querySelectorAll<SVGSVGElement>('svg[data-layer="abs-area"]'),
+  ].some((svg) => svg.style.mixBlendMode === 'screen');
+
+/** x of a lap distance in a 400 m window with the car 200 m in. */
+const xAt = (d: number, car: number) => ((d - (car - 200)) / 400) * VIEW_WIDTH;
+
+/** Expect `actual` runs to match `expected`, each end to 0.5 units. */
+const expectRuns = (
+  actual: [number, number][],
+  expected: [number, number][]
+) => {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach(([lo, hi], i) => {
+    expect(Math.abs(lo - expected[i][0])).toBeLessThan(0.5);
+    expect(Math.abs(hi - expected[i][1])).toBeLessThan(0.5);
+  });
+};
 
 interface GhostSample {
   d: number;
@@ -211,6 +264,8 @@ const sampleBridge = () => {
       lapCompleted: 0,
       incidentCount: 0,
       simLapInvalidated: false,
+      offTrack: false,
+      trackLimitsPoints: 0,
       version: ++version,
     });
 };
@@ -332,6 +387,133 @@ describe('LapTracePlot', () => {
   });
 
   describe('ABS', () => {
+    it('draws an ABS run where it happened as it grows, and drops it once it leaves', async () => {
+      await seedGhost([
+        { d: 790, brake: 0.5, abs: 1 },
+        { d: 800, brake: 0.5, abs: 1 },
+      ]);
+      const moveTo = sampleBridge();
+      const { container } = render(
+        <LapTracePlot {...defaultProps} showAbs showAbsBar absStyle="bar" />
+      );
+      moveTo(810.4 / TRACK_LENGTH_M);
+      await waitFor(() =>
+        expectRuns(coverage(container, 'abs-area', 'abs-area'), [
+          [xAt(790, 810.4), xAt(800, 810.4)],
+        ])
+      );
+      expectRuns(coverage(container, 'ghost-overlay', 'brake-abs'), [
+        [xAt(790, 810.4), xAt(800, 810.4)],
+      ]);
+      expect(absBlended(container)).toBe(true);
+
+      moveTo(815.4 / TRACK_LENGTH_M);
+      await waitFor(() =>
+        expectRuns(coverage(container, 'abs-area', 'abs-area'), [
+          [xAt(790, 815.4), xAt(800, 815.4)],
+        ])
+      );
+
+      pushGhost([{ d: 820, brake: 0.7, abs: 1 }]);
+      moveTo(825.4 / TRACK_LENGTH_M);
+      await waitFor(() =>
+        expectRuns(coverage(container, 'ghost-overlay', 'brake-abs'), [
+          [xAt(790, 825.4), xAt(820, 825.4)],
+        ])
+      );
+      expectRuns(coverage(container, 'abs-area', 'abs-area'), [
+        [xAt(790, 825.4), xAt(820, 825.4)],
+      ]);
+
+      pushGhost([{ d: 830 }, { d: 1100 }]);
+      moveTo(1100 / TRACK_LENGTH_M);
+      await waitFor(() =>
+        expect(coverage(container, 'abs-area', 'abs-area')).toEqual([])
+      );
+      expect(absBlended(container)).toBe(false);
+      expect(coverage(container, 'ghost-overlay', 'brake-abs')).toEqual([]);
+    });
+
+    it('skips blending for isolated ABS samples until a run has width', async () => {
+      await seedGhost([
+        { d: 780, brake: 0.5, abs: 1 },
+        { d: 790, brake: 0.5 },
+        { d: 800, brake: 0.5, abs: 1 },
+      ]);
+      const moveTo = sampleBridge();
+      const { container } = render(
+        <LapTracePlot {...defaultProps} showAbs absStyle="bar" />
+      );
+      moveTo(801 / TRACK_LENGTH_M);
+      await waitFor(() =>
+        expectRuns(coverage(container, 'ghost', 'brake'), [
+          [xAt(780, 801), xAt(800, 801)],
+        ])
+      );
+      expect(absBlended(container)).toBe(false);
+      expect(coverage(container, 'abs-area', 'abs-area')).toEqual([]);
+
+      pushGhost([{ d: 810, brake: 0.5, abs: 1 }]);
+      moveTo(811 / TRACK_LENGTH_M);
+      await waitFor(() => expect(absBlended(container)).toBe(true));
+    });
+
+    it('keeps the ABS line in place when switching to the line-only style', async () => {
+      await seedGhost([
+        { d: 790, brake: 0.5, abs: 1 },
+        { d: 800, brake: 0.5, abs: 1 },
+      ]);
+      const moveTo = sampleBridge();
+      const { container, rerender } = render(
+        <LapTracePlot {...defaultProps} showAbs absStyle="bar" />
+      );
+      moveTo(815.4 / TRACK_LENGTH_M);
+      const expected: [number, number][] = [[xAt(790, 815.4), xAt(800, 815.4)]];
+      await waitFor(() =>
+        expectRuns(coverage(container, 'ghost-overlay', 'brake-abs'), expected)
+      );
+      rerender(<LapTracePlot {...defaultProps} showAbs absStyle="overlay" />);
+      await waitFor(() =>
+        expect(coverage(container, 'abs-area', 'abs-area')).toEqual([])
+      );
+      expectRuns(coverage(container, 'ghost-overlay', 'brake-abs'), expected);
+    });
+
+    it('redraws the same ABS distances after a lap reset and a backward seek', async () => {
+      const run = (brake: number) => [
+        { d: 790, abs: 1, brake },
+        { d: 800, abs: 1, brake },
+      ];
+      await seedGhost(run(0.5));
+      const moveTo = sampleBridge();
+      const { container } = render(
+        <LapTracePlot {...defaultProps} showAbs absStyle="bar" />
+      );
+      const fillTops = () =>
+        new Set(
+          shownPoints(container, 'abs-area', 'abs-area')
+            .map((p) => p.y)
+            .filter((y) => y !== PLOT_BOTTOM)
+        );
+      moveTo(810.4 / TRACK_LENGTH_M);
+      await waitFor(() => expect([...fillTops()]).toEqual([yForNorm(0.5)]));
+
+      const { activeLap } = useLapTraceStore.getState();
+      if (!activeLap) throw new Error('Missing active lap');
+      activeLap.samples.reset();
+      activeLap.lapSerial++;
+      pushGhost(run(0.25));
+      moveTo(820.4 / TRACK_LENGTH_M);
+      await waitFor(() => expect([...fillTops()]).toEqual([yForNorm(0.25)]));
+      moveTo(810.4 / TRACK_LENGTH_M);
+      await waitFor(() =>
+        expectRuns(coverage(container, 'abs-area', 'abs-area'), [
+          [xAt(790, 810.4), xAt(800, 810.4)],
+        ])
+      );
+      expect([...fillTops()]).toEqual([yForNorm(0.25)]);
+    });
+
     /** An in-progress lap braking across the window, with ABS in the middle. */
     const seedAbsLap = () =>
       seedGhost(
@@ -360,8 +542,11 @@ describe('LapTracePlot', () => {
       );
       // The ABS overlay covers a strict subset of the brake run it sits on:
       // 750..800 m of a window that starts at 600 m.
-      expect(absXs.length).toBeLessThan(brakeXs.length);
       expect(Math.min(...absXs)).toBeGreaterThan(Math.min(...brakeXs));
+      expectRuns(coverage(container, 'ghost-overlay', 'brake-abs'), [
+        [375, 500],
+      ]);
+      expectRuns(coverage(container, 'ghost', 'brake'), [[0, 500]]);
     });
 
     it('draws no ABS overlay when it is switched off', async () => {
@@ -384,6 +569,36 @@ describe('LapTracePlot', () => {
       expect(container.querySelector('path[data-trace="abs-area"]')).toBe(null);
     });
 
+    it('closes each flat ABS fill at its own last active sample', async () => {
+      await seedGhost(
+        everyMetres(300, 10, (d) => ({
+          brake: 0.5,
+          abs: d >= 240 && d !== 270 ? 1 : 0,
+        }))
+      );
+      const { container } = render(
+        <LapTracePlot
+          {...defaultProps}
+          showAbs
+          absStyle="bar"
+          carDistanceMOverride={300}
+        />
+      );
+
+      // 240..260 m and 280..300 m: the gap at 270 m keeps them apart.
+      await waitFor(() =>
+        expectRuns(coverage(container, 'abs-area', 'abs-area'), [
+          [350, 400],
+          [450, 500],
+        ])
+      );
+      // Every run is closed down to the axis on its own.
+      for (const tile of tilesOf(container, 'abs-area', 'abs-area')) {
+        const runs = tile.d.split('M').length - 1;
+        expect((tile.d.match(/Z/g) ?? []).length).toBe(runs);
+      }
+    });
+
     it('adds a strip only when the ABS bar is switched on', async () => {
       await seedAbsLap();
       const without = render(
@@ -403,12 +618,22 @@ describe('LapTracePlot', () => {
           'ghost-overlay',
           'abs-bar'
         ).filter((t) => t.d !== '');
-        // One run, drawn as its two ends.
-        expect(drawn).toHaveLength(1);
-        expect(drawn[0].points).toHaveLength(2);
-        expect(drawn[0].svg.querySelector('path[data-trace="abs-bar"]')).toBe(
-          drawn[0].svg.querySelector('[stroke-width="4"]')
-        );
+        // One run, drawn as its two ends. It may cross from the settled part
+        // of the lap into the stretch at the car: then each draws its share,
+        // and the two shares meet.
+        expect(drawn.length).toBeGreaterThan(0);
+        for (const tile of drawn) {
+          expect(tile.points).toHaveLength(2);
+          expect(tile.svg.querySelector('path[data-trace="abs-bar"]')).toBe(
+            tile.svg.querySelector('[stroke-width="4"]')
+          );
+        }
+        const strips = drawn
+          .map((t) => [t.points[0].x, t.points[1].x].sort((a, b) => a - b))
+          .sort((a, b) => a[0] - b[0]);
+        for (let i = 1; i < strips.length; i++) {
+          expect(strips[i][0]).toBeLessThanOrEqual(strips[i - 1][1] + 0.5);
+        }
       });
     });
 
@@ -489,8 +714,12 @@ describe('LapTracePlot', () => {
 
     for (const trace of ['throttle', 'brake', 'speed']) {
       const tiles = tilesOf(container, 'reference', trace);
-      const xs = tiles.flatMap((t) => t.points.map((p) => p.x));
-      expect(xs.length).toBeGreaterThan(50);
+      const points = tiles.flatMap((t) => t.points);
+      const xs = points.map((p) => p.x);
+      // A long flat section needs only its ends. Check the variation in
+      // the trace instead of assuming a minimum number of SVG commands.
+      const ys = points.map((p) => p.y);
+      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(1);
       expect(Math.min(...xs)).toBeLessThanOrEqual(0);
       expect(Math.max(...xs)).toBeGreaterThanOrEqual(VIEW_WIDTH);
     }
@@ -627,6 +856,42 @@ describe('LapTracePlot', () => {
     expect(throttleOffX).toBeDefined();
     expect(brakeOnX).toBeDefined();
     expect(throttleOffX as number).toBeLessThan(brakeOnX as number);
+  });
+
+  it('keeps only the endpoints of flat runs, including both sides of a gap', async () => {
+    await seedGhost([
+      { d: 100 },
+      { d: 110 },
+      { d: 120 },
+      { d: 130, brake: 0.5 },
+      { d: 140, brake: 0.5 },
+      { d: 150, brake: 0.5 },
+      { d: 260, brake: 0.5 },
+      { d: 280, brake: 0.5 },
+      { d: 300, brake: 0.5 },
+    ]);
+    const { container } = render(
+      <LapTracePlot {...defaultProps} carDistanceMOverride={300} />
+    );
+
+    await waitFor(() => {
+      const [brake, live] = tilesOf(container, 'ghost', 'brake');
+      expect(brake.d.match(/M/g)).toHaveLength(2);
+      // The settled part ends on the last sample before its step (280 m);
+      // the live part runs from that sample to the car.
+      expect(brake.points).toEqual([
+        { x: 0, y: yForNorm(0) },
+        { x: 50, y: yForNorm(0) },
+        { x: 75, y: yForNorm(0.5) },
+        { x: 125, y: yForNorm(0.5) },
+        { x: 400, y: yForNorm(0.5) },
+        { x: 450, y: yForNorm(0.5) },
+      ]);
+      expect(live.points).toEqual([
+        { x: 450, y: yForNorm(0.5) },
+        { x: 500, y: yForNorm(0.5) },
+      ]);
+    });
   });
 
   it('keeps a one-sample brake stab through decimation', async () => {
@@ -852,7 +1117,135 @@ describe('LapTracePlot', () => {
     const traceDs = (container: HTMLElement, layer: Layer) =>
       tilesOf(container, layer, 'throttle').map((t) => t.d);
 
-    it('slides the reference as the car moves, and redraws only the driver', async () => {
+    it("slides the settled part of the driver's lap and redraws only the stretch at the car", async () => {
+      await useLapTraceStore
+        .getState()
+        .initialize(undefined, 1, '', 'car', TRACK_LENGTH_M);
+      seedReference();
+      const throttle = (d: number) => ({ throttle: (d % 50) / 50 });
+      pushGhost(everyMetres(1010, 1, throttle));
+      const moveTo = sampleBridge();
+      const { container } = render(<LapTracePlot {...defaultProps} />);
+      const parts = () => {
+        const tiles = tilesOf(container, 'ghost', 'throttle');
+        return {
+          settled: tiles.find((t) => t.svg.style.transform !== ''),
+          live: tiles.find((t) => t.svg.style.transform === ''),
+        };
+      };
+      // The settled span starts on a 100 m grid (a quarter of the 400 m
+      // window) at or before the window's left edge, and is 400 m wide: at
+      // 1010 m it starts at 800 m, slid (800 - 1010 + 200) / 400 = -2.5%.
+      moveTo(1010 / TRACK_LENGTH_M);
+      await waitFor(() =>
+        expect(parts().settled?.svg.style.transform).toBe('translateX(-2.5%)')
+      );
+      const before = parts();
+      const setD = vi.spyOn(
+        before.settled?.svg.querySelector(
+          'path[data-trace="throttle"]'
+        ) as SVGPathElement,
+        'setAttribute'
+      );
+
+      // 5 m on: the 1.6 m bins give a 25.6 m step, so the settled part still
+      // ends at 998.4 m and only slides.
+      pushGhost(everyMetres(1015, 1, throttle, 1011));
+      moveTo(1015 / TRACK_LENGTH_M);
+      await waitFor(() =>
+        expect(parts().settled?.svg.style.transform).toBe('translateX(-3.75%)')
+      );
+      expect(setD).not.toHaveBeenCalled();
+      expect(parts().settled?.d).toBe(before.settled?.d);
+      const live = parts().live;
+      expect(live?.d).not.toBe(before.live?.d);
+      // The live stretch is the last few metres, not the whole window.
+      expect(live?.shown.length ?? 0).toBeGreaterThan(0);
+      expect(live?.shown.length ?? 0).toBeLessThan(
+        (before.settled?.shown.length ?? 0) / 4
+      );
+    });
+
+    it('fills the settled and live ABS areas without painting any stretch twice', async () => {
+      await useLapTraceStore
+        .getState()
+        .initialize(undefined, 1, '', 'car', TRACK_LENGTH_M);
+      seedReference();
+      pushGhost(everyMetres(1010, 1, () => ({ brake: 0.8, abs: 1 })));
+      const { container } = render(
+        <LapTracePlot
+          {...defaultProps}
+          showAbs
+          absStyle="bar"
+          carDistanceMOverride={1010}
+        />
+      );
+      const xs = (settled: boolean) =>
+        tilesOf(container, 'abs-area', 'abs-area')
+          .filter((t) => (t.svg.style.transform !== '') === settled)
+          .flatMap((t) => t.points.map((p) => p.x));
+      await waitFor(() => {
+        expect(xs(true).length).toBeGreaterThan(0);
+        expect(xs(false).length).toBeGreaterThan(0);
+      });
+      // The settled part ends where the live part starts (998 m, the last
+      // sample before the 998.4 m step), not a sample further on.
+      expect(Math.max(...xs(true))).toBeCloseTo(Math.min(...xs(false)), 6);
+    });
+
+    it("keeps the join from the last lap's tail to this lap's first sample, before the first step", async () => {
+      await useLapTraceStore
+        .getState()
+        .initialize(undefined, 1, '', 'car', TRACK_LENGTH_M);
+      seedReference();
+      // This lap's first sample is at 1 m, not on the line; the last lap's
+      // tail ends at 4999 m. At 10 m the settled part ends at 0 m.
+      pushGhost(everyMetres(10, 1, () => ({ throttle: 0.5 }), 1));
+      seedCarryOver(everyMetres(4999, 1, () => ({ throttle: 0.5 }), 4900));
+      const { container } = render(
+        <LapTracePlot {...defaultProps} carDistanceMOverride={10} />
+      );
+      const xs = (settled: boolean) =>
+        tilesOf(container, 'ghost', 'throttle')
+          .filter((t) => (t.svg.style.transform !== '') === settled)
+          .flatMap((t) => t.points.map((p) => p.x));
+      await waitFor(() => {
+        expect(xs(true).length).toBeGreaterThan(0);
+        expect(xs(false).length).toBeGreaterThan(0);
+      });
+      // The settled part runs over the line to the 1 m sample, where the
+      // live part starts.
+      expect(Math.max(...xs(true))).toBeCloseTo(Math.min(...xs(false)), 6);
+    });
+
+    it('rebuilds the settled part when the car rolls back past where it was drawn from', async () => {
+      await useLapTraceStore
+        .getState()
+        .initialize(undefined, 1, '', 'car', TRACK_LENGTH_M);
+      seedReference();
+      pushGhost(everyMetres(1015, 1, () => ({ throttle: 0.5 })));
+      const moveTo = sampleBridge();
+      const view = render(<LapTracePlot {...defaultProps} />);
+      moveTo(1015 / TRACK_LENGTH_M);
+      const settledFrom = () => {
+        const settled = tilesOf(view.container, 'ghost', 'throttle').find(
+          (t) => t.svg.style.transform !== ''
+        );
+        // In the settled layer's own units, which stay fixed to its origin.
+        return Math.min(
+          ...(settled?.points.map((p) => p.x - settled.offset) ?? [Infinity])
+        );
+      };
+      await waitFor(() => expect(settledFrom()).toBeLessThan(Infinity));
+      const before = settledFrom();
+
+      // 5 m back: same 800 m origin and 998.4 m end, but the window now
+      // starts at 810 m, left of the 815 m the settled part was drawn from.
+      moveTo(1010 / TRACK_LENGTH_M);
+      await waitFor(() => expect(settledFrom()).toBeLessThan(before - 1));
+    });
+
+    it('slides the reference and rewrites only changed driver paths', async () => {
       await useLapTraceStore
         .getState()
         .initialize(undefined, 1, '', 'car', TRACK_LENGTH_M);
@@ -860,22 +1253,30 @@ describe('LapTracePlot', () => {
       pushGhost(everyMetres(1000, 1, () => ({ throttle: 1 })));
       const moveTo = sampleBridge();
       const { container } = render(<LapTracePlot {...defaultProps} />);
-      moveTo(1000 / TRACK_LENGTH_M);
+      // Stay one viewBox unit past a sample so the endpoints stay identical.
+      moveTo(1000.4 / TRACK_LENGTH_M);
       await waitFor(() =>
         expect(traceDs(container, 'ghost').some((d) => d !== '')).toBe(true)
       );
       const transforms = referenceTransforms(container);
       const reference = traceDs(container, 'reference');
       const ghost = traceDs(container, 'ghost');
+      const brake = container.querySelector<SVGPathElement>(
+        'svg[data-layer="ghost"] path[data-trace="brake"]'
+      );
+      if (!brake) throw new Error('Missing driver brake path');
+      const brakeWrites = vi.spyOn(brake, 'setAttribute');
 
       // 5 m on, still inside the same span.
       pushGhost(everyMetres(1005, 1, () => ({ throttle: 0.5 }), 1001));
-      moveTo(1005 / TRACK_LENGTH_M);
+      moveTo(1005.4 / TRACK_LENGTH_M);
       await waitFor(() =>
         expect(referenceTransforms(container)).not.toEqual(transforms)
       );
       expect(traceDs(container, 'reference')).toEqual(reference);
       expect(traceDs(container, 'ghost')).not.toEqual(ghost);
+      // The pedal stayed released across the whole window.
+      expect(brakeWrites).not.toHaveBeenCalled();
     });
 
     it('builds the next span ahead of the car', async () => {

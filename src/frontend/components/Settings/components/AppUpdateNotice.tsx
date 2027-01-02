@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { ArrowCircleDownIcon } from '@phosphor-icons/react';
 import logger from '@irdashies/utils/logger';
 import { useAppUpdateStatus } from '../AppUpdateStatusContext';
+import { useT } from '@irdashies/i18n';
 
 const DISMISSED_KEY = 'appUpdateNoticeDismissed';
 
 export const AppUpdateNotice = () => {
+  const t = useT('settings');
   const status = useAppUpdateStatus();
   const bridge = window.appUpdatesBridge;
   const [dismissed, setDismissed] = useState(() => {
@@ -45,7 +47,7 @@ export const AppUpdateNotice = () => {
 
   return (
     <aside
-      aria-label="Application update"
+      aria-label={t('appUpdateNotice.region.ariaLabel')}
       className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-settings-boundary bg-slate-800 px-4 py-2.5"
     >
       <div className="flex items-center gap-3" role="status">
@@ -56,12 +58,12 @@ export const AppUpdateNotice = () => {
         />
         <div>
           <p className="text-sm font-semibold text-white">
-            An irDashies update is ready
+            {t('appUpdateNotice.title')}
           </p>
           <p className="text-xs text-slate-300">
             {failed || status.phase === 'restart-error'
-              ? 'Could not restart irDashies. Try again.'
-              : 'Restart irDashies to apply the update.'}
+              ? t('appUpdateNotice.restartError')
+              : t('appUpdateNotice.description')}
           </p>
         </div>
       </div>
@@ -72,7 +74,7 @@ export const AppUpdateNotice = () => {
           disabled={busy}
           onClick={dismiss}
         >
-          Later
+          {t('appUpdateNotice.later')}
         </button>
         <button
           type="button"
@@ -80,7 +82,9 @@ export const AppUpdateNotice = () => {
           disabled={busy}
           onClick={() => void restart()}
         >
-          {busy ? 'Restarting…' : 'Restart'}
+          {busy
+            ? t('appUpdateNotice.restarting')
+            : t('appUpdateNotice.restart')}
         </button>
       </div>
     </aside>

@@ -14,8 +14,10 @@ import type { SessionLifecycle } from '../../sessionLifecycle';
 
 const sdkState = vi.hoisted(() => ({
   running: true,
-  /** The sim's EndSession counter, so a spec can end a session. */
-  sessionEndEvents: 0,
+  /** The session clock, so a spec can start a new session by setting it back. */
+  currentET: 100,
+  /** Makes a session read find nothing, as when the sim is mid-write. */
+  sessionReadFails: false,
   /** Makes every shared-memory read throw, as a vanished mapping would. */
   readThrows: false,
   /** The grid a session poll reports, so a spec can choose its names. */
@@ -26,6 +28,8 @@ const sdkState = vi.hoisted(() => ({
     isPlayer?: boolean;
   }[],
   trackName: 'Test Track',
+  serverName: 'Server A',
+  session: 1,
   sectorFrames: [] as { sector: number; pct: number }[],
   scoringUpdates: 0,
   playerYaw: undefined as number | undefined,
@@ -61,6 +65,14 @@ const ratingState = vi.hoisted(() => ({
   networkBuilt: false,
 }));
 
+/** Stands in for the saved nationalities, which have their own spec. */
+const nationalityState = vi.hoisted(() => ({
+  load: vi.fn(async () => undefined),
+  get: vi.fn(() => undefined),
+  learn: vi.fn(),
+  flush: vi.fn(async () => undefined),
+}));
+
 /** Shared so a spec can read the arguments the session mapper was given. */
 const mapSessionSpy = vi.hoisted(() =>
   vi.fn<(...args: unknown[]) => { drivers: []; DriverInfo: { Drivers: [] } }>(
@@ -73,6 +85,10 @@ const mapSessionSpy = vi.hoisted(() =>
  * bump its revision without any HTTP.
  */
 const restState = vi.hoisted(() => ({
+  transport: vi.fn<(path: string) => Promise<unknown>>(async () => ({
+    ok: false,
+    reason: 'refused',
+  })),
   data: { revision: 0, cells: {}, session: {} as Record<string, unknown> },
   poller: {
     setActive: vi.fn(),
@@ -86,6 +102,12 @@ const worldTrackState = vi.hoisted(() => ({
   map: null as unknown,
   setTrack: vi.fn(),
   restart: vi.fn(),
+}));
+
+const sessionRecordSpies = vi.hoisted(() => ({
+  load: vi.fn<() => Promise<unknown>>(async () => null),
+  save: vi.fn(),
+  close: vi.fn(async () => undefined),
 }));
 
 const trackWidthSpies = vi.hoisted(() => ({
@@ -113,13 +135,14 @@ const rawFrame = () => {
     running: sdkState.running,
     gameVersion: 1,
     trackName: sdkState.trackName,
-    session: 1,
+    serverName: sdkState.serverName,
+    session: sdkState.session,
     gamePhase: 5,
     numVehicles: 2,
     activeVehicles: 2,
     playerVehicleIdx: 0,
     playerHasVehicle: true,
-    sessionEndEvents: sdkState.sessionEndEvents,
+    currentET: sdkState.currentET,
     lapDist: 5000,
     speed: 0,
     speedLimiter: 0,
@@ -151,6 +174,7 @@ vi.mock('../../lmu/native', () => ({
     read = vi.fn(rawFrame);
     readSession = vi.fn(() => ({
       ...rawFrame(),
+      ...(sdkState.sessionReadFails ? { running: false } : {}),
       classes: [],
       drivers: sdkState.drivers,
     }));
@@ -231,6 +255,15 @@ vi.mock('../../lmu/worldTrack', () => ({
   },
   worldTrackFitsLap: () => false,
   parseLmuWorldTrack: () => undefined,
+}));
+
+// Keeps the last session off the filesystem.
+vi.mock('../../lmu/sessionRecordStore', () => ({
+  LmuSessionRecordStore: class {
+    load = sessionRecordSpies.load;
+    save = sessionRecordSpies.save;
+    close = sessionRecordSpies.close;
+  },
 }));
 
 vi.mock('../../lmu/bundledTrackGeometry', () => ({
@@ -316,6 +349,11 @@ vi.mock('../../storage/driverRatings', () => ({
   createDriverRatingCache: () => ratingState.cache,
 }));
 
+// Keeps the saved nationalities off the filesystem.
+vi.mock('../../storage/lmuNationalities', () => ({
+  getLmuNationalities: () => nationalityState,
+}));
+
 vi.mock('../../lmu/raceos/tapeRatings', () => ({
   createLmuTapeRatingClient: () => {
     ratingState.tapeClientBuilt = true;
@@ -348,7 +386,7 @@ vi.mock('../../lmu/rest/poller', () => ({
 }));
 
 vi.mock('../../lmu/rest/httpJson', () => ({
-  createLmuRestTransport: () => vi.fn(),
+  createLmuRestTransport: () => restState.transport,
 }));
 
 const createOverlayManager = () =>
@@ -596,7 +634,10 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     vi.clearAllMocks();
     sdkState.running = true;
     sdkState.readThrows = false;
-    sdkState.sessionEndEvents = 0;
+    sdkState.sessionReadFails = false;
+    sdkState.currentET = 100;
+    sdkState.session = 1;
+    sdkState.serverName = 'Server A';
     restState.data.revision = 0;
     restState.data.session = {};
     worldTrackState.map = null;
@@ -630,7 +671,10 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
 
     await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
     expect(mapSessionSpy.mock.calls.at(-1)?.[1]).toBe(worldMap);
-    expect(restState.poller.burst).not.toHaveBeenCalled();
+    expect(restState.poller.burst).not.toHaveBeenCalledWith(
+      'watch-trackmap',
+      expect.anything()
+    );
     bridge.stop();
   });
 
@@ -725,6 +769,71 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     bridge.stop();
   });
 
+  it('shows the saved nationalities, republishing once they are read', async () => {
+    let read: (value: undefined) => void = () => undefined;
+    nationalityState.load.mockReturnValueOnce(
+      new Promise<undefined>((resolve) => (read = resolve))
+    );
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+    expect(mapSessionSpy.mock.calls.at(-1)?.[6]).toBe(nationalityState.get);
+
+    read(undefined);
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(2));
+    expect(nationalityState.flush).not.toHaveBeenCalled();
+    bridge.stop();
+    expect(nationalityState.flush).toHaveBeenCalledOnce();
+  });
+
+  it('shows the player the nationality in their LMU profile, unsaved', async () => {
+    restState.transport.mockResolvedValueOnce({
+      ok: true,
+      body: '{"name":"Ada Lovelace","nationality":"US"}',
+    });
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    await vi.waitFor(() =>
+      expect(mapSessionSpy.mock.calls.at(-1)?.[7]).toBe('US')
+    );
+    expect(nationalityState.learn).not.toHaveBeenCalled();
+    bridge.stop();
+  });
+
+  it('saves the nationalities of each new answer once', async () => {
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+    expect(nationalityState.learn).not.toHaveBeenCalled();
+
+    const nationalities = { 'Ada Lovelace': 'GB' };
+    restState.data.session = { nationalities };
+    restState.data.revision += 1;
+    await vi.waitFor(() =>
+      expect(nationalityState.learn).toHaveBeenCalledWith(nationalities)
+    );
+
+    // Another setting changes, then LMU goes away: neither is an answer.
+    const published = sessionPublishCount(overlayManager);
+    restState.data.session = { nationalities, timeScale: 6 };
+    restState.data.revision += 1;
+    await vi.waitFor(() =>
+      expect(sessionPublishCount(overlayManager)).toBeGreaterThan(published)
+    );
+    restState.data.session = {};
+    restState.data.revision += 1;
+    await vi.waitFor(() =>
+      expect(sessionPublishCount(overlayManager)).toBeGreaterThan(published + 1)
+    );
+    expect(nationalityState.learn).toHaveBeenCalledOnce();
+    bridge.stop();
+  });
+
   it('does not republish while the revision is unchanged', async () => {
     // The other half of the gate: it must not force a rebuild every poll, or
     // a whole-object broadcast rides along with it at the poll rate.
@@ -741,20 +850,254 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
   });
 
   it('republishes the session when the session identity moves', async () => {
-    // An online practice ending bumps the EndSession counter and nothing the
-    // signature hashes. The frame takes the new id at once, so the snapshot
+    // A server starting its next practice sets the clock back and changes
+    // nothing the signature hashes. The frame takes the new id at once, so the snapshot
     // must be rebuilt or its SubSessionID keeps naming the old session.
-    sdkState.sessionEndEvents = 0;
+    sdkState.currentET = 100;
     const overlayManager = createOverlayManager();
     const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
     const bridge = await publishLmuSDKEvents(overlayManager);
 
     await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
 
-    sdkState.sessionEndEvents = 1;
+    sdkState.currentET = 0;
 
     await vi.waitFor(() =>
       expect(sessionPublishCount(overlayManager)).toBeGreaterThan(1)
+    );
+    bridge.stop();
+  });
+
+  it('publishes a new session at once, ahead of its first frame', async () => {
+    const overlayManager = createOverlayManager();
+    const lifecycle = createLifecycle();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const order: string[] = [];
+    vi.mocked(lifecycle._onSession).mockImplementation(() => {
+      order.push('session');
+    });
+    vi.mocked(lifecycle._onTelemetry).mockImplementation(() => {
+      order.push('frame');
+    });
+    const bridge = await publishLmuSDKEvents(overlayManager, lifecycle);
+    // The snapshot opens the run too: no frame goes out before its session.
+    await vi.waitFor(() => expect(order.length).toBeGreaterThan(3));
+    expect(order[0]).toBe('session');
+    // With its number, which the lifecycle needs before the first frame.
+    expect(lifecycle._onSession).toHaveBeenLastCalledWith(expect.anything(), 1);
+
+    // Between two polls, so waiting for the next one would let frames through.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    order.length = 0;
+    const info = vi.mocked(logger.info);
+    info.mockImplementation((message: unknown) => {
+      if (String(message).includes('New session (clock)')) order.push('change');
+    });
+    sdkState.currentET = 0;
+    await vi.waitFor(() => expect(order).toContain('change'));
+    await vi.waitFor(() => expect(order.at(-1)).toBe('frame'));
+    info.mockReset();
+
+    const at = order.indexOf('change');
+    expect(order.slice(at, at + 3)).toEqual(['change', 'session', 'frame']);
+    bridge.stop();
+  });
+
+  it('publishes a snapshot ahead of the first frame when LMU has no track yet', async () => {
+    sdkState.trackName = '';
+    const lifecycle = createLifecycle();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const order: string[] = [];
+    vi.mocked(lifecycle._onSession).mockImplementation(() => {
+      order.push('session');
+    });
+    vi.mocked(lifecycle._onTelemetry).mockImplementation(() => {
+      order.push('frame');
+    });
+    const bridge = await publishLmuSDKEvents(createOverlayManager(), lifecycle);
+    await vi.waitFor(() => expect(order.length).toBeGreaterThan(3));
+    bridge.stop();
+    sdkState.trackName = 'Test Track';
+
+    expect(order[0]).toBe('session');
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[lmuSdkBridge\] No track yet; id=\d+$/)
+    );
+    // Nothing learned yet, so nothing is restarted for it.
+    expect(worldTrackState.restart).not.toHaveBeenCalled();
+  });
+
+  it('holds the frames of a new session until its snapshot is out', async () => {
+    const lifecycle = createLifecycle();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const order: string[] = [];
+    vi.mocked(lifecycle._onSession).mockImplementation(() => {
+      order.push('session');
+    });
+    vi.mocked(lifecycle._onTelemetry).mockImplementation(() => {
+      order.push('frame');
+    });
+    const bridge = await publishLmuSDKEvents(createOverlayManager(), lifecycle);
+    await vi.waitFor(() => expect(order.length).toBeGreaterThan(3));
+
+    // Between two polls, so the telemetry read sees the change by itself.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const info = vi.mocked(logger.info);
+    info.mockImplementation((message: unknown) => {
+      if (String(message).includes('New session (clock)')) order.push('change');
+    });
+    sdkState.sessionReadFails = true;
+    sdkState.currentET = 0;
+    await vi.waitFor(() => expect(order).toContain('change'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(order.at(-1)).toBe('change');
+
+    sdkState.sessionReadFails = false;
+    await vi.waitFor(() => expect(order.at(-1)).toBe('frame'));
+    info.mockReset();
+    const at = order.indexOf('change');
+    expect(order.slice(at, at + 3)).toEqual(['change', 'session', 'frame']);
+    bridge.stop();
+  });
+
+  it('never publishes a later session under the id of the one before', async () => {
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const published: { track: string; id: number }[] = [];
+    mapSessionSpy.mockImplementation((raw, _map, _rest, _rating, identity) => {
+      published.push({
+        track: (raw as { trackName: string }).trackName,
+        id: (identity as { current(): number }).current(),
+      });
+      return { drivers: [], DriverInfo: { Drivers: [] } };
+    });
+    const bridge = await publishLmuSDKEvents(createOverlayManager());
+    await vi.waitFor(() => expect(published).toHaveLength(1));
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    let passedId = 0;
+    const info = vi.mocked(logger.info);
+    info.mockImplementation((message: unknown) => {
+      const match = /New session \(clock\); id=(\d+)/.exec(String(message));
+      if (!match) return;
+      passedId = Number(match[1]);
+      // The sim moves on right after the read that saw this session.
+      sdkState.trackName = 'Later Track';
+    });
+    sdkState.currentET = 0;
+    await vi.waitFor(() => expect(published.at(-1)?.track).toBe('Later Track'));
+    bridge.stop();
+    info.mockReset();
+    sdkState.trackName = 'Test Track';
+    mapSessionSpy.mockReset();
+    mapSessionSpy.mockReturnValue({ drivers: [], DriverInfo: { Drivers: [] } });
+
+    expect(passedId).toBeGreaterThan(0);
+    const later = published.filter(({ track }) => track === 'Later Track');
+    expect(later.map(({ id }) => id)).not.toContain(passedId);
+  });
+
+  it('stores the session it is in and picks a stored one up again', async () => {
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const first = await publishLmuSDKEvents(createOverlayManager());
+    await vi.waitFor(() => expect(sessionRecordSpies.save).toHaveBeenCalled());
+    const stored = sessionRecordSpies.save.mock.lastCall?.[0];
+    first.stop();
+    expect(sessionRecordSpies.close).toHaveBeenCalled();
+
+    const updates = recorderUpdate.mock.calls.length;
+    recorderReset.mockClear();
+    worldTrackState.restart.mockClear();
+    sessionRecordSpies.load.mockResolvedValueOnce(stored);
+    const second = await publishLmuSDKEvents(createOverlayManager());
+    await vi.waitFor(() =>
+      expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+        `[lmuSdkBridge] Same session as before; id=${stored.id}`
+      )
+    );
+    await vi.waitFor(() =>
+      expect(recorderUpdate.mock.calls.length).toBeGreaterThan(updates)
+    );
+    // Once for the track itself, and nothing restarted for the session.
+    expect(recorderReset).toHaveBeenCalledTimes(1);
+    expect(worldTrackState.restart).not.toHaveBeenCalled();
+    second.stop();
+  });
+
+  it('keeps the world track checks through a clock step back the session id allows', async () => {
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const restartsBefore = worldTrackState.restart.mock.calls.length;
+    const updates = recorderUpdate.mock.calls.length;
+
+    // 1.5 s back: more than the old 1 s check, within the id's 2 s.
+    sdkState.currentET = 98.5;
+    await vi.waitFor(() =>
+      expect(recorderUpdate.mock.calls.length).toBeGreaterThan(updates + 2)
+    );
+    bridge.stop();
+    sdkState.currentET = 100;
+
+    expect(worldTrackState.restart.mock.calls.length).toBe(restartsBefore);
+  });
+
+  it('reads the session settings at the start and again for a new session on the same track', async () => {
+    const reads = () =>
+      restState.poller.burst.mock.calls.filter(([id]) => id === 'sessions')
+        .length;
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    await vi.waitFor(() => expect(sessionPublishCount(overlayManager)).toBe(1));
+    expect(reads()).toBe(1);
+
+    sdkState.currentET = 0;
+
+    await vi.waitFor(() => expect(reads()).toBe(2));
+    bridge.stop();
+  });
+
+  it('keeps private qualifying for the next session of an event, and forgets it for another event', async () => {
+    const reads = () =>
+      restState.poller.burst.mock.calls.filter(([id]) => id === 'sessions')
+        .length;
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+    await vi.waitFor(() => expect(reads()).toBe(1));
+    const { session } = restState.data;
+    session.privateQualifying = true;
+
+    sdkState.session = 5;
+    await vi.waitFor(() => expect(reads()).toBe(2));
+    expect(session.privateQualifying).toBe(true);
+
+    // LMU has not answered for any of these yet, so everyone shows.
+    sdkState.serverName = 'Server B';
+    await vi.waitFor(() => expect(reads()).toBe(3));
+    expect(session.privateQualifying).toBeUndefined();
+
+    session.privateQualifying = true;
+    sdkState.currentET = 0;
+    await vi.waitFor(() => expect(reads()).toBe(4));
+    expect(session.privateQualifying).toBeUndefined();
+
+    session.privateQualifying = true;
+    sdkState.session = 1;
+    await vi.waitFor(() => expect(reads()).toBe(5));
+    expect(session.privateQualifying).toBeUndefined();
+
+    session.privateQualifying = true;
+    sdkState.trackName = 'Another Track';
+    await vi.waitFor(() => expect(reads()).toBe(6));
+    expect(session.privateQualifying).toBeUndefined();
+    expect(restState.poller.burst).toHaveBeenCalledWith(
+      'sessions',
+      expect.objectContaining({ rereadBody: true })
     );
     bridge.stop();
   });
@@ -768,7 +1111,7 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     const resetsBefore = recorderReset.mock.calls.length;
     const restartsBefore = worldTrackState.restart.mock.calls.length;
 
-    sdkState.sessionEndEvents = 1;
+    sdkState.currentET = 0;
 
     await vi.waitFor(() =>
       expect(recorderReset.mock.calls.length).toBeGreaterThan(resetsBefore)
@@ -854,7 +1197,7 @@ describe('publishLmuSDKEvents and learned sector boundaries', () => {
     vi.clearAllMocks();
     sdkState.running = true;
     sdkState.readThrows = false;
-    sdkState.sessionEndEvents = 0;
+    sdkState.currentET = 100;
     sdkState.drivers = [];
     sdkState.trackName = 'Test Track';
     sdkState.sectorFrames = [];
@@ -875,7 +1218,7 @@ describe('publishLmuSDKEvents and learned sector boundaries', () => {
     bridge?.stop();
     bridge = undefined;
     mapSessionSpy.mockReset();
-    sdkState.sessionEndEvents = 0;
+    sdkState.currentET = 100;
     sdkState.trackName = 'Test Track';
     sdkState.sectorFrames = [];
   });
@@ -909,7 +1252,7 @@ describe('publishLmuSDKEvents and learned sector boundaries', () => {
 
     const publishesBeforeNewSession =
       publishedSectorStarts(overlayManager).length;
-    sdkState.sessionEndEvents = 1;
+    sdkState.currentET = 0;
     await vi.waitFor(
       () =>
         expect(publishedSectorStarts(overlayManager).length).toBeGreaterThan(
@@ -1271,6 +1614,10 @@ describe('publishLmuSDKEvents rating source on a tape replay', () => {
     // No cache either: there is nothing worth persisting from a replay, and
     // loading one would let a live session's ratings into a tape's standings.
     expect(ratingState.cache.load).not.toHaveBeenCalled();
+
+    // Nor the saved nationalities, for the same reason.
+    expect(nationalityState.load).not.toHaveBeenCalled();
+    expect(mapSessionSpy.mock.calls.at(-1)?.[6]).toBeUndefined();
 
     bridge.stop();
     expect(ratingState.cache.flush).not.toHaveBeenCalled();

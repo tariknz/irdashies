@@ -200,7 +200,9 @@ describe('player icon upload retention', () => {
     cachedDashboards.race = dashboard(basename(old));
     await persist();
     const replacement = await storage.savePlayerIconImage(png(2));
-    mocks.writeData.mockImplementationOnce(() => {
+    mocks.writeData.mockImplementationOnce((_, value) => {
+      // Model an optimistic cache update before the disk failure explicitly.
+      cachedDashboards = value as Record<string, DashboardLayout>;
       throw Object.assign(new Error('config write failed'), { code: 'ENOSPC' });
     });
     expect(() =>
@@ -448,6 +450,17 @@ describe('player icon reads', () => {
     expect(io.readFile).toHaveBeenCalledWith(join(assetsPath, 'secret.png'));
     vi.mocked(io.readFile).mockClear();
     expect(await storage.getPlayerIconImageAsDataUrl('..')).toBeNull();
+    expect(io.readFile).not.toHaveBeenCalled();
+  });
+
+  it('does not return earlier steering wheel assets through the shared image readers', async () => {
+    const filename = `steering-wheel-${'a'.repeat(64)}.png`;
+    await put(filename);
+
+    expect(await storage.getGarageCoverImageAsDataUrl(filename)).toBeNull();
+    expect(
+      await storage.getPlayerIconImageAsDataUrl(filename.toUpperCase())
+    ).toBeNull();
     expect(io.readFile).not.toHaveBeenCalled();
   });
 });

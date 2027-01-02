@@ -1,4 +1,5 @@
 import React, { memo, useMemo, useState, type ReactNode } from 'react';
+import { GridControls } from '../shared/Broadcast/GridControls';
 import { GantryTabBar } from './components/GantryTabBar/GantryTabBar';
 import { GantryStandings } from './components/GantryStandings/GantryStandings';
 import { GantryIncidents } from './components/GantryIncidents/GantryIncidents';
@@ -12,18 +13,23 @@ import { SplitPane } from './components/SplitPane/SplitPane';
 import { GantryPanel } from './components/GantryPanel/GantryPanel';
 import { useGantryAlwaysOnTop } from './hooks/useGantryAlwaysOnTop';
 import { GantryReplayNotice } from './components/GantryReplayBanner/GantryReplayBanner';
+import { GantryProgramBarContainer } from './components/GantryProgramBar/GantryProgramBar';
 import { GantrySessionEndedNotice } from './components/GantrySessionEndedNotice/GantrySessionEndedNotice';
+import { GantryCameraLayout } from './components/GantryCameraSelector';
 import { useHeld } from './hooks/useGantrySessionHold';
 import { GantrySessionDataProvider } from './hooks/useGantrySessionData';
 import {
   useActiveSimulator,
   useRaceControlBridge,
   useReplayContextUpdater,
+  useReplayRebuildUpdater,
+  useReplayTimecodeUpdater,
   useRunningState,
   useSessionDrivers,
 } from '@irdashies/context';
 import type { LapGraphMode } from '@irdashies/domain';
 import { simulatorDisplayName, type LapGraphAxisFit } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 
 type GantryView = 'standings-incidents' | 'lap-graph' | 'pit-stops';
 
@@ -44,7 +50,8 @@ export interface GantryProps {
   standings?: (followedCarIdx: number | null) => ReactNode;
 }
 
-const GantryInner = memo(({ dock, standings }: GantryProps) => {
+export const Gantry = memo(({ dock, standings }: GantryProps) => {
+  const t = useT('widgets/gantry');
   const [activeView, setActiveView] = useState<GantryView>(
     'standings-incidents'
   );
@@ -66,6 +73,8 @@ const GantryInner = memo(({ dock, standings }: GantryProps) => {
   const [pitTeamFilter, setPitTeamFilter] = useState<number | null>(null);
 
   useReplayContextUpdater();
+  useReplayRebuildUpdater();
+  useReplayTimecodeUpdater();
   useRaceControlBridge(); // subscribe to incidents on mount
 
   const activeSimulator = useActiveSimulator();
@@ -103,81 +112,80 @@ const GantryInner = memo(({ dock, standings }: GantryProps) => {
         alwaysOnTop={alwaysOnTop}
         onAlwaysOnTopChange={setAlwaysOnTop}
       />
+      <GantryProgramBarContainer />
+      {running && <GridControls />}
       <GantryReplayNotice />
       <GantrySessionEndedNotice />
-      {/* Above the tab switch, so both tabs' data keeps being collected and
-          held whichever one is showing. */}
-      <GantrySessionDataProvider>
-        {activeView === 'standings-incidents' && (
-          <div className="flex flex-1 min-h-0 p-3">
-            <SplitPane
-              label="Standings and incidents split"
-              storageKey={SPLIT_STORAGE_KEY}
-              left={
-                standings ? (
-                  <GantryPanel title="Standings" overlayContent>
-                    {standings(followedCarIdx)}
-                  </GantryPanel>
-                ) : (
-                  <GantryStandings followedCarIdx={followedCarIdx} />
-                )
-              }
-              right={
-                dock ? (
-                  <SplitPane
-                    orientation="vertical"
-                    label="Incidents and docked panels split"
-                    storageKey={DOCK_SPLIT_STORAGE_KEY}
-                    defaultPercent={60}
-                    left={<GantryIncidents />}
-                    right={<GantryPanel overlayContent>{dock}</GantryPanel>}
-                  />
-                ) : (
-                  <GantryIncidents />
-                )
-              }
-            />
-          </div>
-        )}
-        {activeView === 'lap-graph' && (
-          <div className="flex-1 min-h-0 overflow-hidden p-3">
-            <LapGraphView
-              followedCarIdx={followedCarIdx}
-              selectedClassId={lapGraphClassId}
-              onClassChange={setLapGraphClassId}
-              chosenMode={lapGraphMode}
-              onModeChange={setLapGraphMode}
-              chosenAxisFit={lapGraphAxisFit}
-              onAxisFitChange={setLapGraphAxisFit}
-              chosenPins={lapGraphPins}
-              onPinsChange={setLapGraphPins}
-            />
-          </div>
-        )}
-        {activeView === 'pit-stops' && (
-          <div className="flex-1 min-h-0 overflow-hidden p-3">
-            <GantryPitStops
-              followedCarIdx={followedCarIdx}
-              classFilter={pitClassFilter}
-              onClassFilterChange={setPitClassFilter}
-              mode={pitMode}
-              onModeChange={setPitMode}
-              teamFilter={pitTeamFilter}
-              onTeamFilterChange={setPitTeamFilter}
-            />
-          </div>
-        )}
-      </GantrySessionDataProvider>
+      <GantryCameraLayout>
+        {/* Above the tab switch, so both tabs' data keeps being collected and
+            held whichever one is showing. */}
+        <GantrySessionDataProvider>
+          {activeView === 'standings-incidents' && (
+            <div className="flex flex-1 min-h-0 p-3">
+              <SplitPane
+                label={t('split.standingsAndIncidents.ariaLabel')}
+                storageKey={SPLIT_STORAGE_KEY}
+                left={
+                  standings ? (
+                    <GantryPanel title={t('standings.title')} overlayContent>
+                      {standings(followedCarIdx)}
+                    </GantryPanel>
+                  ) : (
+                    <GantryStandings followedCarIdx={followedCarIdx} />
+                  )
+                }
+                right={
+                  dock ? (
+                    <SplitPane
+                      orientation="vertical"
+                      label={t('split.incidentsAndDockedPanels.ariaLabel')}
+                      storageKey={DOCK_SPLIT_STORAGE_KEY}
+                      defaultPercent={60}
+                      left={<GantryIncidents />}
+                      right={<GantryPanel overlayContent>{dock}</GantryPanel>}
+                    />
+                  ) : (
+                    <GantryIncidents />
+                  )
+                }
+              />
+            </div>
+          )}
+          {activeView === 'lap-graph' && (
+            <div className="flex-1 min-h-0 overflow-hidden p-3">
+              <LapGraphView
+                followedCarIdx={followedCarIdx}
+                selectedClassId={lapGraphClassId}
+                onClassChange={setLapGraphClassId}
+                chosenMode={lapGraphMode}
+                onModeChange={setLapGraphMode}
+                chosenAxisFit={lapGraphAxisFit}
+                onAxisFitChange={setLapGraphAxisFit}
+                chosenPins={lapGraphPins}
+                onPinsChange={setLapGraphPins}
+              />
+            </div>
+          )}
+          {activeView === 'pit-stops' && (
+            <div className="flex-1 min-h-0 overflow-hidden p-3">
+              <GantryPitStops
+                followedCarIdx={followedCarIdx}
+                classFilter={pitClassFilter}
+                onClassFilterChange={setPitClassFilter}
+                mode={pitMode}
+                onModeChange={setPitMode}
+                teamFilter={pitTeamFilter}
+                onTeamFilterChange={setPitTeamFilter}
+              />
+            </div>
+          )}
+        </GantrySessionDataProvider>
+      </GantryCameraLayout>
     </div>
   );
 });
-GantryInner.displayName = 'Gantry';
+Gantry.displayName = 'Gantry';
 
-// Also mounted from the widget registry, where it receives the saved config
-// as props. Only `dock` and `standings` are read.
-export function Gantry({
-  dock,
-  standings,
-}: GantryProps = {}): React.JSX.Element {
-  return <GantryInner dock={dock} standings={standings} />;
+export function GantryWidget() {
+  return <Gantry />;
 }

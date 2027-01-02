@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 const catalogs = {
   cars: 'car/get',
+  'car-classes': 'carclass/get',
   flairs: 'lookup/flairs',
   series: 'series/get',
   tracks: 'track/assets',
@@ -16,7 +17,9 @@ async function fetchAsset(url: string, options?: RequestInit) {
   return response;
 }
 
+/** Returns the names of the catalogs this run downloaded. */
 export async function downloadAssetCatalogs(accessToken: string) {
+  const downloaded = new Set<string>();
   for (const [name, endpoint] of Object.entries(catalogs)) {
     try {
       const response = await fetchAsset(
@@ -28,8 +31,10 @@ export async function downloadAssetCatalogs(accessToken: string) {
       const content = await catalog.text();
       await mkdir('asset-data', { recursive: true });
       await writeFile(`asset-data/${name}.json`, content, 'utf8');
+      downloaded.add(name);
     } catch (error) {
       console.error(`Failed to download ${name} catalog`, error);
     }
   }
+  return downloaded;
 }

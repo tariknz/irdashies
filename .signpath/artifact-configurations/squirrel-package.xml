@@ -18,6 +18,12 @@
       <pe-file path="lib/net45/irdashies_ExecutionStub.exe" min-matches="1" max-matches="1">
         <authenticode-sign />
       </pe-file>
+      <pe-file path="lib/net45/resources/app.asar.unpacked/.vite/build/Release/irsdk_node.node" min-matches="1" max-matches="1">
+        <authenticode-sign />
+      </pe-file>
+      <pe-file path="lib/net45/resources/app.asar.unpacked/.vite/build/Release/lmu_node.node" min-matches="1" max-matches="1">
+        <authenticode-sign />
+      </pe-file>
     </zip-file>
   </zip-file>
 </artifact-configuration>

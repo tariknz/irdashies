@@ -1,0 +1,12 @@
+{
+  "manifest.invertLeaderColor.description": "Use an alternate colour for the leader car instead of class colour",
+  "manifest.invertLeaderColor.label": "Use Inverted Colour for the Leader",
+  "manifest.invertTrackColors.description": "Swap black and white colours for the track",
+  "manifest.invertTrackColors.label": "Invert Track Colours",
+  "manifest.showPitRoad.label": "Show Pit Lane",
+  "manifest.useHighlightColor.description": "Use your custom highlight colour for the player car instead of class colour",
+  "manifest.useHighlightColor.label": "Use Highlight Colour for Player",
+  "settings.page.description": "Configure track map visualisation settings.",
+  "settings.sectorColors.description": "Colour each sector based on your session performance (purple: session best, green: within {{green}}%, yellow: within {{yellow}}%, red: {{yellow}}%+ off pace). Thresholds are set in Sector Delta settings.",
+  "settings.sectorColors.title": "Sector Colours"
+}

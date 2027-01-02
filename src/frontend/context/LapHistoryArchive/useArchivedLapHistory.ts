@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useReplayContextStore } from '../ReplayContextStore';
+import { useReplayRebuildStore } from '../ReplayRebuildStore/ReplayRebuildStore';
+import { useEffect, useMemo, useState } from 'react';
 import type { LapHistorySnapshot } from '@irdashies/types';
 import logger from '@irdashies/utils/logger';
+import { leagueLapHistory, useLeagueView } from '../SessionStore/leagueView';
 
 interface Loaded {
   key: string;
@@ -17,7 +20,10 @@ export const useArchivedLapHistory = (
   eventId = ''
 ): LapHistorySnapshot | null => {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const key = sessionNum === null ? '' : `${eventId}:${sessionNum}`;
+  const revision = useReplayRebuildStore((state) => state.completedVersion);
+  const source = useReplayContextStore((state) => state.snapshot.provenance);
+  const key =
+    sessionNum === null ? '' : `${eventId}:${sessionNum}:${revision}:${source}`;
 
   useEffect(() => {
     const bridge = window.lapHistoryBridge;
@@ -36,5 +42,10 @@ export const useArchivedLapHistory = (
     };
   }, [key, sessionNum]);
 
-  return key && loaded?.key === key ? loaded.snapshot : null;
+  const snapshot = key && loaded?.key === key ? loaded.snapshot : null;
+  const view = useLeagueView();
+  return useMemo(
+    () => (snapshot && view ? leagueLapHistory(snapshot, view) : snapshot),
+    [snapshot, view]
+  );
 };

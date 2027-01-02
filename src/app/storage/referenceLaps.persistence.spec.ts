@@ -84,3 +84,19 @@ it('caps reference contexts, keeping the most recently saved lap', async () => {
   expect(getReferenceLap(1, 0, 3)).toBeNull();
   expect(getReferenceLap(1, 500, 3)?.finishTime).toBe(60);
 });
+
+it('round trips all reference channels without rounding or detaching live samples', async () => {
+  const saved = {
+    ...lap(59),
+    times: new Float32Array([0.01234567, 58.765432]),
+    pointPos: new Float32Array([0.0001245, 0.999986]),
+    tangents: new Float32Array([-0.00123456, 2.354321]),
+    speedsKph: new Float32Array([166.112345, 124.654321]),
+  };
+  const expected = structuredClone(saved);
+  saveReferenceLap(1, 2, 3, saved);
+  await flushReferenceLapsOnShutdown();
+  expect(saved).toEqual(expected);
+  __resetForTests();
+  expect(getReferenceLap(1, 2, 3)).toEqual(expected);
+});

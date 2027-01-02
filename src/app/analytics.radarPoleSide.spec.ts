@@ -45,6 +45,7 @@ vi.mock('./storage/radarPoleSideReportHash', () => ({
 }));
 
 vi.mock('./storage/analytics', () => ({
+  getPitTimingSharing: vi.fn().mockResolvedValue(false),
   getAnalyticsOptOut: vi.fn().mockReturnValue(false),
 }));
 

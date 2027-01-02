@@ -2,6 +2,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import type { TrackDrawing } from '@irdashies/domain/track';
+import atlanta from '@irdashies/domain/track/tracks/by-id/127.json';
 import { TrackCanvas, type TrackDriver } from './TrackCanvas';
 import { FlatTrackMapCanvas } from './FlatTrackMapCanvas';
 
@@ -21,7 +22,7 @@ const drawing: TrackDrawing = {
     direction: 'clockwise',
   },
 };
-const pitState: readonly boolean[] = [];
+const pitState: boolean[] = [];
 const offTrack: boolean[] = [];
 const turnLabels = {
   enabled: false,
@@ -31,7 +32,7 @@ const turnLabels = {
 } as const;
 
 vi.mock('@irdashies/domain/track', () => ({
-  useSessionTrackDrawing: () => drawing,
+  useSessionTrackDrawing: (id: number) => (id === 127 ? atlanta : drawing),
 }));
 vi.mock('@irdashies/context', () => ({
   useTrackStateSnapshot: () => ({ carIdxOnPitRoad: pitState }),
@@ -55,6 +56,7 @@ let callbacks: Map<number, FrameRequestCallback>;
 let resizeCallbacks: (() => void)[];
 let width: number;
 let now: number;
+const arcs = vi.fn();
 const events = (canvas: HTMLCanvasElement | null) =>
   canvas ? (contexts.get(canvas) ?? []) : [];
 const frame = (time: number) => {
@@ -65,6 +67,9 @@ const frame = (time: number) => {
 };
 
 beforeEach(() => {
+  pitState.length = 0;
+  offTrack.length = 0;
+  arcs.mockClear();
   vi.useFakeTimers();
   contexts = new WeakMap();
   callbacks = new Map();
@@ -114,6 +119,17 @@ beforeEach(() => {
         {
           clearRect: () => canvasEvents.push('clear'),
           drawImage: () => canvasEvents.push('static'),
+          moveTo: () => canvasEvents.push('move'),
+          arc: (
+            x: number,
+            y: number,
+            radius: number,
+            start: number,
+            end: number
+          ) => arcs(this, radius, start, end, x, y),
+          stroke(this: CanvasRenderingContext2D) {
+            canvasEvents.push(`stroke:${this.strokeStyle}`);
+          },
           fillText: (text: string) => canvasEvents.push(`text:${text}`),
           measureText: () => ({
             actualBoundingBoxAscent: 8,
@@ -130,6 +146,25 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('switches a stationary Road Atlanta marker between pit road and the main straight', () => {
+  const source = drivers(0.053599);
+  pitState[7] = true;
+  const view = render(<TrackCanvas trackId={127} drivers={source} showPitRoad />);
+  const canvas = view.container.querySelector('canvas');
+  const pitX = arcs.mock.calls.at(-1)?.[4];
+  expect(events(canvas).at(-1)).toBe('text:P');
+
+  view.rerender(<TrackCanvas trackId={127} drivers={source} />);
+  expect(events(canvas).at(-1)).toBe('text:P');
+  expect(arcs.mock.calls.at(-1)?.[4] - pitX).toBeGreaterThan(80);
+
+  pitState[7] = false;
+  view.rerender(<TrackCanvas trackId={127} drivers={source} showPitRoad />);
+  expect(events(canvas).at(-1)).toBe('text:7');
+  expect(arcs.mock.calls.at(-1)?.[4] - pitX).toBeGreaterThan(80);
+  expect(callbacks.size).toBe(0);
 });
 
 it('coalesces positional commits when turn labels are omitted', () => {
@@ -155,6 +190,60 @@ it('coalesces positional commits when turn labels are omitted', () => {
   frame(40);
   expect(events(canvas).filter((event) => event === 'text:7')).toHaveLength(1);
   expect(callbacks.size).toBe(0);
+});
+
+it('adds and clears a status ring while idle without repainting the cached track', () => {
+  const source = drivers(0.1);
+  const view = render(<TrackCanvas trackId={1} drivers={source} />);
+  const canvas = view.container.querySelector('canvas');
+  expect(events(canvas).at(-1)).toBe('text:7');
+  events(canvas).length = 0;
+
+  view.rerender(
+    <TrackCanvas trackId={1} drivers={source} driverStatus={{ 7: 'penalty' }} />
+  );
+  expect(events(canvas)).toEqual([
+    'clear',
+    'static',
+    'stroke:#e2e8f0',
+    'stroke:#000000',
+    'text:7',
+  ]);
+  expect(callbacks.size).toBe(0);
+  events(canvas).length = 0;
+
+  view.rerender(<TrackCanvas trackId={1} drivers={source} />);
+  expect(events(canvas)).toEqual(['clear', 'static', 'text:7']);
+});
+
+it('draws a split slowdown and off-track ring on the marker edge', () => {
+  offTrack[7] = true;
+  const view = render(
+    <TrackCanvas
+      trackId={1}
+      drivers={drivers(0.1)}
+      driverStatus={{ 7: 'slowdown' }}
+    />
+  );
+  const canvas = view.container.querySelector('canvas');
+  expect(events(canvas).slice(-5)).toEqual([
+    expect.stringMatching(/^stroke:/),
+    'move',
+    'move',
+    'stroke:#facc15',
+    'text:7',
+  ]);
+  const [markerArc, ...ringArcs] = arcs.mock.calls
+    .filter(([target]) => target === canvas)
+    .slice(-4);
+  expect(ringArcs.map(([, , start]) => start)).toEqual([
+    0,
+    Math.PI,
+    (3 * Math.PI) / 2,
+  ]);
+  expect(ringArcs.map(([, radius]) => radius)).toEqual(
+    Array(3).fill(markerArc[1])
+  );
 });
 
 describe.each(['track', 'flat', 'both'] as const)(

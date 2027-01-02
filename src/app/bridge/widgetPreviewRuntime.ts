@@ -1,18 +1,37 @@
 import type { IrSdkSourceBridge, Session, Telemetry } from '@irdashies/types';
+import type { WidgetPreviewDemo } from '../../types/widgetPreview';
 import { ChannelBus, type RendererTarget } from './channelBus';
-import { generateMockData } from './iracingSdk/mock-data/generateMockData';
+import { generateMockData } from '../demo/generateMockData';
+import { createDemoTimeline } from '../demo/demoScenario';
+import { createPreviewTyres } from '../demo/previewTyres';
 import { createDefaultProcessorHost } from '../processors/processorRegistry';
+import { IncidentProcessor } from '../processors/IncidentProcessor';
+import { PitStopProcessor } from '../processors/PitStopProcessor';
 import type { ProcessorMetrics } from '../processors/ProcessorHost';
+
+type PreviewSource = Pick<IrSdkSourceBridge, 'onSessionData' | 'onTelemetry'>;
+
+export interface WidgetPreviewRuntimeOptions {
+  /** Which demo to run when no source is given. */
+  demo?: WidgetPreviewDemo;
+  /** The frames to run on, in place of the demo. */
+  source?: PreviewSource;
+}
 
 export function createWidgetPreviewRuntime(
   target: RendererTarget,
   metrics: ProcessorMetrics,
   logError: (message: string, error: unknown) => void,
-  source: Pick<
-    IrSdkSourceBridge,
-    'onSessionData' | 'onTelemetry'
-  > = generateMockData()
+  { demo = 'full', source: suppliedSource }: WidgetPreviewRuntimeOptions = {}
 ) {
+  const previewTyres =
+    !suppliedSource && demo === 'tyres' ? createPreviewTyres() : undefined;
+  const source =
+    suppliedSource ??
+    generateMockData(undefined, {
+      timeline: createDemoTimeline({ steadyPlayer: demo === 'steadyPlayer' }),
+      previewTyres,
+    });
   const bus = new ChannelBus();
   const host = createDefaultProcessorHost({
     bus,
@@ -20,6 +39,19 @@ export function createWidgetPreviewRuntime(
     logError,
     referenceLapPersistence: { load: () => null, save: () => undefined },
   });
+  const pitStops = new PitStopProcessor();
+  // Latest only releases the subscription. Seed every new reader immediately.
+  const unsubscribeHistory = bus.onSubscriberCountChanged((channel, count) => {
+    if (channel === 'tyre-history.snapshot' && count > 0)
+      bus.publish(channel, {
+        cars: previewTyres?.history ?? pitStops.tyreHistory(),
+        countsAvailable: true,
+      });
+  });
+  const incidents = new IncidentProcessor({
+    referenceLaps: () => host.snapshot('reference-laps.snapshot'),
+  });
+  let pitStopsVersion = -1;
   host.enterSession(false);
   bus.publish('session.lifecycle', { type: 'enter', replay: false });
   let session: Session | undefined;
@@ -27,10 +59,27 @@ export function createWidgetPreviewRuntime(
   const unsubscribeSession = source.onSessionData((value) => {
     session = value;
     host.onSession(value);
+    pitStops.init(value);
+    incidents.init(value);
   });
   const unsubscribeTelemetry = source.onTelemetry((frame) => {
     metrics.markStart('widgetPreviewProcessing');
     host.onFrame(frame);
+    pitStops.onFrame(frame);
+    const stops = pitStops.snapshot();
+    if (stops.version !== pitStopsVersion) {
+      pitStopsVersion = stops.version;
+      bus.publish('pit-stops.snapshot', stops);
+      if (!previewTyres)
+        bus.publish('tyre-history.snapshot', {
+          cars: pitStops.tyreHistory(),
+          countsAvailable: true,
+        });
+    }
+    incidents.onFrame(frame);
+    for (const incident of incidents.snapshot()) {
+      bus.publish('raceControl.incidents', incident);
+    }
     telemetry = frame;
     metrics.markEnd('widgetPreviewProcessing');
   });
@@ -47,6 +96,7 @@ export function createWidgetPreviewRuntime(
     show: () => bus.rendererBecameVisible(target.id),
     hide: () => bus.rendererBecameHidden(target.id),
     dispose: () => {
+      unsubscribeHistory();
       unsubscribeTelemetry?.();
       unsubscribeSession?.();
       host.dispose();

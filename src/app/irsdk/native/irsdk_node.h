@@ -7,6 +7,9 @@
 #include <napi.h>
 #include "./lib/irsdk_defines.h"
 #include "./lib/irsdk_capture.h"
+#ifndef IRDASHIES_TAPE_CONTROLS
+#include "irsdk_waiter.h"
+#endif
 
 struct TelemetryDataViewCacheEntry
 {
@@ -44,6 +47,14 @@ public:
     iRacingSdkNode(const Napi::CallbackInfo& info);
 
 private:
+#ifndef IRDASHIES_TAPE_CONTROLS
+    std::unique_ptr<irdashies::irsdk::FrameWaiter> _waiter;
+    static void CleanupWaiter(void* instance);
+    Napi::Value StartFrameWaiter(const Napi::CallbackInfo &info);
+    Napi::Value SetFrameRate(const Napi::CallbackInfo &info);
+    Napi::Value ReadFrame(const Napi::CallbackInfo &info);
+    Napi::Value TakeFrameStats(const Napi::CallbackInfo &info);
+#endif
     // Properties
     Napi::Value GetCurrSessionDataVersion(const Napi::CallbackInfo &info);
     Napi::Value GetEnableLogging(const Napi::CallbackInfo &info);

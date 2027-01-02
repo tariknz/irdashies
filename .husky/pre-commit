@@ -1,2 +1,7 @@
+if [ "$(git symbolic-ref --quiet --short HEAD)" = main ]; then
+  echo "Create a feature branch before committing." >&2
+  exit 1
+fi
+
 npx lint-staged
 NODE_OPTIONS="--max-old-space-size=4096" npx tsc --noEmit

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftIcon,
   GearIcon,
@@ -14,14 +14,17 @@ import {
 } from '@irdashies/context';
 import { widgetDisabledMessage } from '@irdashies/types';
 import {
-  generalItems,
-  widgetItems,
-  bottomItems,
+  generalItems as generalItemKeys,
+  widgetItems as widgetItemKeys,
+  bottomItems as bottomItemKeys,
   menuHasToggle,
+  translateMenuItem,
   type MenuItem,
 } from '../menuItems';
 import { ToggleSwitch } from '../components/ToggleSwitch';
 import { widgetSettingsType } from '../widgetSettingsType';
+import { compareMenuLabels } from '../menuLabelOrder';
+import { useT } from '@irdashies/i18n';
 
 const MenuLink = ({
   item,
@@ -133,6 +136,14 @@ export const ResearchMenu = ({
   appTo?: string;
   profileShortcut?: boolean;
 }) => {
+  const t = useT('settings');
+  const [generalItems, widgetItems, bottomItems] = useMemo(
+    () =>
+      [generalItemKeys, widgetItemKeys, bottomItemKeys].map((items) =>
+        items.map((item) => translateMenuItem(item, t))
+      ),
+    [t]
+  );
   const { status: releaseNotesStatus } = useReleaseNotesStatus();
   const { pathname } = useLocation();
   const { currentDashboard, currentProfile, onDashboardUpdated } =
@@ -158,7 +169,7 @@ export const ResearchMenu = ({
     if (appPage) lastApp.current = pathname;
     else if (widgetItems.some((item) => item.to === pathname))
       lastOverlay.current = pathname;
-  }, [appPage, pathname]);
+  }, [appPage, pathname, widgetItems]);
   const showApp =
     variant === 'grouped' ||
     (variant === 'split' && appPage) ||
@@ -195,7 +206,9 @@ export const ResearchMenu = ({
   const isItemEnabled = (item: MenuItem) =>
     !!item.widgetType && isWidgetEnabled(item.widgetType);
 
-  const menuItems = widgetItems.filter((item) => !item.hideInMenu);
+  const menuItems = widgetItems
+    .filter((item) => !item.hideInMenu)
+    .sort((a, b) => compareMenuLabels(a.label, b.label));
   const unsupported = (item: MenuItem) =>
     widgetDisabledMessage(supportConfig, item.widgetType, simulator);
   // Widgets the running sim cannot support are left out unless asked for.
@@ -393,6 +406,7 @@ export const ResearchMenu = ({
 };
 
 export const AppNavigationBand = () => {
+  const t = useT('settings');
   const { pathname } = useLocation();
   return (
     <nav
@@ -404,8 +418,13 @@ export const AppNavigationBand = () => {
         App
       </h2>
       <ul className="flex flex-wrap gap-1">
-        {generalItems.map((item) => (
-          <MenuLink key={item.path} item={item} pathname={pathname} showIcon />
+        {generalItemKeys.map((item) => (
+          <MenuLink
+            key={item.path}
+            item={translateMenuItem(item, t)}
+            pathname={pathname}
+            showIcon
+          />
         ))}
       </ul>
     </nav>

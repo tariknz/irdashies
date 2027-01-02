@@ -1,5 +1,9 @@
 import { defaultSessionBar } from '../sessionBar';
-import { numberOptions, timeFormatOptions } from './properties';
+import {
+  compoundProperties,
+  numberOptions,
+  timeFormatOptions,
+} from './properties';
 import { defineWidgetManifest } from './types';
 
 export default defineWidgetManifest({
@@ -15,6 +19,7 @@ export default defineWidgetManifest({
     height: 300,
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     buffer: 3,
     useLivePosition: false,
     background: {
@@ -23,6 +28,8 @@ export default defineWidgetManifest({
     foreground: {
       opacity: 70,
     },
+    reactiveColumns: [],
+    rowSeparators: false,
     position: {
       enabled: true,
     },
@@ -35,6 +42,7 @@ export default defineWidgetManifest({
     driverName: {
       enabled: true,
       showStatusBadges: true,
+      reactiveStatusBadges: true,
       removeNumbersFromName: false,
     },
     teamName: {
@@ -80,6 +88,10 @@ export default defineWidgetManifest({
     },
     compound: {
       enabled: false,
+      displayMode: 'stack',
+      history: 'current',
+      iconStyle: 'original',
+      showPitCount: false,
     },
     lapTimeDeltas: {
       enabled: false,
@@ -153,6 +165,7 @@ export default defineWidgetManifest({
     },
   },
   properties: {
+    ...compoundProperties,
     'avgLapTime.numLaps': {
       type: 'number',
       control: 'input',
@@ -287,6 +300,11 @@ export default defineWidgetManifest({
         { value: 'lapsSinceLastPit', label: 'Laps since last pit' },
       ],
     },
+    rowSeparators: {
+      type: 'boolean',
+      label: 'Row Separators',
+      description: 'Draw a faint line under every driver row.',
+    },
     'driverName.removeNumbersFromName': {
       type: 'boolean',
       label: 'Remove Numbers From Names',
@@ -294,6 +312,12 @@ export default defineWidgetManifest({
     'driverName.showStatusBadges': {
       type: 'boolean',
       label: 'Status Badges',
+    },
+    'driverName.reactiveStatusBadges': {
+      type: 'boolean',
+      label: 'Badges Add Width',
+      description:
+        'With Hide when empty on, status badges widen the name column. Uncheck to keep the name column at a fixed width.',
     },
     'carManufacturer.hideIfSingleMake': {
       type: 'boolean',

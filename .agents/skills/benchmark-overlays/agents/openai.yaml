@@ -1,0 +1,4 @@
+interface:
+  display_name: "Benchmark iRacing Overlays"
+  short_description: "Measure overlay overhead on the Road Atlanta replay"
+  default_prompt: "Use $benchmark-overlays to compare a compiled irDashies build with the no-overlay baseline."

@@ -2,6 +2,8 @@
  * A container for all timing data associated with a specific lap.
  * This can represent an active lap currently being recorded or a finalized "Best Lap". */
 export interface ReferenceLap {
+  /** iRacing wetness code. -1 means conditions changed during this lap. */
+  trackWetness?: number;
   pointPos: Float32Array;
   /** The times at each bucket index (Float32Array for memory efficiency) */
   times: Float32Array;

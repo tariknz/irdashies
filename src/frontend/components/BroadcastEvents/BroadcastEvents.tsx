@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   FlagCheckeredIcon,
   FlagIcon,
@@ -9,13 +10,15 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import {
+  leagueIncidents,
   trackStateSelectors,
-  useDashboard,
-  useSessionVisibility,
+  useLeagueView,
   useTrackStateSelector,
 } from '@irdashies/context';
+import { useWidgetVisibility } from '@irdashies/domain/widgetPresentation/useWidgetVisibility';
 import { useDriverStandings } from '@irdashies/domain/standings/useDriverStandings';
 import type { Standings } from '@irdashies/domain';
+import { useT } from '@irdashies/i18n';
 import { getTailwindStyle } from '@irdashies/utils/colors';
 import { clampSetting } from '@irdashies/utils/clampSetting';
 import {
@@ -26,9 +29,9 @@ import { CarManufacturer } from '../shared/CarManufacturer/CarManufacturer';
 import { BroadcastEnter } from '../shared/Broadcast/BroadcastEnter';
 import { useBroadcastConfig } from '@irdashies/domain/broadcast/useBroadcastConfig';
 import { useBroadcastExcludedCarIdxs } from '@irdashies/domain/broadcast/useBroadcastExcludedCarIdxs';
+import { useEventQueue } from './hooks/useEventQueue';
 import {
   carEvents,
-  demoEvent,
   emptyCarTracker,
   withClassBestOf,
   eventFromIncident,
@@ -37,13 +40,11 @@ import {
   type EventKind,
 } from './eventDetection';
 
-/** Events waiting beyond this are dropped; a pile-up shows its first cars. */
-const MAX_QUEUE = 4;
 /** A flag that follows an incident this soon is shown with that car. */
 const FLAG_LINK_MS = 15_000;
 
 interface KindStyle {
-  title: string;
+  titleKey: string;
   bar: string;
   icon: Icon;
   /** Colour of a waving flag; other icons pulse instead. */
@@ -51,95 +52,72 @@ interface KindStyle {
 }
 
 const KIND_STYLE: Record<EventKind, KindStyle> = {
-  crash: { title: 'Incident', bar: 'bg-red-600 text-white', icon: WarningIcon },
+  crash: {
+    titleKey: 'event.incident',
+    bar: 'bg-red-600 text-white',
+    icon: WarningIcon,
+  },
   offTrack: {
-    title: 'Off Track',
+    titleKey: 'event.offTrack',
     bar: 'bg-amber-500 text-slate-900',
     icon: WarningIcon,
   },
   slowdown: {
-    title: 'Slow Car',
+    titleKey: 'event.slowCar',
     bar: 'bg-orange-500 text-slate-900',
     icon: WarningIcon,
   },
   blackFlag: {
-    title: 'Black Flag',
+    titleKey: 'event.blackFlag',
     bar: 'bg-black text-white',
     icon: FlagIcon,
     flag: 'text-white',
   },
   yellow: {
-    title: 'Yellow Flag',
+    titleKey: 'event.yellowFlag',
     bar: 'bg-yellow-400 text-slate-900',
     icon: FlagIcon,
     flag: 'text-yellow-400',
   },
   caution: {
-    title: 'Full Course Yellow',
+    titleKey: 'event.fullCourseYellow',
     bar: 'bg-yellow-400 text-slate-900',
     icon: FlagIcon,
     flag: 'text-yellow-400',
   },
   fastestLap: {
-    title: 'Fastest Lap',
+    titleKey: 'event.fastestLap',
     bar: 'bg-purple-600 text-white',
     icon: TimerIcon,
   },
   pitStop: {
-    title: 'Pit Stop',
+    titleKey: 'event.pitStop',
     bar: 'bg-sky-600 text-white',
     icon: WrenchIcon,
   },
   meatball: {
-    title: 'Meatball Flag',
+    titleKey: 'event.meatballFlag',
     bar: 'bg-black text-white',
     icon: FlagIcon,
     flag: 'text-orange-500',
   },
   disqualified: {
-    title: 'Disqualified',
+    titleKey: 'event.disqualified',
     bar: 'bg-black text-red-400',
     icon: ProhibitIcon,
   },
   finalLap: {
-    title: 'Final Lap',
+    titleKey: 'event.finalLap',
     bar: 'bg-white text-slate-900',
     icon: FlagIcon,
     flag: 'text-slate-300',
   },
   checkered: {
-    title: 'Checkered Flag',
+    titleKey: 'event.checkeredFlag',
     bar: 'bg-white text-slate-900',
     icon: FlagCheckeredIcon,
     flag: 'text-slate-900',
   },
-};
-
-/** Shows queued events one at a time, each for `showSeconds`. */
-const useEventQueue = (showSeconds: number) => {
-  const [queue, setQueue] = useState<BroadcastEvent[]>([]);
-  const push = useCallback(
-    (event: BroadcastEvent) =>
-      setQueue((q) =>
-        q.some((e) => e.id === event.id) ? q : [...q, event].slice(0, MAX_QUEUE)
-      ),
-    []
-  );
-  const drop = useCallback(
-    (unwanted: (event: BroadcastEvent) => boolean) =>
-      setQueue((q) => (q.some(unwanted) ? q.filter((e) => !unwanted(e)) : q)),
-    []
-  );
-  const current = queue[0];
-  useEffect(() => {
-    if (!current) return;
-    const id = setTimeout(
-      () => setQueue((q) => q.slice(1)),
-      showSeconds * 1000
-    );
-    return () => clearTimeout(id);
-  }, [current, showSeconds]);
-  return { current, push, drop };
 };
 
 const isExcludedEvent = (
@@ -157,6 +135,11 @@ const DriverCard = ({
   event: BroadcastEvent;
   standing?: Standings;
 }) => {
+  const t = useT('widgets/broadcastevents');
+  const detail =
+    event.pitLaneSeconds === undefined
+      ? event.lapTime
+      : t('card.pitLaneTime', { seconds: event.pitLaneSeconds.toFixed(1) });
   const name = standing?.driver.name ?? event.driverName ?? '';
   return (
     <div className="flex items-center gap-3 px-3 py-2">
@@ -183,10 +166,10 @@ const DriverCard = ({
           {[standing?.carClass.name, standing?.driver.teamName]
             .filter(Boolean)
             .join(' · ')}
-          {event.lap ? ` · Lap ${event.lap}` : ''}
+          {event.lap ? ` · ${t('card.lap', { lap: event.lap })}` : ''}
         </div>
-        {event.detail && (
-          <div className="text-lg font-bold tabular-nums">{event.detail}</div>
+        {detail && (
+          <div className="text-lg font-bold tabular-nums">{detail}</div>
         )}
       </div>
       {standing?.carId !== undefined && (
@@ -199,9 +182,8 @@ const DriverCard = ({
 };
 
 export const BroadcastEvents = () => {
-  const { isDemoMode } = useDashboard();
   const settings = useBroadcastConfig('broadcastevents');
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const visible = useWidgetVisibility(settings?.sessionVisibility);
   const excludedCarIdxs = useBroadcastExcludedCarIdxs();
   const groups = useDriverStandings(undefined, {
     showAll: true,
@@ -221,18 +203,24 @@ export const BroadcastEvents = () => {
     drop((event) => isExcludedEvent(event, excludedCarIdxs));
   }, [drop, excludedCarIdxs]);
   const kinds = settings?.kinds;
+  const leagueView = useLeagueView();
   const lastIncident = useRef<{ event: BroadcastEvent; at: number }>(undefined);
 
   useEffect(
     () =>
-      window.channelBridge?.subscribe('raceControl.incidents', (incident) => {
-        if (excludedCarIdxs.has(incident.carIdx)) return;
+      window.channelBridge?.subscribe('raceControl.incidents', (raw) => {
+        // Incidents are recorded for every car; league mode hides some and
+        // renames others for display.
+        const [incident] = leagueView
+          ? leagueIncidents([raw], leagueView)
+          : [raw];
+        if (!incident || excludedCarIdxs.has(incident.carIdx)) return;
         const event = eventFromIncident(incident);
         if (!event) return;
         lastIncident.current = { event, at: Date.now() };
         if (kinds?.[event.kind] !== false) push(event);
       }),
-    [kinds, push, excludedCarIdxs]
+    [kinds, push, excludedCarIdxs, leagueView]
   );
 
   // Pit stops, fastest laps, meatballs and DQs come from the standings.
@@ -288,30 +276,10 @@ export const BroadcastEvents = () => {
     push({ ...linked, kind, id });
   }, [sessionFlags, kinds, push, byCarIdx, excludedCarIdxs]);
 
-  // Demo telemetry never crashes or flags, so make events up on real cars.
-  const carIdxs = useRef<number[]>([]);
-  useEffect(() => {
-    carIdxs.current = [...byCarIdx.keys()];
-  }, [byCarIdx]);
-  useEffect(() => {
-    if (!isDemoMode) return;
-    let n = 0;
-    const fire = () => {
-      const event = demoEvent(n++, carIdxs.current, kinds);
-      if (event) push(event);
-    };
-    const first = setTimeout(fire, 1000);
-    const next = setInterval(fire, (showSeconds + 1) * 1000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(next);
-    };
-  }, [isDemoMode, kinds, push, showSeconds]);
-
-  if ((!isDemoMode && !isSessionVisible) || !current) return null;
+  if (!visible || !current) return null;
   if (isExcludedEvent(current, excludedCarIdxs)) return null;
 
-  return (
+  const content = (
     <EventCard
       event={current}
       standing={
@@ -319,6 +287,13 @@ export const BroadcastEvents = () => {
       }
       opacity={settings?.background?.opacity}
     />
+  );
+  return (
+    <ManufacturerLogoContext
+      value={settings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };
 
@@ -332,6 +307,7 @@ export const EventCard = ({
   standing?: Standings;
   opacity?: number;
 }) => {
+  const t = useT('widgets/broadcastevents');
   const style = KIND_STYLE[event.kind];
   const hasCar = event.carIdx !== undefined || !!event.carNumber;
 
@@ -355,7 +331,7 @@ export const EventCard = ({
               : 'animate-pulse'
           }
         />
-        {style.title}
+        {t(style.titleKey)}
       </div>
       {hasCar && <DriverCard event={event} standing={standing} />}
     </BroadcastEnter>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { TrashIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -7,8 +8,11 @@ interface ConfirmDialogProps {
   message: string;
   confirmText?: string;
   cancelText?: string;
+  secondaryText?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  onSecondary?: () => void;
+  focusCancel?: boolean;
   variant?: 'danger' | 'warning' | 'info';
 }
 
@@ -16,23 +20,28 @@ export const ConfirmDialog = ({
   isOpen,
   title,
   message,
-  confirmText = 'Confirm',
-  cancelText = 'Cancel',
+  confirmText,
+  cancelText,
+  secondaryText,
   onConfirm,
   onCancel,
+  onSecondary,
   variant = 'danger',
+  focusCancel = variant === 'danger' || Boolean(secondaryText),
 }: ConfirmDialogProps) => {
+  const t = useT('common');
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const messageId = useId();
-
   useEffect(() => {
     if (!isOpen) return;
 
     const opener = document.activeElement;
-    const fallback = rootRef.current?.closest<HTMLElement>('main');
+    const fallback = rootRef.current?.closest<HTMLElement>(
+      '[data-dialog-focus-fallback], main'
+    );
     const background: { element: HTMLElement; inert: string | null }[] = [];
     // Make every sibling along the ancestor chain inert, preserving existing
     // inert state. This covers both nested settings and portalled dialogs.
@@ -50,10 +59,7 @@ export const ConfirmDialog = ({
       branch = branch.parentElement;
       if (branch === document.body) break;
     }
-    (variant === 'danger'
-      ? cancelButtonRef
-      : confirmButtonRef
-    ).current?.focus();
+    (focusCancel ? cancelButtonRef : confirmButtonRef).current?.focus();
 
     return () => {
       for (const { element, inert } of background) {
@@ -69,7 +75,7 @@ export const ConfirmDialog = ({
         opener.focus();
       else fallback?.focus();
     };
-  }, [isOpen, variant]);
+  }, [isOpen, focusCancel]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -173,8 +179,13 @@ export const ConfirmDialog = ({
               onClick={onCancel}
               className="settings-button"
             >
-              {cancelText}
+              {cancelText ?? t('action.cancel')}
             </button>
+            {secondaryText && onSecondary && (
+              <button onClick={onSecondary} className="settings-button">
+                {secondaryText}
+              </button>
+            )}
             <button
               ref={confirmButtonRef}
               onClick={onConfirm}
@@ -183,7 +194,7 @@ export const ConfirmDialog = ({
               {variant === 'danger' && (
                 <TrashIcon size={16} aria-hidden="true" />
               )}
-              {confirmText}
+              {confirmText ?? t('action.confirm')}
             </button>
           </div>
         </div>

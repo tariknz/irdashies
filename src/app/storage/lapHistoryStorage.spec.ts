@@ -2,13 +2,15 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import type { LapHistorySnapshot } from '@irdashies/types';
+import type { LapHistorySnapshot, Telemetry } from '@irdashies/types';
 import {
   LAP_CROSSING_IN_PIT,
   LAP_CROSSING_LAPPED,
   LAP_CROSSING_OFF_TRACK,
+  LAP_HISTORY_CAPACITY,
 } from '@irdashies/types';
 import logger from '../logger';
+import { LapHistoryProcessor } from '../processors/LapHistoryProcessor';
 
 let tmpDir: string;
 
@@ -122,6 +124,32 @@ function populated(): LapHistorySnapshot {
 }
 
 describe('lapHistoryStorage', () => {
+  it('leaves a legacy zero-ID archive untouched, including during retention', async () => {
+    const storage = await import('./lapHistoryStorage');
+    const file = path.join(tmpDir, 'lap-history-0.json');
+    const original = JSON.stringify(fileOf(populated()));
+    fs.writeFileSync(file, original);
+    fs.utimesSync(file, 1, 1);
+    expect(await storage.loadLapHistory('0', tmpDir)).toBeNull();
+    expect(await storage.loadArchivedLapHistory('0', 0, tmpDir)).toBeNull();
+    expect(await storage.listArchivedLapHistorySessions('0', tmpDir)).toEqual(
+      []
+    );
+    await storage.saveLapHistory('0', populated(), tmpDir);
+    await storage.sealLapHistorySession('0', populated(), tmpDir);
+    await storage.clearLapHistory('0', tmpDir);
+    await storage.saveLapHistory('live:1', populated(), tmpDir);
+    await storage.flushLapHistoryOnShutdown();
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+    fs.writeFileSync(path.join(tmpDir, 'lap-history-12.json'), original);
+    fs.writeFileSync(path.join(tmpDir, 'lap-history-13.json'), original);
+    await storage.pruneOldSessions('0', tmpDir);
+    expect(fs.readdirSync(tmpDir)).toHaveLength(3);
+    await storage.pruneOldSessions('14', tmpDir);
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+    expect(fs.readdirSync(tmpDir)).toHaveLength(2);
+  });
+
   it('loadLapHistory returns null when no file exists', async () => {
     const { loadLapHistory } = await import('./lapHistoryStorage');
     expect(await loadLapHistory('session123', tmpDir)).toBeNull();
@@ -243,6 +271,65 @@ describe('lapHistoryStorage', () => {
     }
   });
 
+  it('keeps the overall positions league mode records, and rejects a bad array', async () => {
+    const {
+      saveLapHistory,
+      loadLapHistory,
+      rehydrateLapHistory,
+      __awaitPendingWrite,
+    } = await import('./lapHistoryStorage');
+    const source = populated();
+    const positions = source.lap.map((_, slot) => (slot % 7) + 1);
+    const withPositions = { ...source, position: positions };
+
+    await saveLapHistory('s1', withPositions, tmpDir);
+    await __awaitPendingWrite();
+    const stored = await loadLapHistory('s1', tmpDir);
+    if (!stored) throw new Error('expected stored lap history');
+    const target = makeSnapshot();
+    expect(rehydrateLapHistory(stored, target)).toBe(true);
+    expect(target.position).toEqual(positions);
+
+    await saveLapHistory(
+      's2',
+      { ...source, position: positions.slice(1) },
+      tmpDir
+    );
+    await __awaitPendingWrite();
+    expect((await loadLapHistory('s2', tmpDir))?.sessions['0']).toBeUndefined();
+  });
+
+  it('keeps which rings dropped crossings, and works it out for older files', async () => {
+    const {
+      saveLapHistory,
+      loadLapHistory,
+      rehydrateLapHistory,
+      __awaitPendingWrite,
+    } = await import('./lapHistoryStorage');
+    const source = populated();
+    const dropped = source.count.map((_, carIdx) => (carIdx === 0 ? 1 : 0));
+    await saveLapHistory('d1', { ...source, dropped }, tmpDir);
+    await __awaitPendingWrite();
+    const stored = await loadLapHistory('d1', tmpDir);
+    if (!stored) throw new Error('expected stored lap history');
+    const target = {
+      ...makeSnapshot(),
+      dropped: new Array<number>(CAR_COUNT).fill(0),
+    };
+    expect(rehydrateLapHistory(stored, target)).toBe(true);
+    expect(target.dropped).toEqual(dropped);
+
+    const count = source.count.map(() => CAPACITY);
+    const start = source.start.map((_, carIdx) => (carIdx === 1 ? 2 : 0));
+    const older = { ...makeSnapshot(), count, start };
+    await saveLapHistory('d2', older, tmpDir);
+    await __awaitPendingWrite();
+    const storedOlder = await loadLapHistory('d2', tmpDir);
+    if (!storedOlder) throw new Error('expected stored lap history');
+    expect(rehydrateLapHistory(storedOlder, target)).toBe(true);
+    expect(target.dropped).toEqual(start.map((value) => (value ? 1 : 0)));
+  });
+
   it('round-trips a wrapped ring buffer in oldest-to-newest order', async () => {
     const {
       saveLapHistory,
@@ -349,6 +436,51 @@ describe('lapHistoryStorage', () => {
     expect(target.count).toBe(buffers.count);
     expect(target.count[0]).toBe(2);
   });
+
+  it.each([
+    { savedCars: 64, liveCars: 72 },
+    { savedCars: 72, liveCars: 64 },
+  ])(
+    'resumes a $savedCars-slot archive on a $liveCars-slot feed',
+    async ({ savedCars, liveCars }) => {
+      const { rehydrateLapHistory } = await import('./lapHistoryStorage');
+      const source = makeSnapshot(savedCars, LAP_HISTORY_CAPACITY);
+      const savedCar = savedCars - 1;
+      const savedSlot = savedCar * LAP_HISTORY_CAPACITY;
+      const crossing = { lap: 4, sessionTime: 90, classPosition: 2, flags: 0 };
+      append(source, savedCar, crossing);
+      source.position = source.lap.map((_, slot) =>
+        slot === savedSlot ? 3 : 0
+      );
+
+      const processor = new LapHistoryProcessor();
+      const tick = (cars: number, lap: number, time: number) => {
+        processor.onFrame({
+          SessionNum: { value: [0] },
+          SessionTime: { value: [time] },
+          CarIdxLap: { value: new Array<number>(cars).fill(lap) },
+        } as unknown as Telemetry);
+      };
+      tick(liveCars, 5, 100);
+      const target = processor.snapshot();
+      const { count, lap } = target;
+      expect(rehydrateLapHistory(fileOf(source), target)).toBe(true);
+      expect(target.carCount).toBe(72);
+      expect(target.count).toBe(count);
+      expect(target.lap).toBe(lap);
+      expect(target.position).toHaveLength(72 * LAP_HISTORY_CAPACITY);
+      expect(readBack(target, savedCar)).toEqual([crossing]);
+
+      tick(72, 5, 110);
+      tick(72, 6, 200);
+      expect(readBack(target, savedCar)).toEqual([
+        crossing,
+        { lap: 5, sessionTime: 200, classPosition: 0, flags: 0 },
+      ]);
+      expect(target.position?.[savedSlot]).toBe(3);
+      expect(target.position?.[savedSlot + 1]).toBe(0);
+    }
+  );
 
   it('clearLapHistory removes the session file', async () => {
     const { saveLapHistory, clearLapHistory, loadLapHistory } =
@@ -657,4 +789,41 @@ describe('lapHistoryStorage', () => {
       expect(onQualifying.count[0]).toBe(2);
     });
   });
+});
+
+it('replaces every session of the event with the fresh lap capture', async () => {
+  const { replaceLapHistory, loadLapHistory, __resetForTests } =
+    await import('./lapHistoryStorage');
+  const crossing = (lap: number) => ({
+    lap,
+    sessionTime: lap * 90 + 0.123,
+    classPosition: 2,
+    flags: 1,
+  });
+  const saved = makeSnapshot();
+  for (const lap of [1, 3, 4]) append(saved, 0, crossing(lap));
+
+  await replaceLapHistory(
+    '123',
+    new Map([
+      [0, saved],
+      [1, { ...saved, sessionNum: 1 }],
+    ]),
+    tmpDir
+  );
+  const scan = makeSnapshot();
+  append(scan, 0, crossing(2));
+  const { RebuildBatch } = await import('./rebuildArchive');
+  const batch = new RebuildBatch();
+  await replaceLapHistory('123', new Map([[0, scan]]), tmpDir, batch);
+  const read = loadLapHistory('123', tmpDir);
+  const observed = vi.fn();
+  void read.then(observed);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  expect(observed).not.toHaveBeenCalled();
+  await batch.commit();
+  batch.release();
+  expect((await read)?.sessions).toEqual({ 0: scan });
+  __resetForTests();
+  expect((await loadLapHistory('123', tmpDir))?.sessions).toEqual({ 0: scan });
 });

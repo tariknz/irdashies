@@ -1,23 +1,30 @@
 import { SettingsSection } from '../components/SettingSection';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { Trans } from 'react-i18next';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
+import { useT } from '@irdashies/i18n';
 import { useDashboard } from '@irdashies/context';
 import {
   GarageCoverWidgetSettings,
   getWidgetDefaultConfig,
 } from '@irdashies/types';
 import { DashboardBridge } from '@irdashies/types';
+import { instanceStorageKey } from '../instanceStorageKey';
 
 const SETTING_ID = 'garagecover';
 const LOCALSTORAGE_KEY = 'garagecover-image';
 
 const defaultConfig = getWidgetDefaultConfig('garagecover');
 
-export const GarageCoverSettings = () => {
+export const GarageCoverSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
+  const storageKey = instanceStorageKey(LOCALSTORAGE_KEY, widgetId, SETTING_ID);
+  const t = useT('widgets/garagecover');
   const { currentDashboard, currentProfile, bridge } = useDashboard();
-  const savedWidget = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
-  );
+  const savedWidget = currentDashboard?.widgets.find((w) => w.id === widgetId);
   const settings: GarageCoverWidgetSettings = {
     enabled: savedWidget?.enabled ?? false,
     config:
@@ -31,7 +38,7 @@ export const GarageCoverSettings = () => {
     url: string | null;
   }>();
   const [browserPreview, setBrowserPreview] = useState(() =>
-    localStorage.getItem(LOCALSTORAGE_KEY)
+    localStorage.getItem(storageKey)
   );
   const uploadVersion = useRef(0);
   const profileId = currentProfile?.id;
@@ -62,14 +69,14 @@ export const GarageCoverSettings = () => {
     let cancelled = false;
     desktopBridge
       .getGarageCoverImageAsDataUrl(imageFilename)
-      .catch(() => localStorage.getItem(LOCALSTORAGE_KEY))
+      .catch(() => localStorage.getItem(storageKey))
       .then((url) => {
         if (!cancelled) setPreview({ imageFilename, profileId, url });
       });
     return () => {
       cancelled = true;
     };
-  }, [desktopBridge, imageFilename, profileId, useBrowserImage]);
+  }, [desktopBridge, imageFilename, profileId, storageKey, useBrowserImage]);
 
   useLayoutEffect(
     () => () => {
@@ -105,7 +112,7 @@ export const GarageCoverSettings = () => {
       }
       if (version !== uploadVersion.current) return;
       if (!filename) {
-        localStorage.setItem(LOCALSTORAGE_KEY, imageData);
+        localStorage.setItem(storageKey, imageData);
         setBrowserPreview(imageData);
       }
       updateImageFilename(filename || 'browser-mode');
@@ -114,15 +121,17 @@ export const GarageCoverSettings = () => {
   };
 
   if (!currentDashboard) {
-    return <>Loading...</>;
+    return <>{t('common:action.loading')}</>;
   }
+
+  const browserSourceUrl = `http://localhost:${serverPort}/dashboard`;
 
   return (
     <BaseSettingsSection
-      title="Garage Cover"
-      description="Configure settings for the garage cover widget that displays when in the garage."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => {
         const selectImage = (file: File | undefined) => {
@@ -136,21 +145,28 @@ export const GarageCoverSettings = () => {
           <div className="space-y-4">
             <div className="bg-slate-800/40 border border-slate-700 rounded-md p-4 space-y-2">
               <p className="text-sm text-slate-300">
-                <strong>Note:</strong> The garage cover is intended for use
-                whilst streaming. It only appears when you have the garage
-                window open in iRacing.
+                <Trans
+                  t={t}
+                  i18nKey="settings.note"
+                  components={{ 1: <strong /> }}
+                />
               </p>
               <p className="text-sm text-slate-300">
-                <strong>Browser Source URL:</strong>{' '}
+                <strong>{t('settings.browserSourceUrl')}</strong>{' '}
                 <code className="bg-slate-800 px-2 py-1 rounded">
-                  {`http://localhost:${serverPort}/dashboard`}
+                  {browserSourceUrl}
                 </code>
               </p>
             </div>
 
-            <SettingsSection title="Display" scaleWidgetId={SETTING_ID}>
+            <SettingsSection
+              title={t('common:settingsPage.display')}
+              scaleWidgetId={widgetId}
+            >
               <div className="space-y-2">
-                <div className="text-slate-300">Garage Image</div>
+                <div className="text-slate-300">
+                  {t('settings.image.title')}
+                </div>
                 <div
                   onDrop={(event) => {
                     event.preventDefault();
@@ -167,7 +183,7 @@ export const GarageCoverSettings = () => {
                     type="file"
                     accept="image/*"
                     onChange={(event) => selectImage(event.target.files?.[0])}
-                    aria-label="Garage image"
+                    aria-label={t('settings.image.ariaLabel')}
                     className="sr-only"
                     id="garage-image-input"
                   />
@@ -179,17 +195,17 @@ export const GarageCoverSettings = () => {
                       <div className="text-slate-300">
                         <img
                           src={previewUrl}
-                          alt="Garage preview"
+                          alt={t('settings.image.preview.alt')}
                           className="max-h-32 mx-auto mb-2 rounded"
                         />
-                        <p className="text-sm">
-                          Click or drag to replace image
-                        </p>
+                        <p className="text-sm">{t('settings.image.replace')}</p>
                       </div>
                     ) : (
                       <div className="text-slate-400">
-                        <p className="mb-1">Drag and drop an image here</p>
-                        <p className="text-sm">or click to select an image</p>
+                        <p className="mb-1">
+                          {t('common:settingsPage.dragImageHere')}
+                        </p>
+                        <p className="text-sm">{t('settings.image.select')}</p>
                       </div>
                     )}
                   </label>
@@ -198,13 +214,13 @@ export const GarageCoverSettings = () => {
                   <button
                     onClick={() => {
                       uploadVersion.current += 1;
-                      localStorage.removeItem(LOCALSTORAGE_KEY);
+                      localStorage.removeItem(storageKey);
                       setBrowserPreview(null);
                       handleConfigChange({ imageFilename: '' });
                     }}
                     className="settings-button-danger"
                   >
-                    Remove Image
+                    {t('settings.image.remove')}
                   </button>
                 )}
               </div>

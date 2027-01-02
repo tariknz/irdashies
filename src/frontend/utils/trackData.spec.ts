@@ -2,20 +2,44 @@ import { describe, expect, it } from 'vitest';
 import lmuTrackDataBundle from '../assets/data/lmu-tracks-bundle.json';
 import { lmuTrackDataId } from '@irdashies/types';
 import {
+  loadLovelyPitLane,
   loadSessionTrackData,
   loadLmuTrackData,
   loadTrackData,
 } from './trackData';
 import { mapLovelyToTrackData } from './lovelyTrackData';
 
+describe('loadLovelyPitLane', () => {
+  it('keeps a marker at the start/finish line', () => {
+    expect(loadLovelyPitLane('interlagos gp')).toEqual({
+      pitEntryPct: 0,
+      pitExitPct: 0.069,
+    });
+  });
+
+  it('prefers the native LMU layout and supports explicit aliases', () => {
+    expect(loadLovelyPitLane('Circuit de Spa-Francorchamps')).toEqual({
+      pitEntryPct: 0.973,
+      pitExitPct: 0.03,
+    });
+    expect(loadLovelyPitLane('Michelin Raceway Road Atlanta')).toEqual({
+      pitEntryPct: 0.957,
+      pitExitPct: 0.088,
+    });
+  });
+
+  it('does not borrow markers from a different layout at the same circuit', () => {
+    expect(loadLovelyPitLane('daytona 2011 oval')).toBeNull();
+    expect(loadLovelyPitLane('monza junior')).toBeNull();
+  });
+});
+
 /**
  * Covers the name matching, which is the part that can be confidently wrong.
  *
- * The bundle is keyed by iRacing's lowercase slugs, and the near-miss fallback
- * exists for the small drift between two spellings of the same circuit. It had
- * no way to answer "no match", so a name from another sim came back as a real
- * track on the strength of one shared generic word -- and the corner widgets
- * showed that circuit's corners.
+ * The bundle is keyed by iRacing's lowercase slugs. A lookup that also matched
+ * on shared words answered a missing layout with another one, and the corner
+ * widgets showed that layout's corners.
  */
 describe('loadTrackData', () => {
   it('matches an iRacing track name exactly', () => {
@@ -26,22 +50,42 @@ describe('loadTrackData', () => {
     expect(loadTrackData('spa combined')?.trackId).toBe('spa combined');
   });
 
-  it('still bridges the drift it was written for', () => {
-    // iRacing says "silverstone gp", the dataset says "silverstone 2019 gp".
-    expect(loadTrackData('silverstone gp')?.trackId).toBe(
-      'silverstone 2019 gp'
+  it('ignores case and punctuation', () => {
+    expect(loadTrackData('hockenheim nationalA')?.trackId).toBe(
+      'hockenheim nationala'
     );
+    expect(loadTrackData('cota gp')?.trackId).toBe('cota-gp');
   });
 
-  it('refuses a match that rests on a generic word alone', () => {
-    // "WeatherTech Raceway Laguna Seca" used to resolve to "summit summit
-    // raceway", because both contain "raceway". An LMU track name shares no
-    // distinctive word with any entry, so the honest answer is none.
-    expect(loadTrackData('WeatherTech Raceway Laguna Seca')).toBeNull();
-    expect(loadTrackData('Bahrain International Circuit')).toBeNull();
-    expect(loadTrackData('Lusail International Circuit')).toBeNull();
-    expect(loadTrackData('road imaginary')).toBeNull();
-    expect(loadTrackData('daytona road')?.trackId).toBe('daytona 2011 road');
+  it.each([
+    ['navarra speedmedium', 'navara speedmedium'],
+    ['oulton intbrittens', 'outlon intbrittens'],
+    ['spielberg north', 'speilberg north'],
+  ])('finds %s, which the dataset misspells', (trackName, trackId) => {
+    expect(loadTrackData(trackName)?.trackId).toBe(trackId);
+  });
+
+  it.each([
+    'fuji gp',
+    'miami gp',
+    'aragon gp',
+    'midohio short',
+    'cota east',
+    'portland nochicane',
+    'homestead oval',
+    'road imaginary',
+  ])('does not give %s the corners of another circuit', (trackName) => {
+    expect(loadTrackData(trackName)).toBeNull();
+  });
+
+  it.each([
+    'suzuka east',
+    'barcelona club',
+    'nurburgring sprintchicane',
+    // The 2008 scan, before the circuit was rebuilt.
+    'silverstone gp',
+  ])('does not give %s the corners of another layout', (trackName) => {
+    expect(loadTrackData(trackName)).toBeNull();
   });
 
   it('never guesses at a name from another sim', () => {
@@ -55,14 +99,6 @@ describe('loadTrackData', () => {
     const alias = lmuTrackDataId('Michelin Raceway Road Atlanta');
     expect(alias).toBe('roadatlanta full');
     expect(loadTrackData(alias ?? '')?.trackId).toBe('roadatlanta full');
-  });
-
-  it('still matches a lowercase near miss', () => {
-    // The guard is about which scheme the name is in, not about rejecting
-    // near misses within the dataset's own.
-    expect(loadTrackData('sebring international raceway')?.trackId).toBe(
-      'sebring international'
-    );
   });
 
   it('returns null for nothing usable', () => {
@@ -223,6 +259,35 @@ describe('the LMU circuits that used to be blank', () => {
     expect(endurance.length).toBeGreaterThan(20);
     expect(outer.length).toBeGreaterThan(5);
     expect(endurance.length).not.toBe(outer.length);
+  });
+
+  it('names Watkins Glen Short, whose iRacing equivalent has no turns', () => {
+    const sections = sectionsFor('Watkins Glen Short');
+    const at = (pct: number) =>
+      sections.find((s) => pct >= s.start_pct && pct < s.end_pct)?.name;
+
+    expect(sections.map((s) => s.name)).toEqual([
+      'The 90',
+      'Esses',
+      'Back Straight',
+      'Inner Loop',
+      'Outer Loop',
+      'Turn 10',
+      'Turn 11',
+    ]);
+    expect(at(0.094)).toBe('The 90');
+    expect(at(0.05)).toBe('The 90');
+    expect(at(0.3)).toBe('Esses');
+    expect(at(0.46)).toBe('Inner Loop');
+    expect(at(0.545)).toBe('Inner Loop');
+    expect(at(0.555)).toBe('Outer Loop');
+    expect(at(0.785)).toBe('Turn 10');
+    expect(at(0.87)).toBe('Turn 11');
+    expect(at(0.92)).toBe('Turn 11');
+    expect(at(0.935)).toBeUndefined();
+    expect(at(0.6)).toBe('Outer Loop');
+    expect(at(0.72)).toBeUndefined();
+    expect(at(0.825)).toBe('Turn 10');
   });
 
   it('still falls back to the iRacing dataset where LMU has no entry', () => {

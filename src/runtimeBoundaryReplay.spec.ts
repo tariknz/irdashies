@@ -3,6 +3,7 @@ import type {
   ChannelBridge,
   ChannelName,
   ChannelPayloads,
+  PitStopModelFile,
   Session,
   Telemetry,
 } from '@irdashies/types';
@@ -11,6 +12,7 @@ import { createDefaultProcessorHost } from './app/processors/processorRegistry';
 import type { ProcessorHost } from './app/processors/ProcessorHost';
 import { createSessionLifecycle } from './app/sessionLifecycle';
 import type { SessionLifecycle } from './app/sessionLifecycle';
+import { GlobalFlags } from './types/irSdk/enums';
 import {
   ChannelSelectionStore,
   ChannelSnapshotStore,
@@ -20,6 +22,7 @@ import {
 type EventChannelName =
   | 'session.lifecycle'
   | 'raceControl.incidents'
+  | 'replay.rebuild.incident'
   | 'raceControl.sessionId'
   | 'pit-lane.reset';
 /**
@@ -34,8 +37,12 @@ type EventChannelName =
 type RuntimeOwnedChannelName =
   | 'lap-history.snapshot'
   | 'pit-stops.snapshot'
+  | 'tyre-history.snapshot'
   | 'replay.context'
+  | 'replay.rebuild'
+  | 'replay.timecode'
   | 'streamchat.messages'
+  | 'grid.playback'
   | 'streamchat.emotes';
 type SnapshotChannelName = Exclude<
   ChannelName,
@@ -52,6 +59,7 @@ const SNAPSHOT_CHANNELS = [
   'fuel.projection',
   'lap-times.snapshot',
   'lap-log.snapshot',
+  'pit-stop-estimate.snapshot',
   'reference-laps.snapshot',
   'radar.snapshot',
   'radio.snapshot',
@@ -61,8 +69,11 @@ const SNAPSHOT_CHANNELS = [
   'session-bar.snapshot',
   'standings.snapshot',
   'track-state.snapshot',
+  'map-driver-status.snapshot',
   'lap-trace.sample',
+  'lap-trace.session-best',
   'race-plan.progress',
+  'camera.state',
 ] as const satisfies readonly SnapshotChannelName[];
 
 type SnapshotChannel = (typeof SNAPSHOT_CHANNELS)[number];
@@ -343,6 +354,7 @@ interface FrameOptions {
   readonly fuel?: number;
   readonly radio?: readonly number[];
   readonly throttle?: number;
+  readonly carFlags?: readonly number[];
 }
 
 const frame = ({
@@ -354,6 +366,7 @@ const frame = ({
   fuel = 40,
   radio = [1, -1],
   throttle = 0.7,
+  carFlags = [0, 0],
 }: FrameOptions): Telemetry => {
   const values: Record<string, unknown> = {
     SessionTime: time,
@@ -377,7 +390,7 @@ const frame = ({
     CarIdxF2Time: [0, 1.1],
     CarIdxTrackSurface: [3, 3],
     CarIdxTireCompound: [1, 1],
-    CarIdxSessionFlags: [0, 0],
+    CarIdxSessionFlags: carFlags,
     CarIdxP2PStatus: [false, false],
     CarIdxP2PCount: [0, 0],
     CarIdxClass: [10, 10],
@@ -439,7 +452,13 @@ const frame = ({
   ) as unknown as Telemetry;
 };
 
-const createHarness = (kind: SourceKind, rendererId = 1) => {
+type HarnessOptions = Parameters<typeof createDefaultProcessorHost>[0];
+
+const createHarness = (
+  kind: SourceKind,
+  rendererId = 1,
+  pitStopEstimate?: HarnessOptions['pitStopEstimate']
+) => {
   const clock = new DeterministicClock();
   const bus = new ChannelBus({
     now: () => clock.now,
@@ -452,6 +471,7 @@ const createHarness = (kind: SourceKind, rendererId = 1) => {
     metrics: { markStart: () => undefined, markEnd: () => undefined },
     aggregateReplay: kind === 'live-tape',
     referenceLapPersistence: { load: () => null, save: () => undefined },
+    pitStopEstimate,
     // No processor is expected to fail in these scenarios; surface any
     // failure as a test failure instead of the host's silent default.
     logError: (message, error) => {
@@ -574,12 +594,18 @@ const summarize = (snapshots: SnapshotRecord) => ({
     sessionNum: snapshots['track-state.snapshot'].sessionNum,
     version: snapshots['track-state.snapshot'].version,
   },
+  'map-driver-status.snapshot': snapshots['map-driver-status.snapshot'],
   'lap-trace.sample': {
     lapDistPct: snapshots['lap-trace.sample'].lapDistPct,
     throttle: snapshots['lap-trace.sample'].throttle,
     brake: snapshots['lap-trace.sample'].brake,
     sessionNum: snapshots['lap-trace.sample'].sessionNum,
     version: snapshots['lap-trace.sample'].version,
+  },
+  'lap-trace.session-best': {
+    best: snapshots['lap-trace.session-best'].best,
+    watchedCarIdxs: snapshots['lap-trace.session-best'].watchedCarIdxs,
+    version: snapshots['lap-trace.session-best'].version,
   },
   'race-plan.progress': {
     status: snapshots['race-plan.progress'].status,
@@ -591,7 +617,7 @@ const summarize = (snapshots: SnapshotRecord) => ({
 });
 
 describe('runtime boundary replay', () => {
-  it('matches a fixed golden across all 14 live-tape and mock snapshots', () => {
+  it('matches a fixed golden across live-tape and mock snapshots', () => {
     const run = (kind: SourceKind, rendererId: number) => {
       const harness = createHarness(kind, rendererId);
       const stores = attachStores(harness.bridge);
@@ -616,6 +642,94 @@ describe('runtime boundary replay', () => {
     // This literal is intentionally maintained by hand. There is no update
     // mode or generated snapshot file that can silently accept contract drift.
     expect(summarize(mock)).toEqual(FIXED_GOLDEN);
+  });
+
+  it('delivers map status on demand and only when the visible status changes', () => {
+    const { source, bridge, host, bus } = createHarness('live-tape');
+    const channel = 'map-driver-status.snapshot';
+    source.enter();
+    source.session(session());
+    source.frame(frame({ time: 1, carFlags: [GlobalFlags.Black] }));
+    expect(host.snapshot(channel)).toBeUndefined();
+
+    const stores = attachStores(bridge, [channel]);
+    source.frame(frame({ time: 2, carFlags: [GlobalFlags.Repair] }));
+    expect(stores.snapshot(channel)?.statusByCarIdx).toEqual({ 0: 'repair' });
+    const deliveries = bus.metricsSnapshot().deliveries[`1:${channel}`];
+    source.frame(
+      frame({ time: 3, carFlags: [GlobalFlags.Repair | GlobalFlags.Black] })
+    );
+    expect(bus.metricsSnapshot().deliveries[`1:${channel}`]).toBe(deliveries);
+
+    source.disconnect();
+    expect(stores.snapshot(channel)?.statusByCarIdx).toBeNull();
+    source.enter();
+    source.session(session());
+    source.frame(frame({ time: 1, carFlags: [0, GlobalFlags.Furled] }));
+    expect(stores.snapshot(channel)?.statusByCarIdx).toEqual({ 1: 'slowdown' });
+    stores.dispose();
+    expect(host.snapshot(channel)).toBeUndefined();
+    bridge.dispose();
+    host.dispose();
+    bus.dispose();
+  });
+
+  it('delivers a learned pit exit estimate from tape and mock sources', () => {
+    const learnedModel: PitStopModelFile = {
+      version: 1,
+      transit: {
+        '9:101': [
+          {
+            at: 1,
+            build: '',
+            seriesId: 7,
+            trackId: 9,
+            carId: 101,
+            carClassId: 10,
+            ruleSet: 'default',
+            source: 'player',
+            pitSpeedLimitKph: 60,
+            entryPct: 0.9,
+            exitPct: 0.05,
+            windowSeconds: 65,
+            stationarySeconds: 20,
+            referenceSeconds: 20,
+            windowStartPct: 0.88,
+            windowEndPct: 0.07,
+          },
+        ],
+      },
+      service: {},
+      overrides: {},
+      order: [],
+    };
+    const run = (kind: SourceKind, rendererId: number) => {
+      const harness = createHarness(kind, rendererId, {
+        persistence: {
+          read: () => learnedModel,
+          addTransit: vi.fn(),
+          addService: vi.fn(),
+        },
+      });
+      const stores = attachStores(harness.bridge, [
+        'pit-stop-estimate.snapshot',
+      ]);
+      expect(stores.snapshot('pit-stop-estimate.snapshot')?.state).toBe(
+        'hidden'
+      );
+      playBaseline(harness.source);
+      const estimate = structuredClone(
+        stores.snapshot('pit-stop-estimate.snapshot')
+      );
+      stores.dispose();
+      harness.host.dispose();
+      harness.bus.dispose();
+      return estimate;
+    };
+
+    const mock = run('mock', 1);
+    expect(mock).toMatchObject(PIT_STOP_ESTIMATE_GOLDEN);
+    expect(run('live-tape', 2)).toEqual(mock);
   });
 
   it('clears stale data across visibility, churn, lifecycle, and host restart', () => {
@@ -730,6 +844,15 @@ describe('runtime boundary replay', () => {
   });
 });
 
+const PIT_STOP_ESTIMATE_GOLDEN = {
+  state: 'ok',
+  offsetPct: 0.4167,
+  lapsLost: 0,
+  lossSeconds: 25,
+  inStop: false,
+  sessionNum: 1,
+};
+
 const FIXED_GOLDEN = {
   'car-speeds.snapshot': {
     sessionNum: 1,
@@ -815,6 +938,7 @@ const FIXED_GOLDEN = {
     sessionNum: 1,
     version: 5,
   },
+  'map-driver-status.snapshot': { statusByCarIdx: null, version: 0 },
   'lap-trace.sample': {
     lapDistPct: 0.18,
     // The raw pedals: the frame's BrakeRaw is 0.11 against a processed Brake
@@ -823,6 +947,11 @@ const FIXED_GOLDEN = {
     brake: 0.11,
     sessionNum: 1,
     version: 5,
+  },
+  'lap-trace.session-best': {
+    best: null,
+    watchedCarIdxs: [],
+    version: 0,
   },
   'race-plan.progress': {
     status: 'no-plan',

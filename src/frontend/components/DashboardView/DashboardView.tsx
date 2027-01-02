@@ -1,25 +1,25 @@
 import { useState, useMemo, useCallback, memo, CSSProperties } from 'react';
 import {
-  useActiveSimulator,
   useDashboard,
-  useSimWidgetSupport,
   useHiddenWidgetIds,
-  isGantryOnly,
+  useWidgetsForThisDisplay,
 } from '@irdashies/context';
 import { getWidget } from '../../WidgetIndex';
 import { getWidgetName } from '../../constants/widgetNames';
 import { ResizeIcon, XIcon } from '@phosphor-icons/react';
 import type { DashboardWidget, WidgetLayout } from '@irdashies/types';
-import { isWidgetDisabledForSim } from '@irdashies/types';
+import { useT } from '@irdashies/i18n';
 import { useWidgetLayoutEditor } from '../WidgetContainer/useWidgetLayoutEditor';
 import { ResizeHandles } from '../WidgetContainer/ResizeHandle';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
 
 interface DashboardWidgetItemProps {
   widget: DashboardWidget;
   position: WidgetLayout;
   showBorder: boolean;
+  hidden: boolean;
   onPositionChange: (widgetId: string, position: WidgetLayout) => void;
   onClick: (widgetId: string) => void;
   onCloseBorder: () => void;
@@ -30,10 +30,12 @@ const DashboardWidgetItem = memo(
     widget,
     position,
     showBorder,
+    hidden,
     onPositionChange,
     onClick,
     onCloseBorder,
   }: DashboardWidgetItemProps) => {
+    const t = useT('settings');
     const {
       displayedLayout: localLayout,
       dragHandleProps,
@@ -41,15 +43,16 @@ const DashboardWidgetItem = memo(
     } = useWidgetLayoutEditor({
       id: widget.id,
       layout: position,
-      enabled: true,
+      enabled: !hidden,
       onLayoutChange: onPositionChange,
+      arrowKeysEnabled: showBorder && !hidden,
     });
     const WidgetComponent = getWidget(widget.type || widget.id);
-    if (!WidgetComponent) {
+    if (!WidgetComponent || hidden) {
       return null;
     }
 
-    const widgetName = getWidgetName(widget.id);
+    const widgetName = getWidgetName(widget.id, t);
 
     const containerStyle: CSSProperties = {
       position: 'absolute',
@@ -77,7 +80,7 @@ const DashboardWidgetItem = memo(
                     onCloseBorder();
                   }}
                   className="pointer-events-auto ml-2 hover:bg-sky-600 rounded p-1 transition-colors"
-                  title="Close"
+                  title={t('common:action.close')}
                 >
                   <XIcon size={16} />
                 </button>
@@ -100,8 +103,10 @@ const DashboardWidgetItem = memo(
             `}</style>
             <div className="widget-content w-full h-full">
               <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
-                <WidgetScale scale={widget.scale}>
-                  <WidgetComponent {...widget.config} />
+                <WidgetScale scale={widget.scale} corners={widget.corners}>
+                  <WidgetInstanceProvider widget={widget}>
+                    <WidgetComponent {...widget.config} />
+                  </WidgetInstanceProvider>
                 </WidgetScale>
               </WidgetRuntimeProvider>
             </div>
@@ -129,6 +134,7 @@ interface SoloWidgetViewProps {
  * are set by whatever is showing the page rather than saved to the dashboard.
  */
 const SoloWidgetView = ({ widgetId, widgets }: SoloWidgetViewProps) => {
+  const t = useT('settings');
   const widget = useMemo(
     () => widgets.find((w) => w.id === widgetId),
     [widgets, widgetId]
@@ -143,9 +149,9 @@ const SoloWidgetView = ({ widgetId, widgets }: SoloWidgetViewProps) => {
     return (
       <div className="flex items-center justify-center h-screen bg-slate-900 text-white">
         <div className="text-center">
-          <div className="text-xl mb-2">Unknown widget</div>
+          <div className="text-xl mb-2">{t('overlay.unknownWidget')}</div>
           <div className="text-sm text-gray-400">
-            This profile has no widget called &quot;{widgetId}&quot;
+            {t('overlay.unknownWidget.description', { widgetId })}
           </div>
         </div>
       </div>
@@ -162,8 +168,10 @@ const SoloWidgetView = ({ widgetId, widgets }: SoloWidgetViewProps) => {
         {/* Hidden by its hotkey; the page stays up so the source keeps its slot. */}
         {!hiddenWidgetIds.has(widget.id) && (
           <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
-            <WidgetScale scale={widget.scale}>
-              <WidgetComponent {...widget.config} />
+            <WidgetScale scale={widget.scale} corners={widget.corners}>
+              <WidgetInstanceProvider widget={widget}>
+                <WidgetComponent {...widget.config} />
+              </WidgetInstanceProvider>
             </WidgetScale>
           </WidgetRuntimeProvider>
         )}
@@ -187,14 +195,14 @@ interface DashboardViewProps {
 }
 
 export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
+  const t = useT('settings');
   const {
     currentDashboard,
     currentProfile,
     dashboardProfileId,
     onDashboardUpdated,
   } = useDashboard();
-  const simulator = useActiveSimulator();
-  const simWidgetSupport = useSimWidgetSupport();
+  const browserWidgets = useWidgetsForThisDisplay(true);
   // Per-widget hotkeys, so a commentator can switch widgets on the stream.
   const hiddenWidgetIds = useHiddenWidgetIds();
   const cascade = useMemo(
@@ -212,23 +220,14 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
     setShowBorderForWidget(null);
   }, []);
 
-  // Filter enabled widgets and deduplicate by ID. A widget the running sim
-  // cannot support is dropped here too, so it behaves exactly as if it were
-  // switched off -- without touching the user's saved enabled setting.
   const enabledWidgets = useMemo(() => {
-    if (!currentDashboard?.widgets) {
-      return [];
-    }
     const seen = new Set<string>();
-    const filtered = currentDashboard.widgets.filter((w) => {
-      if (!w.enabled || isGantryOnly(w) || seen.has(w.id)) return false;
-      if (isWidgetDisabledForSim(simWidgetSupport, w.type ?? w.id, simulator))
-        return false;
-      seen.add(w.id);
+    return browserWidgets.filter(({ id }) => {
+      if (seen.has(id)) return false;
+      seen.add(id);
       return true;
     });
-    return filtered;
-  }, [currentDashboard, simulator, simWidgetSupport]);
+  }, [browserWidgets]);
 
   const initialPositions = useMemo(() => {
     if (!currentDashboard) return {};
@@ -305,7 +304,7 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
     return (
       <div className="flex items-center justify-center h-screen bg-slate-900 text-white">
         <div className="text-center">
-          <div className="text-xl">Loading dashboard...</div>
+          <div className="text-xl">{t('overlay.loadingDashboard')}</div>
         </div>
       </div>
     );
@@ -326,9 +325,6 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
       style={{ background: 'transparent' }}
     >
       {enabledWidgets.map((widget) => {
-        // Hidden by its hotkey; skipped here so the cascade of unsaved
-        // positions does not shift.
-        if (hiddenWidgetIds.has(widget.id)) return null;
         const position = initialPositions[widget.id];
         if (!position) return null;
 
@@ -338,6 +334,7 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
             widget={widget}
             position={position}
             showBorder={showBorderForWidget === widget.id}
+            hidden={hiddenWidgetIds.has(widget.id)}
             onPositionChange={handlePositionChange}
             onClick={handleWidgetClick}
             onCloseBorder={handleCloseBorder}
@@ -348,9 +345,9 @@ export const DashboardView = ({ soloWidgetId }: DashboardViewProps = {}) => {
       {enabledWidgets.length === 0 && (
         <div className="flex items-center justify-center h-full">
           <div className="text-center text-gray-400">
-            <div className="text-xl mb-2">No overlays enabled</div>
+            <div className="text-xl mb-2">{t('overlay.noOverlaysEnabled')}</div>
             <div className="text-sm">
-              Enable overlays in Settings to see them here
+              {t('overlay.noOverlaysEnabled.description')}
             </div>
           </div>
         </div>

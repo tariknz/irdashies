@@ -11,6 +11,7 @@ export function fixture(): LmuRawSession {
   return {
     running: true,
     gameVersion: 1902,
+    gameMode: 2,
     trackName: 'Spa Francorchamps',
     session: 2,
     maxLaps: 12,
@@ -18,8 +19,7 @@ export function fixture(): LmuRawSession {
     numVehicles: 3,
     gamePhase: 4,
     cloudCoverage: 10,
-    sessionStartEvents: 1,
-    sessionEndEvents: 0,
+    sessionEnded: false,
     scoringUpdates: 1200,
     trackLimitsStepsPerPoint: 4,
     trackLimitsStepsPerPenalty: 12,

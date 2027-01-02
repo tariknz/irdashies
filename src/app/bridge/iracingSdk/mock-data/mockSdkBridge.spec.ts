@@ -8,7 +8,7 @@ const callbacks = vi.hoisted(() => ({
 }));
 const stop = vi.hoisted(() => vi.fn());
 
-vi.mock('./generateMockData', () => ({
+vi.mock('../../../demo/generateMockData', () => ({
   generateMockData: (): IrSdkSourceBridge => ({
     onTelemetry(callback) {
       callbacks.telemetry = callback;
@@ -23,6 +23,7 @@ vi.mock('./generateMockData', () => ({
     },
     stop,
     changeCameraNumber: vi.fn(),
+    changeReplaySpeed: vi.fn(),
     changeReplayPosition: vi.fn(),
     triggerReplaySessionSearch: vi.fn(),
   }),

@@ -1,9 +1,16 @@
+import {
+  serializeRebuild,
+  stageRebuild,
+  type RebuildBatch,
+} from './rebuildArchive';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { LapHistorySnapshot } from '@irdashies/types';
+import { copySnapshot, MAX_HISTORY_SESSIONS } from '../eventHistory';
 import logger from '../logger';
 import {
   createArchiveWriter,
+  isArchiveFileId,
   listArchiveFiles,
   pruneArchiveFile,
   removeArchiveFile,
@@ -34,7 +41,7 @@ interface LegacyPersistedLapHistory {
 const SCHEMA_VERSION = 2;
 const LEGACY_SCHEMA_VERSION = 1;
 
-export const MAX_SESSIONS_PER_FILE = 16;
+export const MAX_SESSIONS_PER_FILE = MAX_HISTORY_SESSIONS;
 
 function getStorageDir(): string {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -51,8 +58,10 @@ function getPathForLog(filePath: string): string {
 }
 
 function hasSessionId(sessionId: string): boolean {
-  if (sessionId.trim()) return true;
-  logger.warn('[LapHistoryStorage] Ignored operation without a session ID');
+  if (isArchiveFileId(sessionId)) return true;
+  logger.warn(
+    '[LapHistoryStorage] Ignored operation with an invalid session ID'
+  );
   return false;
 }
 
@@ -112,7 +121,11 @@ const isLapHistorySnapshot = (value: unknown): value is LapHistorySnapshot => {
     !isNumberArray(candidate.lap, slots) ||
     !isNumberArray(candidate.sessionTime, slots) ||
     !isNumberArray(candidate.classPosition, slots) ||
-    !isNumberArray(candidate.flags, slots)
+    !isNumberArray(candidate.flags, slots) ||
+    (candidate.position !== undefined &&
+      !isNumberArray(candidate.position, slots)) ||
+    (candidate.dropped !== undefined &&
+      !isNumberArray(candidate.dropped, candidate.carCount))
   ) {
     return false;
   }
@@ -207,17 +220,6 @@ export function migrateLapHistoryFile(
 const hasCrossings = (snapshot: LapHistorySnapshot): boolean =>
   snapshot.count.some((count) => count > 0);
 
-/** A copy that no longer shares buffers with the live processor. */
-const copySnapshot = (snapshot: LapHistorySnapshot): LapHistorySnapshot => ({
-  ...snapshot,
-  count: [...snapshot.count],
-  start: [...snapshot.start],
-  lap: [...snapshot.lap],
-  sessionTime: [...snapshot.sessionTime],
-  classPosition: [...snapshot.classPosition],
-  flags: [...snapshot.flags],
-});
-
 /** Builds the file body. Keeps the newest sessions when over the cap. */
 export function serializeLapHistory(
   sessions: ReadonlyMap<number, LapHistorySnapshot>
@@ -237,15 +239,20 @@ export function serializeLapHistory(
 /** The snapshot exposes its buffers read-only; writers hold the real arrays. */
 const writable = (values: readonly number[]): number[] => values as number[];
 
-function copyInto(target: readonly number[], source: readonly number[]): void {
+function copyInto(
+  target: readonly number[],
+  source: readonly number[] | undefined,
+  length: number
+): void {
   const out = writable(target);
-  for (let i = 0; i < out.length; i += 1) out[i] = source[i] ?? 0;
+  out.length = length;
+  for (let i = 0; i < length; i += 1) out[i] = source?.[i] ?? 0;
 }
 
 /**
  * Copies the stored crossings for the target's session into its preallocated
- * buffers, so a running processor can be rehydrated in place. Returns false
- * when that session is not stored or its layout does not fit the target.
+ * buffers, extending them in place if the archive has more car slots.
+ * Per-car ring capacity must match so the stored indices stay valid.
  */
 export function rehydrateLapHistory(
   stored: PersistedLapHistory,
@@ -254,21 +261,37 @@ export function rehydrateLapHistory(
   if (target.sessionNum === null) return false;
   const history = stored.sessions[String(target.sessionNum)];
   if (!history) return false;
-  if (
-    history.capacity !== target.capacity ||
-    history.carCount !== target.carCount
-  ) {
+  if (history.capacity !== target.capacity) {
     logger.warn(
       `[LapHistoryStorage] Ignored history sized ${history.carCount}x${history.capacity}; target holds ${target.carCount}x${target.capacity}`
     );
     return false;
   }
-  copyInto(target.count, history.count);
-  copyInto(target.start, history.start);
-  copyInto(target.lap, history.lap);
-  copyInto(target.sessionTime, history.sessionTime);
-  copyInto(target.classPosition, history.classPosition);
-  copyInto(target.flags, history.flags);
+  const cars = Math.max(history.carCount, target.carCount);
+  const slots = cars * target.capacity;
+  copyInto(target.count, history.count, cars);
+  copyInto(target.start, history.start, cars);
+  copyInto(target.lap, history.lap, slots);
+  copyInto(target.sessionTime, history.sessionTime, slots);
+  copyInto(target.classPosition, history.classPosition, slots);
+  copyInto(target.flags, history.flags, slots);
+  if (target.dropped) {
+    // History saved before this was recorded: a ring that has moved its
+    // start on has overwritten crossings.
+    copyInto(
+      target.dropped,
+      history.dropped ??
+        history.count.map((count, carIdx) =>
+          count >= history.capacity && history.start[carIdx] !== 0 ? 1 : 0
+        ),
+      cars
+    );
+  }
+  if (history.position || target.position) {
+    target.position ??= [];
+    copyInto(target.position, history.position, slots);
+  }
+  target.carCount = cars;
   target.sessionNum = history.sessionNum;
   return true;
 }
@@ -360,9 +383,12 @@ export async function loadLapHistory(
 ): Promise<PersistedLapHistory | null> {
   if (!hasSessionId(sessionId)) return null;
   const filePath = getFilePath(sessionId, storageDir);
-  const entry = caches.get(filePath);
-  if (entry) await entry.writer.flush();
-  return readLapHistoryFile(filePath);
+  let stored: PersistedLapHistory | null = null;
+  await serializeRebuild(filePath, async () => {
+    await caches.get(filePath)?.writer.flush();
+    stored = await readLapHistoryFile(filePath);
+  });
+  return stored;
 }
 
 /** One stored session of an event, or null when it was not recorded. */
@@ -470,9 +496,8 @@ export async function pruneOldSessions(
   currentSessionId: string,
   storageDir = getStorageDir()
 ): Promise<void> {
-  const currentFilePath = currentSessionId.trim()
-    ? getFilePath(currentSessionId, storageDir)
-    : null;
+  if (!hasSessionId(currentSessionId)) return;
+  const currentFilePath = getFilePath(currentSessionId, storageDir);
   const files = (await listSessionFiles(storageDir)).filter(
     (f) => f !== currentFilePath
   );
@@ -518,4 +543,48 @@ export function __resetForTests(): void {
   caches.clear();
   removals.clear();
   pendingSaves.clear();
+}
+
+export async function replaceLapHistory(
+  sessionId: string,
+  snapshots: ReadonlyMap<number, LapHistorySnapshot>,
+  storageDir = getStorageDir(),
+  batch?: RebuildBatch
+): Promise<void> {
+  if (!isArchiveFileId(sessionId) || snapshots.size > MAX_SESSIONS_PER_FILE)
+    throw new Error('Invalid rebuild lap history');
+  const sessions = new Map<number, LapHistorySnapshot>();
+  for (const [num, snapshot] of snapshots) {
+    if (!hasCrossings(snapshot)) continue;
+    if (
+      !isSessionKey(String(num)) ||
+      snapshot.sessionNum !== num ||
+      !isLapHistorySnapshot(snapshot)
+    )
+      throw new Error('Invalid rebuild lap session');
+    sessions.set(num, copySnapshot(snapshot));
+  }
+  const file = getFilePath(sessionId, storageDir);
+  await stageRebuild(batch, (target) =>
+    serializeRebuild(
+      file,
+      async () => {
+        const entry = await ensureCache(file);
+        await entry.loaded;
+        await entry.writer.flush();
+        await entry.writer.pause();
+        target.hold(entry.writer.resume);
+        target.stage(
+          file,
+          JSON.stringify(serializeLapHistory(sessions)),
+          () => {
+            entry.sealed = sessions;
+          },
+          () =>
+            caches.get(file) === entry && !entry.live && !entry.writer.isDirty()
+        );
+      },
+      target
+    )
+  );
 }

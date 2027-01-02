@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { GaugeIcon, RulerIcon, TimerIcon } from '@phosphor-icons/react';
+import {
+  ArrowLineUpIcon,
+  ClockIcon,
+  GaugeIcon,
+  RulerIcon,
+  TimerIcon,
+} from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 import { formatDelta } from '@irdashies/utils/time';
 import type { SpeedUnit } from '@irdashies/utils/units';
 import {
@@ -11,11 +18,14 @@ import {
 export interface LastCornerPanelEntry {
   sectionId: string;
   label: string;
+  cornerTimeSec?: number | null;
   timeDeltaSec: number | null;
   /** Independent of timeDeltaSec/apexSpeedDelta — can stay null on an otherwise-resolved entry. */
   brakePointDeltaM: number | null;
   /** Already converted to `speedUnit` by the caller. */
   apexSpeedDelta: number | null;
+  /** Highest speed just before braking, in `speedUnit` like the one above. */
+  brakingSpeedDelta?: number | null;
   /**
    * `Date.now()` when this corner was completed, used to retire the hero after
    * HERO_HOLD_MS. Optional: without it the entry never ages, which is what a
@@ -50,7 +60,7 @@ const ROW_GAP_PX = 2;
  * Each metric budget covers that chip's icon (1em), its widest realistic
  * value, its unit, and the two 0.15em gaps between them, measured against
  * Lato's advance widths with tabular numerals. Apex speed is the widest of the
- * three because "km/h" is nearly four characters of unit on its own; brake is
+ * four because "km/h" is nearly four characters of unit on its own; brake is
  * the narrowest. They are deliberately sized to the content rather than
  * rounded up generously: the panel sits beside the trace, and every em spent
  * here is trace the driver does not get.
@@ -60,6 +70,7 @@ const ROW_GAP_PX = 2;
  * right.
  */
 const SIDE_TIME_EM = 4.7;
+const SIDE_TOTAL_EM = 4.4;
 const SIDE_BRAKE_EM = 4.5;
 const SIDE_APEX_EM = 6.2;
 
@@ -116,7 +127,9 @@ const metricWidthEm: Record<
   Exclude<LastCornerDisplayColumn, 'corner'>,
   number
 > = {
+  cornerTime: SIDE_TOTAL_EM,
   cornerTimeDelta: SIDE_TIME_EM,
+  brakingSpeedDelta: SIDE_APEX_EM,
   brakePointDelta: SIDE_BRAKE_EM,
   apexSpeedDelta: SIDE_APEX_EM,
 };
@@ -148,9 +161,9 @@ const labelClassFor = (labelLines: number) =>
 
 /**
  * Green always means "you were better", which is why the good direction is a
- * parameter rather than a copy of the ternary per metric. The three metrics
- * don't agree on which sign that is: less time is good (negative), more apex
- * speed is good (positive), and braking later than the reference reads as
+ * parameter rather than a copy of the ternary per metric. The metrics don't
+ * agree on which sign that is: less time is good (negative), more speed before
+ * the braking or at the apex is good (positive), and braking later than the reference reads as
  * good (positive) too — so a red +0.22s can and will sit beside a green +7m
  * and a green +2.4km/h. Colour is the invariant a driver reads at a glance;
  * the sign and unit are there for when they have time to look properly.
@@ -170,6 +183,11 @@ const formatSpeedDelta = (value: number): string =>
 const formatBrakePointDelta = (value: number): string =>
   `${value > 0 ? '+' : ''}${value}`;
 
+const formatCornerTime = (value: number): string =>
+  (Math.round(value * 100) / 100).toFixed(2);
+
+const FLASH_MIN_GAIN_SEC = 0.005;
+
 /**
  * The columns that actually get drawn: the name plus the metrics switched on.
  *
@@ -182,12 +200,16 @@ const visibleColumnsFor = (
   displayOrder: LastCornerDisplayColumn[],
   showTime: boolean,
   showBrakeDelta: boolean,
-  showApexSpeed: boolean
+  showApexSpeed: boolean,
+  showTotalTime: boolean,
+  showBrakingSpeed: boolean
 ): LastCornerDisplayColumn[] =>
   displayOrder.filter(
     (column) =>
       column === 'corner' ||
+      (column === 'cornerTime' && showTotalTime) ||
       (column === 'cornerTimeDelta' && showTime) ||
+      (column === 'brakingSpeedDelta' && showBrakingSpeed) ||
       (column === 'brakePointDelta' && showBrakeDelta) ||
       (column === 'apexSpeedDelta' && showApexSpeed)
   );
@@ -291,6 +313,67 @@ const heightOfRows = (
   return height;
 };
 
+/**
+ * Chinese, Japanese and Korean characters, their punctuation included, fill a
+ * whole em, and a line can break between any two.
+ */
+const FULL_WIDTH =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\u30fc\uff00-\uff60]/u;
+
+/** What a line keeps together: a word, or one full-width character. */
+const NOTICE_WORDS = new RegExp(
+  `${FULL_WIDTH.source}|(?:(?!${FULL_WIDTH.source})\\S)+`,
+  'gu'
+);
+
+const CYRILLIC = /\p{Script=Cyrillic}/u;
+
+/** Slack on the estimated widths, so a line breaks early rather than late. */
+const NOTICE_WIDTH_SLACK = 1.02;
+
+const noticeWordWidthEm = (word: string): number =>
+  [...word].reduce((width, character) => {
+    if (FULL_WIDTH.test(character)) return width + 1;
+    // Cyrillic is drawn in a wider font than Latin.
+    if (CYRILLIC.test(character)) return width + 0.62;
+    return width + labelWidthEm(character);
+  }, 0) * NOTICE_WIDTH_SLACK;
+
+/** Lines a text wraps to at a width, broken where the browser would. */
+const noticeLinesFor = (text: string, widthEm: number): number => {
+  let lines = 0;
+  let usedEm = Number.POSITIVE_INFINITY;
+  let endedAt = 0;
+  for (const match of text.matchAll(NOTICE_WORDS)) {
+    const wordEm = noticeWordWidthEm(match[0]);
+    const gapEm = match.index > endedAt ? labelWidthEm(' ') : 0;
+    endedAt = match.index + match[0].length;
+    if (usedEm + gapEm + wordEm > widthEm) {
+      lines += 1;
+      usedEm = wordEm;
+    } else {
+      usedEm += gapEm + wordEm;
+    }
+  }
+  return lines;
+};
+
+/**
+ * Height in px the notice needs at a width, for the longest of its texts, so
+ * the panel does not change size when one replaces another.
+ */
+const noticeHeightFor = (
+  notices: readonly string[],
+  widthPx: number,
+  fontSize: number
+): number => {
+  const lines = Math.max(
+    0,
+    ...notices.map((text) => noticeLinesFor(text, widthPx / fontSize))
+  );
+  return Math.ceil(lines * fontSize * LABEL_LINE_EM);
+};
+
 interface LastCornerChipProps {
   column: Exclude<LastCornerDisplayColumn, 'corner'>;
   entry: LastCornerPanelEntry | null;
@@ -313,10 +396,24 @@ const LastCornerChip = ({
   speedUnit,
   iconSize,
 }: LastCornerChipProps) => {
-  const chipClass = (value: number, goodIsNegative: boolean) =>
+  const t = useT('widgets/laptrace');
+  const chipClass = (value: number | null, goodIsNegative: boolean) =>
     `flex items-center gap-[0.15em] whitespace-nowrap font-semibold ${deltaColour(value, goodIsNegative)}`;
 
   const content = (() => {
+    if (column === 'cornerTime') {
+      const value = entry?.cornerTimeSec;
+      if (value == null) return null;
+      return (
+        <span className={chipClass(entry?.timeDeltaSec ?? null, true)}>
+          <ClockIcon size={iconSize} weight="bold" className="text-slate-500" />
+          {formatCornerTime(value)}
+          <span className="font-normal text-slate-500">
+            {t('common:unit.second')}
+          </span>
+        </span>
+      );
+    }
     if (column === 'cornerTimeDelta') {
       const value = entry?.timeDeltaSec;
       if (value == null) return null;
@@ -324,7 +421,9 @@ const LastCornerChip = ({
         <span className={chipClass(value, true)}>
           <TimerIcon size={iconSize} weight="bold" className="text-slate-500" />
           {formatDelta(value)}
-          <span className="font-normal text-slate-500">s</span>
+          <span className="font-normal text-slate-500">
+            {t('common:unit.second')}
+          </span>
         </span>
       );
     }
@@ -335,17 +434,27 @@ const LastCornerChip = ({
         <span className={chipClass(value, false)}>
           <RulerIcon size={iconSize} weight="bold" className="text-slate-500" />
           {formatBrakePointDelta(value)}
-          <span className="font-normal text-slate-500">m</span>
+          <span className="font-normal text-slate-500">
+            {t('common:unit.metre')}
+          </span>
         </span>
       );
     }
-    const value = entry?.apexSpeedDelta;
+    const braking = column === 'brakingSpeedDelta';
+    const value = braking ? entry?.brakingSpeedDelta : entry?.apexSpeedDelta;
     if (value == null) return null;
+    const Icon = braking ? ArrowLineUpIcon : GaugeIcon;
     return (
       <span className={chipClass(value, false)}>
-        <GaugeIcon size={iconSize} weight="bold" className="text-slate-500" />
+        <Icon size={iconSize} weight="bold" className="text-slate-500" />
         {formatSpeedDelta(value)}
-        <span className="font-normal text-slate-500">{speedUnit}</span>
+        <span className="font-normal text-slate-500">
+          {t(
+            speedUnit === 'mph'
+              ? 'common:unit.milesPerHour'
+              : 'common:unit.kilometresPerHour'
+          )}
+        </span>
       </span>
     );
   })();
@@ -367,6 +476,7 @@ interface LastCornerRowProps {
    * happened" before the driver looks at the numbers at all.
    */
   hero?: boolean;
+  flash?: boolean;
 }
 
 /**
@@ -383,13 +493,18 @@ const LastCornerRow = ({
   columns,
   labelEm,
   hero = false,
+  flash = false,
 }: LastCornerRowProps) => {
   const labelLines = labelLinesFor(entry?.label, labelEm);
 
   return (
     <div
       data-hero={hero ? 'true' : undefined}
-      className="grid w-full flex-none items-center gap-[0.3em]"
+      data-flash={flash ? 'true' : undefined}
+      className={[
+        'grid w-full flex-none items-center gap-[0.3em]',
+        flash ? 'animate-corner-flash' : '',
+      ].join(' ')}
       style={{
         gridTemplateColumns: columns
           .map((column) => `${columnWidthEm(column, labelEm)}em`)
@@ -438,6 +553,9 @@ export interface LastCornerPanelProps {
   showTime: boolean;
   showBrakeDelta: boolean;
   showApexSpeed: boolean;
+  showTotalTime?: boolean;
+  showBrakingSpeed?: boolean;
+  flashFaster?: boolean;
   displayOrder?: LastCornerDisplayColumn[];
   /**
    * Every corner name the current track can produce, which fixes the width of
@@ -455,16 +573,15 @@ export interface LastCornerPanelProps {
    */
   latestScale?: number;
   /**
-   * The track and layout have no corner data, so no corner can ever show.
-   * The panel says so in its own box rather than sitting blank, which reads
-   * as broken.
+   * Said at the bottom of the panel on a track without corner data: that its
+   * corners are being detected, were detected, or cannot be.
    */
-  unavailable?: boolean;
+  notice?: string;
+  /** Every notice this track can bring; the panel has room for the longest. */
+  notices?: string[];
 }
 
-/** What the panel says when the track and layout have no corner data. */
-export const LAST_CORNER_UNAVAILABLE_TEXT =
-  'Corners are not available for this track and layout';
+const NO_NOTICES: string[] = [];
 
 /**
  * The recently completed corners, newest at the top, every one measured
@@ -486,11 +603,15 @@ export const LastCornerPanel = ({
   showTime,
   showBrakeDelta,
   showApexSpeed,
+  showTotalTime = false,
+  showBrakingSpeed = false,
+  flashFaster = false,
   displayOrder: configuredDisplayOrder,
   cornerLabels,
   fontSize = LAST_CORNER_DEFAULT_FONT_SIZE,
   latestScale = 1,
-  unavailable = false,
+  notice,
+  notices = notice ? [notice] : NO_NOTICES,
 }: LastCornerPanelProps) => {
   const container = useRef<HTMLDivElement>(null);
   const requested = Math.max(1, count);
@@ -505,7 +626,9 @@ export const LastCornerPanel = ({
     normalizeLastCornerDisplayOrder(configuredDisplayOrder),
     showTime,
     showBrakeDelta,
-    showApexSpeed
+    showApexSpeed,
+    showTotalTime,
+    showBrakingSpeed
   ).join(' ');
   const columns = useMemo(
     () => columnsKey.split(' ') as LastCornerDisplayColumn[],
@@ -558,6 +681,15 @@ export const LastCornerPanel = ({
    */
   const heroOffset = heroExpired ? 1 : 0;
 
+  // Keyed on its content, like the columns above.
+  const noticesKey = notices.join('\n');
+  const noticeTexts = useMemo(
+    () => (noticesKey ? noticesKey.split('\n') : NO_NOTICES),
+    [noticesKey]
+  );
+
+  const hasNotice = !!notice;
+
   useEffect(() => {
     const el = container.current;
     if (!el || typeof ResizeObserver === 'undefined') {
@@ -579,12 +711,22 @@ export const LastCornerPanel = ({
         fontSize,
         latestFontSize
       ).heroFontSize;
-      const available = el.clientHeight;
+      // The notice keeps its place; the oldest rows give way to it.
+      const available =
+        el.clientHeight -
+        (width === null ? 0 : noticeHeightFor(noticeTexts, width, fontSize));
       const labelAt = (slot: number) => entries[slot - heroOffset]?.label;
       // At least one line always shows: a panel that has been switched on but
-      // renders nothing reads as broken rather than as short of room.
-      let fitting = 1;
+      // renders nothing reads as broken rather than as short of room. An empty
+      // row gives way to the notice, which says more than it does.
+      const noticeOnly =
+        hasNotice &&
+        entries.length === 0 &&
+        width !== null &&
+        heightOfRows(1, hero, fontSize, labelAt, labelEm) > available;
+      let fitting = noticeOnly ? 0 : 1;
       while (
+        !noticeOnly &&
         fitting < requested &&
         heightOfRows(fitting + 1, hero, fontSize, labelAt, labelEm) <= available
       ) {
@@ -605,6 +747,8 @@ export const LastCornerPanel = ({
     latestFontSize,
     heroOffset,
     labelEm,
+    noticeTexts,
+    hasNotice,
   ]);
 
   // With a single slot the hero *is* the history, so retiring it would leave
@@ -631,13 +775,19 @@ export const LastCornerPanel = ({
   // single slot keeps its hero after the hold, so it measures that corner,
   // not the empty one behind it.
   const naturalOffset = heroExpired && requested > 1 ? 1 : 0;
-  const naturalHeight = heightOfRows(
-    requested,
-    latestFontSize,
-    fontSize,
-    (slot) => entries[slot - naturalOffset]?.label,
-    labelEm
+  const noticeHeight = noticeHeightFor(
+    noticeTexts,
+    givenWidth ?? naturalWidth,
+    fontSize
   );
+  const naturalHeight =
+    heightOfRows(
+      requested,
+      latestFontSize,
+      fontSize,
+      (slot) => entries[slot - naturalOffset]?.label,
+      labelEm
+    ) + noticeHeight;
 
   return (
     <div
@@ -655,30 +805,45 @@ export const LastCornerPanel = ({
         maxHeight: '100%',
       }}
     >
-      {/* In the box the rows would have had, so the trace beside it does not
-          move between a track with corners and one without. */}
-      {unavailable ? (
-        <span
-          data-testid="last-corner-unavailable"
-          className="leading-tight text-slate-400"
-        >
-          {LAST_CORNER_UNAVAILABLE_TEXT}
-        </span>
-      ) : (
+      {
         // Keyed by slot, not by section: the same corner legitimately appears
         // twice once history spans a lap boundary, and these are fixed
-        // positions (newest first) rather than a reorderable list.
-        slots.map((entry, i) => (
-          <LastCornerRow
-            key={`slot-${i}`}
-            entry={entry}
-            speedUnit={speedUnit}
-            columns={drawnColumns}
-            labelEm={labelEm}
-            fontSize={i === 0 ? heroFontSize : fontSize}
-            hero={i === 0}
-          />
-        ))
+        // positions (newest first) rather than a reorderable list. A flashing
+        // newest row adds its corner and completion time, so the next faster
+        // corner remounts it and restarts the flash.
+        slots.map((entry, i) => {
+          const hero = i === 0;
+          const flash =
+            hero &&
+            !heroExpired &&
+            flashFaster &&
+            entry?.timeDeltaSec != null &&
+            entry.timeDeltaSec <= -FLASH_MIN_GAIN_SEC;
+          return (
+            <LastCornerRow
+              key={
+                flash
+                  ? `slot-${i}-${entry.sectionId}-${entry.completedAt ?? ''}`
+                  : `slot-${i}`
+              }
+              entry={entry}
+              speedUnit={speedUnit}
+              columns={drawnColumns}
+              labelEm={labelEm}
+              fontSize={hero ? heroFontSize : fontSize}
+              hero={hero}
+              flash={flash}
+            />
+          );
+        })
+      }
+      {notice && (
+        <p
+          data-testid="last-corner-notice"
+          className="mt-auto flex-none leading-tight text-slate-400"
+        >
+          {notice}
+        </p>
       )}
     </div>
   );

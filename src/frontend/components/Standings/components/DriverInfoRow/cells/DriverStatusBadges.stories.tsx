@@ -1,5 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { DriverStatusBadges } from './DriverStatusBadges';
+import type { ComponentProps } from 'react';
+import { useT } from '@irdashies/i18n';
+import { DriverStatusBadges as Cell } from './DriverStatusBadges';
+
+/** The cell with the texts its row gives it. */
+const DriverStatusBadges = (props: Omit<ComponentProps<typeof Cell>, 't'>) => (
+  <Cell {...props} t={useT('widgets/standings')} />
+);
 
 const meta: Meta<typeof DriverStatusBadges> = {
   component: DriverStatusBadges,

@@ -1,8 +1,16 @@
-import { memo, Profiler, useMemo, CSSProperties } from 'react';
+import {
+  memo,
+  Profiler,
+  useCallback,
+  useMemo,
+  useState,
+  CSSProperties,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type { DashboardWidget, WidgetLayout } from '@irdashies/types';
 import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import { useWidgetLayoutEditor } from './useWidgetLayoutEditor';
+import { gestureScale, type ResizeAnchor } from './resizeScale';
 import { ResizeHandles } from './ResizeHandle';
 import { EdgeDistanceLabels } from './EdgeDistanceLabels';
 import { useEdgeDistances } from './useEdgeDistances';
@@ -12,13 +20,19 @@ import { getWidgetName } from '../../constants/widgetNames';
 import { ResizeIcon, GearIcon, XIcon } from '@phosphor-icons/react';
 import { useContainerOffset, useDashboard } from '@irdashies/context';
 import { perfMetrics } from '@irdashies/utils/perfMetrics';
+import { useT } from '@irdashies/i18n';
 
 export interface WidgetContainerProps {
   widget: DashboardWidget;
   siblingLayouts?: WidgetLayout[];
   editMode: boolean;
   zIndex: number;
-  onLayoutChange: (widgetId: string, layout: WidgetLayout) => void;
+  /** scale is given when Resizing Scales Widgets changed it. */
+  onLayoutChange: (
+    widgetId: string,
+    layout: WidgetLayout,
+    scale?: number
+  ) => void;
   onDisable?: (widgetId: string) => void;
   onOpenSettings?: (widgetId: string) => void;
   children: React.ReactNode;
@@ -35,6 +49,7 @@ export const WidgetContainer = memo(
     onOpenSettings,
     children,
   }: WidgetContainerProps) => {
+    const t = useT('settings');
     const { id, layout } = widget;
     const containerOffset = useContainerOffset();
     const { containerBoundsInfo, currentDashboard } = useDashboard();
@@ -42,6 +57,9 @@ export const WidgetContainer = memo(
       currentDashboard?.generalSettings?.editMode?.pixelDistances ?? false;
     const snapToGrid =
       currentDashboard?.generalSettings?.editMode?.snapToGrid ?? false;
+    // Off unless chosen, so resizing keeps only changing a widget's area.
+    const resizeScales =
+      currentDashboard?.generalSettings?.editMode?.resizeScalesContent ?? false;
     const snapBounds =
       containerBoundsInfo?.displayBounds ?? containerBoundsInfo?.expected;
     const gridSnapOptions = useMemo(
@@ -55,6 +73,23 @@ export const WidgetContainer = memo(
       [snapToGrid, siblingLayouts, snapBounds]
     );
 
+    // The size and scale when the current move or resize started. Part-way
+    // saves update `layout` during a drag, so scaling is measured from here.
+    const [anchor, setAnchor] = useState<ResizeAnchor>({
+      layout,
+      scale: widget.scale,
+    });
+    const handleLayoutChange = useCallback(
+      (widgetId: string, next: WidgetLayout) => {
+        if (resizeScales) {
+          onLayoutChange(widgetId, next, gestureScale(anchor, next));
+        } else {
+          onLayoutChange(widgetId, next);
+        }
+      },
+      [onLayoutChange, resizeScales, anchor]
+    );
+
     const {
       displayedLayout,
       isInteracting,
@@ -65,10 +100,16 @@ export const WidgetContainer = memo(
       id,
       layout,
       enabled: editMode,
-      onLayoutChange,
+      onLayoutChange: handleLayoutChange,
       snapOptions: gridSnapOptions,
       centerX: snapBounds ? displayCenterX(snapBounds) : undefined,
     });
+
+    const [wasInteracting, setWasInteracting] = useState(isInteracting);
+    if (isInteracting !== wasInteracting) {
+      setWasInteracting(isInteracting);
+      if (isInteracting) setAnchor({ layout, scale: widget.scale });
+    }
     const edgeIndicatorFill = isInteracting ? '#38bdf8' : '#0ea5e9';
     const edgeDistances = useEdgeDistances(
       displayedLayout,
@@ -93,7 +134,7 @@ export const WidgetContainer = memo(
       pointerEvents: editMode ? 'auto' : 'none',
     };
 
-    const widgetName = getWidgetName(id);
+    const widgetName = getWidgetName(id, t);
 
     return (
       <div style={containerStyle} data-widget-id={id}>
@@ -105,7 +146,16 @@ export const WidgetContainer = memo(
                 perfMetrics.recordRaw('widgetRender', actualDuration);
             }}
           >
-            <WidgetScale scale={widget.scale}>{children}</WidgetScale>
+            <WidgetScale
+              corners={widget.corners}
+              scale={
+                resizeScales && isInteracting
+                  ? gestureScale(anchor, displayedLayout)
+                  : widget.scale
+              }
+            >
+              {children}
+            </WidgetScale>
           </Profiler>
         </div>
 
@@ -163,8 +213,10 @@ export const WidgetContainer = memo(
                     className="p-0.5 hover:bg-sky-600 rounded"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => onOpenSettings(id)}
-                    title={`Open settings for ${widgetName}`}
-                    aria-label={`Open settings for ${widgetName}`}
+                    title={t('editMode.openSettings', { widget: widgetName })}
+                    aria-label={t('editMode.openSettings', {
+                      widget: widgetName,
+                    })}
                   >
                     <GearIcon size={14} />
                   </button>
@@ -174,8 +226,10 @@ export const WidgetContainer = memo(
                     className="p-0.5 hover:bg-sky-600 rounded"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => onDisable(id)}
-                    title={`Disable ${widgetName}`}
-                    aria-label={`Disable ${widgetName}`}
+                    title={t('editMode.disableWidget', { widget: widgetName })}
+                    aria-label={t('editMode.disableWidget', {
+                      widget: widgetName,
+                    })}
                   >
                     <XIcon size={14} />
                   </button>

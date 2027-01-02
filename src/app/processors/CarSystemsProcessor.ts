@@ -141,7 +141,6 @@ export class CarSystemsProcessor implements TelemetryProcessor<CarSystemsSnapsho
         definition.signed === true || this.signedKeys.has(definition.key);
       next.push({
         key: definition.key,
-        label: definition.label,
         value,
         isOff: value === 0 && !isSigned,
         precision: definition.precision,

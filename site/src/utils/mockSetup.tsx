@@ -1,89 +1,62 @@
-import { type ReactNode, useMemo, useRef, useLayoutEffect } from 'react';
+import { type ReactNode, useState, useLayoutEffect } from 'react';
 import {
   SessionProvider,
-  StoryTelemetryProvider,
   RunningStateProvider,
-  DashboardProvider,
+  useSessionStore,
+  useTelemetryStore,
 } from '@irdashies/context';
-import { generateMockData } from '../../../src/app/bridge/iracingSdk/mock-data/generateMockData';
-import type { DashboardLayout, IrSdkSourceBridge } from '@irdashies/types';
-import { defaultDashboard } from '@irdashies/types';
-import type { TypedDashboardWidget } from '@irdashies/types';
-import {
-  createPreviewChannelRuntime,
-  type PreviewChannelRuntime,
-} from './previewChannelRuntime';
+import { createPreviewChannelRuntime } from './previewChannelRuntime';
 import { createPreviewStorage } from './previewStorage';
-import { createPreviewDashboardBridge } from '@irdashies/domain/widgetPreview/dashboardBridge';
-
-/**
- * The mock SDK source and the channel runtime built on it are page-lifetime
- * singletons rather than component state.
- *
- * Widgets read `window.channelBridge` while they mount, so the bridge has to
- * exist before any child renders — and there is exactly one preview per page,
- * which never unmounts. Keeping them at module scope means StrictMode's
- * double-invoked render and simulated remount can't produce a second SDK
- * ticker or leave widgets pointing at a disposed bridge.
- */
-let previewSource: IrSdkSourceBridge | undefined;
-let previewRuntime: PreviewChannelRuntime | undefined;
-let stopStorageSession: (() => void) | undefined;
-
-function getPreviewSource(): IrSdkSourceBridge {
-  if (!previewSource) {
-    const storage = createPreviewStorage();
-    window.fuelCalculatorBridge = storage.fuel;
-    window.lapTraceBridge = storage.lapTrace;
-    window.raceControlBridge = storage.raceControl;
-    previewSource = generateMockData();
-    stopStorageSession = previewSource.onSessionData(storage.updateSession);
-    previewRuntime = createPreviewChannelRuntime(previewSource);
-    window.channelBridge = previewRuntime.bridge;
-  }
-  return previewSource;
-}
-
-if (import.meta.hot) {
-  import.meta.hot.dispose(() => {
-    previewRuntime?.dispose();
-    stopStorageSession?.();
-    previewSource?.stop();
-  });
-}
+import type { createRaceSource } from './raceRecording';
+type PreviewSource = ReturnType<typeof createRaceSource>;
 
 interface LivePreviewProviderProps {
+  recording: PreviewSource;
   children: ReactNode;
-  widgets?: TypedDashboardWidget[];
-  onDashboardSaved?: (dashboard: DashboardLayout) => void;
 }
 
 export function LivePreviewProvider({
+  recording,
   children,
-  widgets,
-  onDashboardSaved,
 }: LivePreviewProviderProps) {
-  const bridge = useMemo(() => getPreviewSource(), []);
-  const onSavedRef = useRef(onDashboardSaved);
+  const [bridge, setBridge] = useState<PreviewSource>();
+  // Install the bridge before child widgets subscribe. Each clip owns its
+  // processors so a cut or loop cannot carry over speeds or input history.
   useLayoutEffect(() => {
-    onSavedRef.current = onDashboardSaved;
-  }, [onDashboardSaved]);
-  const dashboardBridge = useMemo(
-    () =>
-      createPreviewDashboardBridge(
-        widgets ? { ...defaultDashboard, widgets } : defaultDashboard,
-        { onSave: (value) => onSavedRef.current?.(value) }
-      ).bridge,
-    [widgets]
-  );
-
+    const source = recording;
+    const storage = createPreviewStorage();
+    window.fuelCalculatorBridge = storage.fuel;
+    const { reference } = source;
+    void storage.lapTrace.saveLapTrace(
+      reference.trackId,
+      reference.carPath,
+      'best',
+      reference
+    );
+    window.lapTraceBridge = storage.lapTrace;
+    window.raceControlBridge = storage.raceControl;
+    source.onSessionData(storage.updateSession);
+    const runtime = createPreviewChannelRuntime(source, source.initialFuel);
+    window.channelBridge = {
+      subscribe(channel, callback, rate) {
+        const release = runtime.bridge.subscribe(channel, callback, rate);
+        source.refresh();
+        return release;
+      },
+    };
+    setBridge(source);
+    return () => {
+      runtime.dispose();
+      source.stop();
+      useSessionStore.getState().resetSession();
+      useTelemetryStore.getState().resetTelemetry();
+    };
+  }, [recording]);
+  if (!bridge) return null;
   return (
-    <DashboardProvider bridge={dashboardBridge}>
-      <RunningStateProvider bridge={bridge}>
-        <SessionProvider bridge={bridge} />
-        <StoryTelemetryProvider bridge={bridge} />
-        {children}
-      </RunningStateProvider>
-    </DashboardProvider>
+    <RunningStateProvider bridge={bridge}>
+      <SessionProvider bridge={bridge} />
+      {children}
+    </RunningStateProvider>
   );
 }

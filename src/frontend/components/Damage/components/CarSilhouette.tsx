@@ -1,3 +1,4 @@
+import { useT } from '@irdashies/i18n';
 import type { DamageBodyStyle } from '../bodyStyle';
 import { BODY_FILL, SUSP_OK_ACCENT } from '../logic';
 
@@ -222,6 +223,7 @@ export const CarSilhouette = ({
   suspFill,
   labels = {},
 }: CarSilhouetteProps) => {
+  const t = useT('widgets/damage');
   const L = layoutFor(style);
   const [front, right, rear, left] = bodyStroke;
   const mid = L.midX;
@@ -304,7 +306,7 @@ export const CarSilhouette = ({
     <svg
       viewBox={`${-margin} 0 ${VIEW_WIDTH + margin * 2} ${VIEW_HEIGHT}`}
       className="h-full w-full"
-      aria-label="Car damage"
+      aria-label={t('silhouette.ariaLabel')}
     >
       <defs>
         <filter id="damageGlow" x="-40%" y="-40%" width="180%" height="180%">

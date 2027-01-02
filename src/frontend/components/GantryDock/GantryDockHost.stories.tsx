@@ -52,6 +52,8 @@ const fuelProjection: FuelProjectionSnapshot = {
     lastLapDistPct: 0.55,
     lastSessionFlags: 0,
     wasOnPitRoad: false,
+    lapStartVirtualEnergy: 0,
+    accumulatedEnergyRefill: 0,
   },
 };
 

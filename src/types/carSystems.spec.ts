@@ -40,15 +40,17 @@ describe('resolveCarSystemDefinition', () => {
     // GTP cars have no ABS to adjust; dcABS is the brake migration dial.
     const resolved = resolveCarSystemDefinition(abs, 'cadillacvseriesrgtp');
 
-    expect(resolved.label).toBe('Brake Migration');
-    expect(resolved.short).toBe('MIGR');
+    expect(resolved.labelKey).toBe('system.brakeMigration');
+    expect(resolved.shortKey).toBe('system.brakeMigration.short');
   });
 
   it('keeps ABS named ABS on a car that really has it', () => {
     // The GT3 captures publish dcABS positive with no dcBrakeMisc alongside,
     // which is the shape of a real ABS dial rather than a migration one.
     for (const carPath of ['bmwm4gt3', 'ferrari296gt3', 'porsche992rgt3']) {
-      expect(resolveCarSystemDefinition(abs, carPath).label).toBe('ABS');
+      expect(resolveCarSystemDefinition(abs, carPath).labelKey).toBe(
+        'system.abs'
+      );
     }
   });
 
@@ -57,11 +59,11 @@ describe('resolveCarSystemDefinition', () => {
     // catalogue name and neither needs an entry. The W13 is the exception.
     const valve = definitionFor('dcPeakBrakeBias');
 
-    expect(resolveCarSystemDefinition(valve, 'renaultcliocup').label).toBe(
-      'Rear Brake Valve'
+    expect(resolveCarSystemDefinition(valve, 'renaultcliocup').labelKey).toBe(
+      'system.rearBrakeValve'
     );
-    expect(resolveCarSystemDefinition(valve, 'mercedesw13').label).toBe(
-      'Brake Migration'
+    expect(resolveCarSystemDefinition(valve, 'mercedesw13').labelKey).toBe(
+      'system.brakeMigration'
     );
   });
 
@@ -91,6 +93,7 @@ describe('resolveCarSystemDefinition', () => {
     expect(resolved.precision).toBe(abs.precision);
     expect(resolved.unit).toBe(abs.unit);
     expect(resolved.chip).toBe(abs.chip);
+    expect(resolved.outline).toBe(abs.outline);
     expect(resolved.signed).toBe(abs.signed);
   });
 });
@@ -117,13 +120,16 @@ describe('CAR_SYSTEM_ADJUSTMENTS', () => {
     ]);
   });
 
-  it('gives every row its own chip colour', () => {
-    // Two columns in the same colour read as the same system at a glance,
-    // which is the one thing the chips exist to prevent.
-    const chips = CAR_SYSTEM_ADJUSTMENTS.map((d) => d.chip);
+  it.each(['chip', 'outline'] as const)(
+    'gives every row its own %s colour',
+    (style) => {
+      // Two columns in the same colour read as the same system at a glance,
+      // which is the one thing the chips exist to prevent.
+      const chips = CAR_SYSTEM_ADJUSTMENTS.map((d) => d[style]);
 
-    expect(new Set(chips).size).toBe(chips.length);
-  });
+      expect(new Set(chips).size).toBe(chips.length);
+    }
+  );
 });
 
 describe('CAR_SYSTEM_LABEL_OVERRIDES', () => {

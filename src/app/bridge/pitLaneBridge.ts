@@ -9,9 +9,19 @@ import {
   isPitLaneDataEditing,
   resumePitLaneDataLearning,
 } from '../storage/pitLaneData';
-import type { PitLaneBridge, Session } from '@irdashies/types';
+import { getCommunityPitMarkers } from '../storage/pitTimingCatalogue';
+import { PitLaneProcessor } from '../processors/PitLaneProcessor';
+import logger from '../logger';
+import type {
+  PitLaneBridge,
+  SavedPitLaneData,
+  Session,
+  Telemetry,
+} from '@irdashies/types';
 import type { OverlayManager } from '../overlayManager';
 import type { ChannelBus } from './channelBus';
+import { mainText } from '../i18n/mainLanguage';
+import { DEMO_PIT_LANE, DEMO_TRACK_ID } from '../demo/demoPitLane';
 
 const isTrackId = (value: unknown): value is string =>
   typeof value === 'string' && /^[1-9]\d{0,9}$/.test(value);
@@ -33,15 +43,31 @@ const isUpdate = (
           pct <= 1))
   );
 
+export type MainPitLaneBridge = PitLaneBridge & {
+  refreshCalibrations(): Promise<void>;
+  refreshCommunity(trackId: string): Promise<void>;
+  onSession(session: Session): void;
+  onFrame(frame: Telemetry): void;
+  resetLearning(): void;
+  drain(): Promise<void>;
+};
+
 /** One instance is shared by IPC and browser clients, including reset revisions. */
 export const createPitLaneBridge = (
   overlayManager: Pick<
     OverlayManager,
     'getLatestSessionData' | 'getRunningState'
   >,
-  channelBus: ChannelBus
-): PitLaneBridge => {
+  channelBus: ChannelBus,
+  isDemoMode: () => boolean = () => false
+): MainPitLaneBridge => {
   const sourceId = randomUUID();
+  const learner = new PitLaneProcessor();
+  let generation = 0;
+  const resetLearning = () => {
+    generation++;
+    learner.reset();
+  };
   const revisions = new Map<string, number>();
   const registerTrack = (trackId: string): void => {
     if (!revisions.has(trackId)) {
@@ -60,6 +86,29 @@ export const createPitLaneBridge = (
     pending = next;
     return next;
   };
+  const calibrationFor = async (trackId: string) =>
+    isDemoMode()
+      ? trackId === DEMO_TRACK_ID
+        ? { ...DEMO_PIT_LANE }
+        : null
+      : getPitLaneDataForTrack(trackId);
+  const communityFor = (id: string) =>
+    isDemoMode() ? undefined : getCommunityPitMarkers(id);
+  const publishReset = (
+    trackId: string,
+    data: Awaited<ReturnType<typeof calibrationFor>>
+  ) => {
+    registerTrack(trackId);
+    const revision = (revisions.get(trackId) ?? 0) + 1;
+    revisions.set(trackId, revision);
+    channelBus.publish('pit-lane.reset', {
+      trackId,
+      sourceId,
+      revision,
+      data,
+      community: communityFor(trackId),
+    });
+  };
   const currentTrack = () => {
     if (!overlayManager.getRunningState()) return null;
     const session = overlayManager.getLatestSessionData() as
@@ -70,11 +119,66 @@ export const createPitLaneBridge = (
     return {
       trackId,
       trackName:
-        weekend?.TrackDisplayName || weekend?.TrackName || `Track ${trackId}`,
+        weekend?.TrackDisplayName ||
+        weekend?.TrackName ||
+        mainText()('pitLane.track', { id: trackId }),
     };
   };
 
   return {
+    resetLearning,
+    onSession: (session) => learner.init(session),
+    onFrame(frame) {
+      const trackId = learner.trackId;
+      if (!isTrackId(trackId) || isDemoMode() || isPitLaneDataEditing()) return;
+      const update = learner.onFrame(frame);
+      if (!update) return;
+      const observed = generation;
+      void serialize(async () => {
+        if (
+          generation !== observed ||
+          learner.trackId !== trackId ||
+          isDemoMode() ||
+          isPitLaneDataEditing()
+        )
+          return;
+        const saved = await getPitLaneDataForTrack(trackId);
+        const changes: Partial<SavedPitLaneData> = {};
+        if (update.pitEntryPct != null && saved?.pitEntrySource !== 'manual') {
+          changes.pitEntryPct = update.pitEntryPct;
+          changes.pitEntrySource = 'confirmed';
+        }
+        if (update.pitExitPct != null && saved?.pitExitSource !== 'manual') {
+          changes.pitExitPct = update.pitExitPct;
+          changes.pitExitSource = 'confirmed';
+        }
+        if (
+          update.pitRoadEntryPct != null &&
+          saved?.pitRoadEntrySource !== 'manual'
+        ) {
+          changes.pitRoadEntryPct = update.pitRoadEntryPct;
+          changes.pitRoadEntrySource = 'confirmed';
+        }
+        if (
+          update.pitRoadExitPct != null &&
+          saved?.pitRoadExitSource !== 'manual'
+        ) {
+          changes.pitRoadExitPct = update.pitRoadExitPct;
+          changes.pitRoadExitSource = 'confirmed';
+        }
+        if (!Object.keys(changes).length) return;
+        if (await updatePitLaneDataForTrack(trackId, changes)) {
+          publishReset(trackId, await calibrationFor(trackId));
+        }
+      }).catch((error) =>
+        logger.error('Failed to save confirmed pit positions', error)
+      );
+    },
+    async drain() {
+      // The caller of each operation handles its error. Still flush earlier
+      // successful saves when the last operation (e.g. a reload) failed.
+      await pending.catch(() => undefined);
+    },
     async getPitLaneData(trackId) {
       if (!isTrackId(trackId)) throw new TypeError('Invalid pit lane track ID');
       return serialize(async () => {
@@ -83,7 +187,8 @@ export const createPitLaneBridge = (
           trackId,
           sourceId,
           revision: revisions.get(trackId) ?? 0,
-          data: await getPitLaneDataForTrack(trackId),
+          data: await calibrationFor(trackId),
+          community: communityFor(trackId),
         };
       });
     },
@@ -104,22 +209,31 @@ export const createPitLaneBridge = (
           revision !== (revisions.get(trackId) ?? 0)
         )
           return false;
+        if (isDemoMode()) return true;
         return updatePitLaneDataForTrack(trackId, data);
       });
     },
     async getCurrentTrackPitLaneInfo() {
       const track = currentTrack();
       if (!track) return null;
-      const data = await serialize(() => getPitLaneDataForTrack(track.trackId));
+      const data = await serialize(() => calibrationFor(track.trackId));
       return {
         ...track,
-        hasCalibration: data?.pitEntryPct != null || data?.pitExitPct != null,
+        hasCalibration:
+          data?.pitEntryPct != null ||
+          data?.pitExitPct != null ||
+          data?.pitRoadEntryPct != null ||
+          data?.pitRoadExitPct != null,
         learningPaused: isPitLaneDataEditing(),
       };
     },
     async resetPitLaneData(trackId) {
       if (!isTrackId(trackId)) throw new TypeError('Invalid pit lane track ID');
       await serialize(async () => {
+        if (isDemoMode())
+          throw new Error(
+            'Turn off Demo Mode to reset a pit lane calibration.'
+          );
         if (isPitLaneDataEditing())
           throw new Error(
             'Reload the calibration file before resetting while editing.'
@@ -127,14 +241,8 @@ export const createPitLaneBridge = (
         if (currentTrack()?.trackId !== trackId)
           throw new Error('The current track changed. Refresh and try again.');
         await clearPitLaneDataForTrack(trackId);
-        const revision = (revisions.get(trackId) ?? 0) + 1;
-        revisions.set(trackId, revision);
-        channelBus.publish('pit-lane.reset', {
-          trackId,
-          sourceId,
-          revision,
-          data: null,
-        });
+        resetLearning();
+        publishReset(trackId, null);
       });
     },
     async openPitLaneDataFile() {
@@ -142,6 +250,7 @@ export const createPitLaneBridge = (
         const wasEditing = isPitLaneDataEditing();
         try {
           const filePath = await preparePitLaneDataFile();
+          resetLearning();
           const error = await shell.openPath(filePath);
           if (error)
             throw new Error(
@@ -162,23 +271,35 @@ export const createPitLaneBridge = (
             data,
           ])
         );
-        // Even an unchanged file must replace values learned only in renderer
-        // memory while saves were paused, and reject late pre-editor saves.
+        resetLearning();
+        // Invalidate late pre-editor saves, even for unchanged tracks.
         if (wasEditing)
           for (const trackId of revisions.keys()) {
             if (!changes.has(trackId))
               changes.set(trackId, await getPitLaneDataForTrack(trackId));
           }
         for (const [trackId, data] of changes) {
-          registerTrack(trackId);
-          const revision = (revisions.get(trackId) ?? 0) + 1;
-          revisions.set(trackId, revision);
-          channelBus.publish('pit-lane.reset', {
+          publishReset(
             trackId,
-            sourceId,
-            revision,
-            data,
-          });
+            isDemoMode() ? await calibrationFor(trackId) : data
+          );
+        }
+      });
+    },
+    async refreshCommunity(trackId) {
+      if (!revisions.has(trackId) || isDemoMode()) return;
+      await serialize(async () => {
+        publishReset(trackId, await calibrationFor(trackId));
+      });
+    },
+    async refreshCalibrations() {
+      resetLearning();
+      for (const [trackId, revision] of revisions) {
+        revisions.set(trackId, revision + 1);
+      }
+      await serialize(async () => {
+        for (const trackId of [...revisions.keys()]) {
+          publishReset(trackId, await calibrationFor(trackId));
         }
       });
     },
@@ -187,9 +308,10 @@ export const createPitLaneBridge = (
 
 export const setupPitLaneBridge = (
   overlayManager: Parameters<typeof createPitLaneBridge>[0],
-  channelBus: ChannelBus
-): PitLaneBridge => {
-  const bridge = createPitLaneBridge(overlayManager, channelBus);
+  channelBus: ChannelBus,
+  isDemoMode?: () => boolean
+): MainPitLaneBridge => {
+  const bridge = createPitLaneBridge(overlayManager, channelBus, isDemoMode);
   ipcMain.handle('pitLane:getData', (_, trackId) =>
     bridge.getPitLaneData(trackId)
   );

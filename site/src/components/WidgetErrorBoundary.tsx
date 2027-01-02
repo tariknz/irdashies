@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react';
 import logger from '@irdashies/utils/logger';
+import { useSiteT } from '../i18n/siteLanguage';
 
 interface Props {
   children: ReactNode;
@@ -22,6 +23,12 @@ interface Props {
 interface State {
   hasError: boolean;
 }
+
+const Unavailable = ({ widget }: { widget: string }) => (
+  <p className="text-xs text-slate-500 uppercase tracking-wide font-bold">
+    {useSiteT()('widgets.unavailable', { widget })}
+  </p>
+);
 
 export class WidgetErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false };
@@ -50,9 +57,7 @@ export class WidgetErrorBoundary extends Component<Props, State> {
       if (this.props.fallback !== undefined) return this.props.fallback;
       return (
         <div className="flex items-center justify-center h-full bg-slate-900/60 rounded-sm border border-slate-800/50 p-4">
-          <p className="text-xs text-slate-500 uppercase tracking-wide font-bold">
-            {this.props.widgetName} preview unavailable
-          </p>
+          <Unavailable widget={this.props.widgetName} />
         </div>
       );
     }

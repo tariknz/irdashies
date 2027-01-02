@@ -6,7 +6,6 @@ import type {
   KeybindingsMap,
   KeybindingRegistrationErrors,
 } from '@irdashies/types';
-import { KEYBINDING_MESSAGES } from '@irdashies/types';
 import {
   isGamepadBinding,
   isWidgetToggleActionId,
@@ -64,6 +63,16 @@ export class KeybindingManager {
     this.actionHandlers.set('radar-flip-pole-side', () => {
       void this.flipRadarPoleSide();
     });
+
+    this.actionHandlers.set('gantry-back-to-program', () => {
+      this.gantryBackToProgramHandler?.();
+    });
+  }
+
+  private gantryBackToProgramHandler: (() => void) | undefined;
+
+  setGantryBackToProgramHandler(handler: () => void): void {
+    this.gantryBackToProgramHandler = handler;
   }
 
   // ponytail: dynamic import keeps storage/dashboards out of the constructor's
@@ -205,10 +214,9 @@ export class KeybindingManager {
       if (isGamepadBinding(entry.accelerator)) continue;
 
       const id = actionId as KeybindingActionId;
-      const owner = findKeybindingConflict(owners, id, entry.accelerator);
-      if (owner !== undefined) {
-        errors[id] =
-          `Shortcut already bound to "${owner}" in irDashies. Choose another combination.`;
+      const usedBy = findKeybindingConflict(owners, id, entry.accelerator);
+      if (usedBy) {
+        errors[id] = { reason: 'duplicate', usedBy };
         continue;
       }
       owners[id] = entry;
@@ -219,16 +227,16 @@ export class KeybindingManager {
           globalShortcut.isRegistered(entry.accelerator) ||
           globalShortcut.register(entry.accelerator, handler);
         if (!registered) {
-          errors[id] = KEYBINDING_MESSAGES.unavailable;
+          errors[id] = { reason: 'unavailable' };
           // Normal OS refusal is recoverable; warn/error also reach analytics.
           logger.info(`Shortcut unavailable for action "${actionId}"`);
         }
       } catch (error) {
         if (KeybindingManager.isAcceleratorSyntaxError(error)) {
-          errors[id] = KEYBINDING_MESSAGES.invalid;
+          errors[id] = { reason: 'invalid' };
           logger.info(`Invalid keyboard shortcut for action "${actionId}"`);
         } else {
-          errors[id] = KEYBINDING_MESSAGES.error;
+          errors[id] = { reason: 'error' };
           logger.error(
             `Error registering shortcut for action "${actionId}":`,
             error

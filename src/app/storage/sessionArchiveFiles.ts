@@ -1,8 +1,15 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
+import { isArchivableSubSessionId } from '../eventHistory';
 import logger from '../logger';
+import { serializeRebuild } from './rebuildArchive';
 import { writeFileAtomically } from './atomicFile';
 import { createDebouncedWrite } from './debouncedAtomicWriter';
+
+// Preserve older named archives, but never read, overwrite or prune the
+// shared offline archive. Temporary event keys cannot be file names.
+export const isArchiveFileId = (id: string): boolean =>
+  isArchivableSubSessionId(id) || /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(id);
 
 export function createArchiveWriter(
   filePath: string,
@@ -44,7 +51,10 @@ export async function listArchiveFiles(
   }
 
   const candidates = entries.filter(
-    (name) => name.startsWith(prefix) && name.endsWith('.json')
+    (name) =>
+      name.startsWith(prefix) &&
+      name.endsWith('.json') &&
+      isArchiveFileId(name.slice(prefix.length, -5))
   );
   const stats = await Promise.all(
     candidates.map(async (name) => {
@@ -68,28 +78,32 @@ export async function removeArchiveFile<T extends { writer: ArchiveWriter }>(
   caches: Map<string, T>,
   removals: Map<string, Promise<void>>
 ): Promise<void> {
-  const pending = removals.get(filePath);
-  if (pending) return pending;
+  // Rebuilds use atomic writes outside the debounced writer. Order deletion
+  // behind those writes before pausing the writer and evicting its cache.
+  return serializeRebuild(filePath, async () => {
+    const pending = removals.get(filePath);
+    if (pending) return pending;
 
-  const entry = caches.get(filePath);
-  const removal = (async () => {
-    await entry?.writer.pause();
-    try {
-      await fsp.unlink(filePath);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-        entry?.writer.resume();
-        throw err;
+    const entry = caches.get(filePath);
+    const removal = (async () => {
+      await entry?.writer.pause();
+      try {
+        await fsp.unlink(filePath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+          entry?.writer.resume();
+          throw err;
+        }
       }
+      if (caches.get(filePath) === entry) caches.delete(filePath);
+    })();
+    removals.set(filePath, removal);
+    try {
+      await removal;
+    } finally {
+      if (removals.get(filePath) === removal) removals.delete(filePath);
     }
-    if (caches.get(filePath) === entry) caches.delete(filePath);
-  })();
-  removals.set(filePath, removal);
-  try {
-    await removal;
-  } finally {
-    if (removals.get(filePath) === removal) removals.delete(filePath);
-  }
+  });
 }
 
 export async function pruneArchiveFile<T extends { writer: ArchiveWriter }>(

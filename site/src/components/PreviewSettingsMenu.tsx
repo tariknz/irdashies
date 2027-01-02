@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { SettingsMenu } from '@irdashies/frontend/components/Settings/SettingsMenu';
 import { ReleaseNotesStatusProvider } from '@irdashies/frontend/components/Settings/ReleaseNotes/ReleaseNotesStatusContext';
 import { settingsPageKind } from '@irdashies/frontend/components/Settings/settingsPageKind';
-import { EXCLUDED_WIDGETS } from '../utils/previewWidgets';
+import { EXCLUDED_RACE_WIDGETS } from '../utils/previewWidgets';
 
 export function PreviewSettingsMenu() {
   const { pathname } = useLocation();
@@ -17,7 +17,7 @@ export function PreviewSettingsMenu() {
     <ReleaseNotesStatusProvider>
       <SettingsMenu
         previewMode
-        excludedWidgetTypes={EXCLUDED_WIDGETS}
+        excludedWidgetTypes={EXCLUDED_RACE_WIDGETS}
         returnTo={lastOverlay.current}
       />
     </ReleaseNotesStatusProvider>

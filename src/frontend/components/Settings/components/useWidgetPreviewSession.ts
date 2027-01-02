@@ -5,13 +5,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useDashboard } from '@irdashies/context';
+import { useActiveSimulator, useDashboard } from '@irdashies/context';
 import type {
   ChannelName,
   DashboardLayout,
   WidgetPreviewMessage,
   WidgetPreviewStatus,
 } from '@irdashies/types';
+import { widgetPreviewDemoFor } from '@irdashies/types';
 import { parsePreviewRequest } from '@irdashies/domain/widgetPreview/protocol';
 import { resolvePreviewWidget } from '@irdashies/domain/widgetPreview/presentation';
 import logger from '@irdashies/utils/logger';
@@ -30,6 +31,7 @@ export function useWidgetPreviewSession(
   dashboard: DashboardLayout | null | undefined
 ) {
   const { bridge: dashboardBridge } = useDashboard();
+  const simulator = useActiveSimulator();
   const bridge = window.widgetPreviewBridge;
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   const [userPaused, setUserPaused] = useState(false);
@@ -44,16 +46,17 @@ export function useWidgetPreviewSession(
   const [playInCar, setPlayInCar] = useState(false);
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  /** The translation key of what went wrong; empty while nothing did. */
   const [error, setError] = useState('');
   const heldInCar = !!status?.driving && !playInCar;
   const playing = !userPaused && visible && !status?.windowHidden && !heldInCar;
   // Not before main has said whether the preview is held: a demo started
   // only to be stopped a moment later would be work for nothing.
   const renderFrame = playing && status !== null && !!bridge && !error;
-  const latest = useRef({ widgetId, dashboard, dashboardBridge });
+  const latest = useRef({ widgetId, dashboard, dashboardBridge, simulator });
   useLayoutEffect(() => {
-    latest.current = { widgetId, dashboard, dashboardBridge };
-  }, [widgetId, dashboard, dashboardBridge]);
+    latest.current = { widgetId, dashboard, dashboardBridge, simulator };
+  }, [widgetId, dashboard, dashboardBridge, simulator]);
   const ref = useCallback((element: HTMLIFrameElement | null) => {
     setLoaded(false);
     setReady(false);
@@ -115,10 +118,7 @@ export function useWidgetPreviewSession(
     };
     const startTimeout = () => {
       clearTimeout(timeout);
-      timeout = setTimeout(
-        () => fail('The preview could not load. Try again.'),
-        15000
-      );
+      timeout = setTimeout(() => fail('preview.loadError'), 15000);
     };
     const receive = (event: MessageEvent<unknown>) => {
       if (event.source !== frame.contentWindow) return;
@@ -131,8 +131,14 @@ export function useWidgetPreviewSession(
         setReady(false);
         stopSubscriptions();
         startTimeout();
+        const previewed =
+          latest.current.dashboard &&
+          resolvePreviewWidget(
+            latest.current.dashboard,
+            latest.current.widgetId
+          );
         void bridge
-          .connect()
+          .connect(widgetPreviewDemoFor(previewed?.type))
           .then((session) => {
             if (disposed || !latest.current.dashboard) return;
             connected = true;
@@ -141,6 +147,7 @@ export function useWidgetPreviewSession(
             const config = {
               widgetId: latest.current.widgetId,
               dashboard: latest.current.dashboard,
+              simulator: latest.current.simulator,
             };
             send({ type: 'preview:init', session, config });
             const selected = resolvePreviewWidget(
@@ -170,7 +177,7 @@ export function useWidgetPreviewSession(
           .catch((reason: unknown) => {
             if (disposed) return;
             logger.error('Could not start widget preview', reason);
-            fail('The demo could not start. Try again.');
+            fail('preview.startError');
           });
       } else if (request.type === 'preview:asset') {
         if (!connected) return;
@@ -182,15 +189,27 @@ export function useWidgetPreviewSession(
           )?.config;
         const playerIcon = config?.playerIcon as
           { fileName?: unknown } | undefined;
-        const expected =
-          request.kind === 'garageCover'
-            ? config?.imageFilename
-            : playerIcon?.fileName;
+        const steer = config?.steer as
+          | { config?: { style?: unknown; customImageFilename?: unknown } }
+          | undefined;
         const assets = latest.current.dashboardBridge;
-        const read =
-          request.kind === 'garageCover'
-            ? assets?.getGarageCoverImageAsDataUrl
-            : assets?.getPlayerIconImageAsDataUrl;
+        const sources = {
+          garageCover: [
+            config?.imageFilename,
+            assets?.getGarageCoverImageAsDataUrl,
+          ],
+          playerIcon: [
+            playerIcon?.fileName,
+            assets?.getPlayerIconImageAsDataUrl,
+          ],
+          steeringWheel: [
+            steer?.config?.style === 'custom'
+              ? steer.config.customImageFilename
+              : undefined,
+            assets?.getWheelImageAsDataUrl,
+          ],
+        } as const;
+        const [expected, read] = sources[request.kind];
         void (
           expected === request.filename && read
             ? read(request.filename)
@@ -237,10 +256,10 @@ export function useWidgetPreviewSession(
     if (!ready || !dashboard) return;
     const message: WidgetPreviewMessage = {
       type: 'preview:config',
-      config: { widgetId, dashboard },
+      config: { widgetId, dashboard, simulator },
     };
     frame?.contentWindow?.postMessage(message, '*');
-  }, [dashboard, widgetId, ready, frame]);
+  }, [dashboard, widgetId, simulator, ready, frame]);
 
   return {
     ref,

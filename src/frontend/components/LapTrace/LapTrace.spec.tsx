@@ -1,9 +1,10 @@
-import { Profiler } from 'react';
+import { Profiler, type ReactNode } from 'react';
 import { act, render, screen, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type {
   ChannelBridge,
   LapTraceSampleSnapshot,
+  LapTraceView,
   LayoutNode,
   Session,
   TrackStateSnapshot,
@@ -13,17 +14,28 @@ import { hydrateLapTrace } from '@irdashies/utils/lapTrace/hydrateLapTrace';
 import { lapTraceTreeFromLegacy } from '@irdashies/types';
 import { LapTrace } from './LapTrace';
 import { makeSyntheticLapTrace } from './fixtures/syntheticLap';
+import { stadiumMap } from '../../domain/track/stadiumMapFixture';
+import {
+  demoValuesOf,
+  WidgetDemoValuesProvider,
+} from '@irdashies/frontend/widgetDemo/demoable';
+import lapTraceDemo from './widgetDemo';
 
 vi.mock('@irdashies/utils/logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-const dashboard = vi.hoisted(() => ({ isDemoMode: false }));
-
-vi.mock('@irdashies/context', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@irdashies/context')>()),
-  useDashboard: () => ({ isDemoMode: dashboard.isDemoMode }),
-}));
+const DemoHost = ({
+  demo,
+  children,
+}: {
+  demo: boolean;
+  children: ReactNode;
+}) => (
+  <WidgetDemoValuesProvider values={demo ? demoValuesOf(lapTraceDemo) : null}>
+    {children}
+  </WidgetDemoValuesProvider>
+);
 
 // The widget reads its config from the dashboard context; these tests drive it
 // through props instead, which take precedence over the stored settings.
@@ -107,6 +119,8 @@ const seedLap = async (
       lapCompleted: 0,
       incidentCount: 0,
       simLapInvalidated: false,
+      offTrack: false,
+      trackLimitsPoints: 0,
       ...frame,
       version: ++version,
     });
@@ -146,7 +160,6 @@ describe('LapTrace', () => {
   });
 
   afterEach(() => {
-    dashboard.isDemoMode = false;
     cleanup();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     delete (window as any).channelBridge;
@@ -155,12 +168,18 @@ describe('LapTrace', () => {
   });
 
   it('clears the demo reference lap when Demo Mode ends', () => {
-    dashboard.isDemoMode = true;
-    const { rerender } = render(<LapTrace {...baseProps} />);
+    const { rerender } = render(
+      <DemoHost demo>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
     expect(useLapTraceStore.getState().referenceLap).not.toBeNull();
 
-    dashboard.isDemoMode = false;
-    rerender(<LapTrace {...baseProps} />);
+    rerender(
+      <DemoHost demo={false}>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
 
     expect(useLapTraceStore.getState().referenceLap).toBeNull();
   });
@@ -172,16 +191,22 @@ describe('LapTrace', () => {
       carPath: 'porsche992cup',
       trackLengthM: 0,
     });
-    dashboard.isDemoMode = true;
-    const { rerender } = render(<LapTrace {...baseProps} />);
+    const { rerender } = render(
+      <DemoHost demo>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
     expect(useLapTraceStore.getState()).toMatchObject({
       trackId: 12,
       trackConfigName: 'Grand Prix',
       carPath: 'porsche992cup',
     });
 
-    dashboard.isDemoMode = false;
-    rerender(<LapTrace {...baseProps} />);
+    rerender(
+      <DemoHost demo={false}>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
 
     expect(useLapTraceStore.getState()).toMatchObject({
       trackId: 12,
@@ -196,11 +221,17 @@ describe('LapTrace', () => {
   it('leaves a stored reference lap in place when Demo Mode ends', () => {
     seedReference();
     const stored = useLapTraceStore.getState().referenceLap;
-    dashboard.isDemoMode = true;
-    const { rerender } = render(<LapTrace {...baseProps} />);
+    const { rerender } = render(
+      <DemoHost demo>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
 
-    dashboard.isDemoMode = false;
-    rerender(<LapTrace {...baseProps} />);
+    rerender(
+      <DemoHost demo={false}>
+        <LapTrace {...baseProps} />
+      </DemoHost>
+    );
 
     expect(useLapTraceStore.getState().referenceLap).toBe(stored);
   });
@@ -212,6 +243,137 @@ describe('LapTrace', () => {
 
     expect(container.querySelector('svg')).toBeTruthy();
     expect(screen.getByTestId('gear-labels')).toBeTruthy();
+  });
+
+  it('marks a Garage 61 reference with its logo after the lap time', () => {
+    const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+    useLapTraceStore.setState({
+      trackLengthM: record.trackLengthM,
+      referenceLap: hydrateLapTrace({
+        ...record,
+        source: { kind: 'garage61', label: 'Garage 61', importedAt: 0 },
+      }),
+      referenceError: null,
+    });
+
+    const { unmount } = render(<LapTrace {...baseProps} />);
+    const logo = screen.getByTestId('garage61-logo');
+    expect(logo.previousElementSibling?.textContent).toMatch(/\d:\d{2}\.\d/);
+    unmount();
+
+    seedReference();
+    render(<LapTrace {...baseProps} />);
+    expect(screen.queryByTestId('garage61-logo')).toBeNull();
+  });
+
+  it('says why the best lap is shown for an optimal lap that cannot be yet', () => {
+    seedReference();
+    useSessionStore.setState({
+      session: {
+        WeekendInfo: { TrackName: 'no such track layout' },
+      } as Session,
+    });
+
+    const { unmount } = render(
+      <LapTrace {...baseProps} referenceSource="optimal" />
+    );
+    const note = () => screen.queryByTestId('optimal-unavailable')?.textContent;
+    expect(note()).toBe("Detecting this track's corners: showing My best lap");
+
+    act(() => useLapTraceStore.setState({ detectionLaps: 3 }));
+    expect(note()).toBe('No corner data for this track: showing My best lap');
+
+    act(() =>
+      useLapTraceStore.setState({
+        detectedCorners: [{ brakeM: 900, slowestM: 1000, laps: 3 }],
+      })
+    );
+    expect(note()).toBe('Optimal lap not complete yet: showing My best lap');
+
+    act(() => useLapTraceStore.setState({ optimalComplete: true }));
+    expect(note()).toBeUndefined();
+    unmount();
+    useLapTraceStore.setState({ optimalComplete: false });
+
+    render(<LapTrace {...baseProps} referenceSource="best" />);
+    expect(screen.queryByTestId('optimal-unavailable')).toBeNull();
+  });
+
+  it('says nothing about corner data where the track has corners', () => {
+    seedReference();
+    useSessionStore.setState({
+      session: { WeekendInfo: { TrackName: 'lagunaseca' } } as Session,
+    });
+    render(<LapTrace {...baseProps} referenceSource="optimal" />);
+    expect(screen.queryByTestId('optimal-unavailable')).toBeNull();
+  });
+
+  it('names the driver of a session best and announces a new one', () => {
+    const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+    useLapTraceStore.setState({
+      trackLengthM: record.trackLengthM,
+      referenceLap: hydrateLapTrace({
+        ...record,
+        source: {
+          kind: 'session',
+          label: 'Session Best',
+          importedAt: 0,
+          driver: 'Alice Martin',
+        },
+      }),
+      referenceError: null,
+      sessionBestNotice: {
+        driverName: 'Alice Martin',
+        lapTimeSec: record.lapTimeSec,
+        serial: 1,
+      },
+    });
+
+    render(<LapTrace {...baseProps} />);
+
+    expect(screen.getByText('Session Best · Alice Martin')).toBeTruthy();
+    expect(
+      screen.getByText('New best lap captured by Alice Martin')
+    ).toBeTruthy();
+
+    act(() => useLapTraceStore.setState({ sessionBestNotice: null }));
+    expect(screen.queryByText(/New best lap captured/)).toBeNull();
+  });
+
+  it('shows a waiting session best until it is applied', () => {
+    const record = makeSyntheticLapTrace({ trackLengthM: TRACK_LENGTH_M });
+    const session = (lapTimeSec: number) =>
+      hydrateLapTrace({
+        ...record,
+        lapTimeSec,
+        source: {
+          kind: 'session',
+          label: 'Session Best',
+          importedAt: 0,
+          driver: 'Alice Martin',
+        },
+      });
+    const pending = session(81.604);
+    useLapTraceStore.setState({
+      trackLengthM: record.trackLengthM,
+      referenceLap: session(83.722),
+      pendingReference: pending,
+      referenceError: null,
+    });
+
+    render(<LapTrace {...baseProps} />);
+
+    expect(
+      screen.getByText('New session best: 1:21.604 (waiting for next lap)')
+    ).toBeTruthy();
+
+    act(() =>
+      useLapTraceStore.setState({
+        referenceLap: pending,
+        pendingReference: null,
+      })
+    );
+    expect(screen.queryByText(/waiting for next lap/)).toBeNull();
   });
 
   it('prompts for a clean lap before a reference exists', () => {
@@ -274,11 +436,11 @@ describe('LapTrace', () => {
 
   it('keeps a failed reference load ahead of a scruffy lap', async () => {
     await seedLap([{ lapDistPct: 0, onPitRoad: true }]);
-    useLapTraceStore.setState({ referenceError: 'No lap imported' });
+    useLapTraceStore.setState({ referenceError: 'reference.loadFailed' });
 
     render(<LapTrace {...baseProps} />);
 
-    expect(screen.getByText('No lap imported')).toBeTruthy();
+    expect(screen.getByText('Could not load lap')).toBeTruthy();
     expect(screen.queryByText(/Out-lap/i)).toBeNull();
   });
 
@@ -302,6 +464,8 @@ describe('LapTrace', () => {
           lapCompleted: 0,
           incidentCount: 0,
           simLapInvalidated: false,
+          offTrack: false,
+          trackLimitsPoints: 0,
           version: 1000 + i,
         });
       }
@@ -487,7 +651,7 @@ describe('LapTrace', () => {
     const split = (
       direction: 'row' | 'col',
       children: LayoutNode[]
-    ): LayoutNode => ({
+    ): Extract<LayoutNode, { type: 'split' }> => ({
       id: `split-${direction}-${children.map((c) => c.id).join('-')}`,
       type: 'split',
       direction,
@@ -519,20 +683,59 @@ describe('LapTrace', () => {
       expect(document.querySelector('svg')).toBeTruthy();
     });
 
-    it('says the corners are not available when the track and layout have none', () => {
+    it('says how far corner detection is on a track without corner data', () => {
       const withTrack = (TrackName: string) =>
         useSessionStore.setState({
           session: { WeekendInfo: { TrackName } } as Session,
         });
-      const message = () => screen.queryByTestId('last-corner-unavailable');
+      const message = () => screen.queryByTestId('last-corner-notice');
       const tree = split('row', [box('corners'), box('plot')]);
 
-      // A track the bundled data does not know: said even before the first
-      // corner is driven, since no lap will ever bring the corners.
+      // A track the bundled data does not know: its corners are looked for in
+      // the driver's braking, and the panel says how that is going.
       seedReference();
       withTrack('no such track layout');
       const { unmount } = render(<LapTrace {...baseProps} layoutTree={tree} />);
-      expect(message()).toBeTruthy();
+      act(() => useLapTraceStore.setState({ detectionLaps: 1 }));
+      expect(message()?.textContent).toBe(
+        'No corner data for this track. Detecting corners from your braking: 1 of 3 clean laps'
+      );
+      // An imported lap has corners of its own, until the driver's are known.
+      const own = useLapTraceStore.getState().referenceLap as LapTraceView;
+      const imported = {
+        ...own,
+        source: { ...own.source, kind: 'garage61' as const },
+      };
+      act(() => useLapTraceStore.setState({ referenceLap: imported }));
+      expect(message()?.textContent).toBe(
+        'No corner data for this track. Corners detected from the imported lap.'
+      );
+      act(() => useLapTraceStore.setState({ referenceLap: own }));
+      // Three clean laps without braking: there is nothing to detect.
+      act(() => useLapTraceStore.setState({ detectionLaps: 3 }));
+      expect(message()?.textContent).toBe(
+        'Corners are not available for this track and layout'
+      );
+      act(() =>
+        useLapTraceStore.setState({
+          detectedCorners: [{ brakeM: 900, slowestM: 1000, laps: 3 }],
+        })
+      );
+      expect(message()?.textContent).toBe(
+        'No corner data for this track. Corners detected from your braking.'
+      );
+      // The track's map comes first, whatever the braking showed.
+      act(() =>
+        useSessionStore.setState({
+          session: {
+            WeekendInfo: { TrackName: 'no such track layout', TrackID: 900001 },
+            LmuTrackMap: stadiumMap(4000),
+          } as Session,
+        })
+      );
+      expect(message()?.textContent).toBe(
+        'No corner data for this track. Corners taken from the track map.'
+      );
       unmount();
 
       // A known track and layout: the rows, no message.
@@ -596,6 +799,134 @@ describe('LapTrace', () => {
       const strip = screen.getByTestId('brake-cue-bars');
       expect(strip.dataset.side).toBe('top');
       expect(strip.className).toContain('w-full');
+    });
+
+    it('runs the strip across above or below the panel when the layout has no trace', () => {
+      seedReference();
+
+      const { unmount } = render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('col', [box('corners'), box('brakeCue')])}
+        />
+      );
+      expect(screen.getByTestId('brake-cue-bars').dataset.side).toBe('bottom');
+      unmount();
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('row', [box('corners'), box('brakeCue')])}
+        />
+      );
+      expect(screen.getByTestId('brake-cue-bars').dataset.side).toBe('right');
+    });
+
+    it('runs a strip alone as bars, or as a line when forced', () => {
+      seedReference();
+      const alone = split('col', [box('brakeCue')]);
+
+      const { unmount } = render(
+        <LapTrace {...baseProps} layoutTree={alone} />
+      );
+      expect(screen.getByTestId('brake-cue-bars').dataset.side).toBe('right');
+      unmount();
+
+      render(<LapTrace {...baseProps} layoutTree={alone} brakeCueForceLine />);
+      const strip = screen.getByTestId('brake-cue-bars');
+      expect(strip.dataset.side).toBe('bottom');
+      expect(strip.className).toContain('w-full');
+    });
+
+    it('gives a line forced beside the trace a third of the row', () => {
+      seedReference();
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={split('row', [box('plot'), box('brakeCue')])}
+          brakeCueForceLine
+        />
+      );
+      const strip = screen.getByTestId('brake-cue-bars');
+      expect(strip.dataset.side).toBe('bottom');
+      expect(strip.parentElement?.className).toContain('basis-1/3');
+    });
+
+    it('sizes a group resized in the editor by its weights', () => {
+      seedReference();
+      const weighted = (widget: string, weight: number): LayoutNode => ({
+        ...box(widget),
+        weight,
+      });
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={{
+            ...split('row', [
+              weighted('corners', 1.5),
+              weighted('plot', 2),
+              weighted('brakeCue', 0.5),
+            ]),
+            resized: true,
+          }}
+        />
+      );
+      const panelBox = screen.getByTestId('last-corner-panel').parentElement;
+      const plotBox = document.querySelector('svg')?.closest('[style]');
+      const barsBox = screen.getByTestId('brake-cue-bars').parentElement;
+      expect(panelBox?.style.flex).toBe('1.5 1 0%');
+      expect(plotBox?.getAttribute('style')).toContain('flex: 2 1 0%');
+      expect(barsBox?.style.flex).toBe('0.5 1 0%');
+      expect(barsBox?.className).toContain('min-w-16');
+      expect(panelBox?.className).not.toContain('flex-initial');
+    });
+
+    it.each([
+      ['equal weights', 1],
+      ['a weight kept from another split', 0.5],
+    ])(
+      'keeps the automatic sizing for a group not resized, at %s',
+      (_, weight) => {
+        seedReference();
+
+        render(
+          <LapTrace
+            {...baseProps}
+            layoutTree={split('row', [
+              { ...box('plot'), weight },
+              { ...box('corners'), weight: 1 },
+            ])}
+          />
+        );
+        const panelBox = screen.getByTestId('last-corner-panel').parentElement;
+        expect(panelBox?.style.flex).toBe('');
+        expect(panelBox?.className).toContain('flex-initial');
+      }
+    );
+
+    it('keeps an equal split resized to in the editor', () => {
+      seedReference();
+
+      render(
+        <LapTrace
+          {...baseProps}
+          layoutTree={{
+            id: 'resized-row',
+            type: 'split',
+            direction: 'row',
+            resized: true,
+            children: [
+              { ...box('plot'), weight: 1 },
+              { ...box('corners'), weight: 1 },
+            ],
+          }}
+        />
+      );
+      const panelBox = screen.getByTestId('last-corner-panel').parentElement;
+      expect(panelBox?.style.flex).toBe('1 1 0%');
+      expect(panelBox?.className).not.toContain('flex-initial');
     });
 
     it('gives the free room to the branch holding the trace', () => {
@@ -843,7 +1174,7 @@ describe('LapTrace', () => {
       trackLengthM: record.trackLengthM,
       referenceLap: {
         ...hydrateLapTrace(record),
-        source: { ...record.source, label: longName },
+        source: { ...record.source, kind: 'garage61', label: longName },
       },
       referenceError: null,
     });

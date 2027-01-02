@@ -1,0 +1,31 @@
+name: Set up validation
+description: Restore dependencies and native builds for the exact Node version and sources
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      id: setup-node
+      uses: actions/setup-node@v6
+      with:
+        node-version: '26'
+        package-manager-cache: false
+
+    - name: Cache node_modules and native builds
+      uses: actions/cache@v5
+      id: cache-deps
+      with:
+        path: |
+          node_modules
+          .vite
+          **/node_modules
+          **/*.node
+          **/build/Release
+        # Every simulator's native sources, not only iRacing's: binding.gyp
+        # also builds src/app/lmu/native, and a key blind to it restored
+        # build/Release from main and tested a stale lmu_replay.exe.
+        key: ${{ runner.os }}-node-${{ steps.setup-node.outputs.node-version }}-v2-${{ hashFiles('**/package-lock.json') }}-${{ hashFiles('**/binding.gyp', 'src/app/*/native/**/*.c', 'src/app/*/native/**/*.cc', 'src/app/*/native/**/*.cpp', 'src/app/*/native/**/*.h', 'src/app/*/native/**/*.hpp') }}
+
+    - name: Install dependencies
+      if: steps.cache-deps.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci

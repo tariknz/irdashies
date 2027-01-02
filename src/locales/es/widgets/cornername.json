@@ -1,0 +1,15 @@
+{
+  "manifest.fontSize.description": "Tamaño de fuente base de los nombres de curvas (px)",
+  "manifest.fontSize.label": "Tamaño de fuente",
+  "manifest.showCornerNumber.description": "Muestra la insignia con el número de curva (p. ej. T1, T3)",
+  "manifest.showCornerNumber.label": "Mostrar el número de curva",
+  "manifest.showProgressBar.description": "Muestra el avance por la sección actual",
+  "manifest.showProgressBar.label": "Mostrar barra de progreso",
+  "manifest.showTrackPct.description": "Muestra la posición en el circuito como porcentaje",
+  "manifest.showTrackPct.label": "Mostrar el porcentaje del circuito",
+  "settings.appearance": "Aspecto",
+  "settings.opacity.title": "Opacidad",
+  "settings.page.description": "Muestra el nombre de la sección actual del circuito, el número de curva y el avance por la sección. Datos de circuitos de lovely-track-data.",
+  "settings.page.title": "Nombres de curvas",
+  "settings.tab.appearance": "Aspecto"
+}

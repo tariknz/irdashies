@@ -8,10 +8,13 @@ import {
   useSessionStore,
 } from '@irdashies/context';
 import type {
+  LeagueBridge,
+  LeagueSettings,
   ActiveSimulator,
   AppUpdateStatus,
   DashboardBridge,
   DriverTagSettings,
+  LapTraceBridge,
   PitLaneBridge,
   IrSdkBridge,
   ReleaseNotesBridge,
@@ -19,6 +22,7 @@ import type {
   Session,
 } from '@irdashies/types';
 import { DEFAULT_KEYBINDINGS, releaseNotesFixture } from '@irdashies/types';
+import { mockLanguageBridge } from './mockLanguageBridge';
 import { SettingsLayout } from './SettingsLayout';
 import { GitHubStarNotice } from './GitHubStarPrompt/GitHubStarPrompt';
 import {
@@ -318,6 +322,25 @@ export const OverlaysActivatedFirst: Story = {
 
 export const GeneralSettings: Story = {
   args: { initialPath: '/settings/general' },
+  beforeEach: () => {
+    const previous = window.languageBridge;
+    window.languageBridge = mockLanguageBridge();
+    return () => {
+      window.languageBridge = previous;
+    };
+  },
+};
+
+/** The language choice could not be saved, so it may reset on restart. */
+export const GeneralSettingsLanguageNotSaved: Story = {
+  args: { initialPath: '/settings/general' },
+  beforeEach: () => {
+    const previous = window.languageBridge;
+    window.languageBridge = mockLanguageBridge({ saveFailed: true });
+    return () => {
+      window.languageBridge = previous;
+    };
+  },
 };
 
 /** The About page, with what usage analytics collects. */
@@ -381,6 +404,197 @@ export const LapTraceLayout: Story = {
     initialPath: '/settings/laptrace',
     initialTab: { key: 'lapTraceTab', value: 'layout' },
   },
+};
+
+export const LapTraceHelp: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'help' },
+  },
+};
+
+export const LapTraceSessionBestReset: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'reference' },
+  },
+  beforeEach: () => {
+    const previous = window.lapTraceBridge;
+    let hasSessionBest = true;
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: async () => ({
+        trackId: 12,
+        carPath: 'ferrari296gt3',
+        trackName: 'Imola',
+        carName: 'Ferrari 296 LMGT3',
+        hasBest: true,
+        hasSessionBest,
+        sessionBestKey: '1:model:Ferrari 296 LMGT3@',
+      }),
+      getGarage61SearchInfo: async () => null,
+      getLapTrace: async () => null,
+      clearSessionBest: async () => {
+        const had = hasSessionBest;
+        hasSessionBest = false;
+        return had;
+      },
+    } as unknown as LapTraceBridge;
+    return () => {
+      window.lapTraceBridge = previous;
+    };
+  },
+  decorators: [
+    (Story, context) => {
+      const { simulator } = context.args as StoryProps;
+      return (
+        <DashboardProvider
+          bridge={{
+            ...settingsPreviewBridge,
+            ...(simulator && { getActiveSimulator: async () => simulator }),
+            dashboardUpdated: (callback) =>
+              settingsPreviewBridge.dashboardUpdated((dashboard, profileId) =>
+                callback(
+                  {
+                    ...dashboard,
+                    widgets: dashboard.widgets.map((widget) =>
+                      widget.id === 'laptrace'
+                        ? {
+                            ...widget,
+                            config: {
+                              ...widget.config,
+                              referenceSource: 'session',
+                            },
+                          }
+                        : widget
+                    ),
+                  },
+                  profileId
+                )
+              ),
+          }}
+        >
+          <Story />
+        </DashboardProvider>
+      );
+    },
+  ],
+};
+
+/** The optimal lap chosen: what it is, and resetting it for the car being driven. */
+export const LapTraceOptimalLap: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'reference' },
+  },
+  beforeEach: () => {
+    const previous = window.lapTraceBridge;
+    let hasOptimal = true;
+    window.lapTraceBridge = {
+      getCurrentBestLapInfo: async () => ({
+        trackId: 12,
+        carPath: 'ferrari296gt3',
+        trackName: 'Imola',
+        carName: 'Ferrari 296 LMGT3',
+        hasBest: true,
+        hasSessionBest: false,
+        sessionBestKey: null,
+        hasOptimal,
+      }),
+      getGarage61SearchInfo: async () => null,
+      getLapTrace: async () => null,
+      requestClearOptimalLap: async () => {
+        hasOptimal = false;
+        return true;
+      },
+    } as unknown as LapTraceBridge;
+    return () => {
+      window.lapTraceBridge = previous;
+    };
+  },
+  decorators: [
+    (Story) => (
+      <DashboardProvider
+        bridge={{
+          ...settingsPreviewBridge,
+          dashboardUpdated: (callback) =>
+            settingsPreviewBridge.dashboardUpdated((dashboard, profileId) =>
+              callback(
+                {
+                  ...dashboard,
+                  widgets: dashboard.widgets.map((widget) =>
+                    widget.id === 'laptrace'
+                      ? {
+                          ...widget,
+                          config: {
+                            ...widget.config,
+                            referenceSource: 'optimal',
+                          },
+                        }
+                      : widget
+                  ),
+                },
+                profileId
+              )
+            ),
+        }}
+      >
+        <Story />
+      </DashboardProvider>
+    ),
+  ],
+};
+
+/** The session best chosen, under iRacing: not offered, shown as the personal best. */
+export const LapTraceSessionBestUnderIRacing: Story = {
+  ...LapTraceSessionBestReset,
+  args: { ...LapTraceSessionBestReset.args, simulator: 'iracing' },
+};
+
+export const LapTraceSessionBestUnderLmu: Story = {
+  ...LapTraceSessionBestReset,
+  args: { ...LapTraceSessionBestReset.args, simulator: 'lmu' },
+};
+
+export const LapTraceTrace: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'trace' },
+  },
+};
+
+export const LapTraceBrakingWithSound: Story = {
+  args: {
+    initialPath: '/settings/laptrace',
+    initialTab: { key: 'lapTraceTab', value: 'braking' },
+  },
+  decorators: [
+    (Story) => (
+      <DashboardProvider
+        bridge={{
+          ...settingsPreviewBridge,
+          dashboardUpdated: (callback) =>
+            settingsPreviewBridge.dashboardUpdated((dashboard, profileId) =>
+              callback(
+                {
+                  ...dashboard,
+                  widgets: dashboard.widgets.map((widget) =>
+                    widget.id === 'laptrace'
+                      ? {
+                          ...widget,
+                          config: { ...widget.config, brakeCueAudio: true },
+                        }
+                      : widget
+                  ),
+                },
+                profileId
+              )
+            ),
+        }}
+      >
+        <Story />
+      </DashboardProvider>
+    ),
+  ],
 };
 
 export const StandingsDockedScale: Story = {
@@ -698,5 +912,88 @@ export const LongProfileName: Story = {
   args: {
     ...CompactHeader.args,
     profileName: 'Weekend endurance championship setup',
+  },
+};
+
+export const FasterCarsBehindDisplay: Story = {
+  args: {
+    initialPath: '/settings/fastercarsfrombehind',
+    initialTab: { key: 'fasterCarsFromBehindTab', value: 'display' },
+  },
+};
+
+const leaguePreview: LeagueSettings = {
+  enabled: true,
+  activeLeagueId: 'sunday-cup',
+  leagues: [
+    {
+      id: 'sunday-cup',
+      name: 'Sunday Cup',
+      classes: [
+        { id: 'pro', name: 'Pro', color: '#dc2626', speed: 300 },
+        { id: 'am', name: 'Am', color: '#3b82f6', speed: 299 },
+      ],
+      rules: [
+        {
+          id: 'r1',
+          conditions: [{ type: 'driver', value: '#7' }],
+          classId: 'pro',
+          nickname: 'Ace',
+        },
+        {
+          id: 'r2',
+          conditions: [
+            { type: 'iRating', op: 'gt', value: 3000 },
+            { type: 'safetyRating', op: 'gt', value: 3 },
+          ],
+          classId: 'pro',
+        },
+        {
+          id: 'r3',
+          conditions: [{ type: 'carNumberRange', min: 100, max: 199 }],
+          classId: 'am',
+        },
+        {
+          id: 'r4',
+          conditions: [
+            { type: 'carClass', value: 'GT3' },
+            { type: 'carName', pattern: 'porsche|ferrari' },
+          ],
+          classId: 'am',
+        },
+        {
+          id: 'r5',
+          conditions: [{ type: 'driver', value: 'Jane Doe' }],
+          nickname: 'JD',
+        },
+      ],
+      ignoreRules: [
+        { id: 'i1', conditions: [{ type: 'driver', value: 'Safety Car' }] },
+        { id: 'i2', conditions: [{ type: 'carName', pattern: 'Hybrid' }] },
+      ],
+      fallback: 'class',
+      fallbackClassId: 'am',
+    },
+  ],
+};
+
+/** League mode: the League page with a league in force, linked from the header. */
+export const LeagueRoute: Story = {
+  args: { initialPath: '/settings/league' },
+  beforeEach: () => {
+    const previous = window.leagueBridge;
+    let current = leaguePreview;
+    window.leagueBridge = {
+      getSettings: async () => current,
+      saveSettings: async (next) => {
+        current = next;
+        return next;
+      },
+      exportLeague: async () => false,
+      onSettingsChanged: () => () => undefined,
+    } satisfies LeagueBridge;
+    return () => {
+      window.leagueBridge = previous;
+    };
   },
 };

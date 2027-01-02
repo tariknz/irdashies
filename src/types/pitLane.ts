@@ -1,6 +1,32 @@
 export interface PitLaneTrackData {
+  /** Outer road boundaries, independent of the speed-limit cones below. */
+  pitRoadEntryPct?: number | null;
+  pitRoadExitPct?: number | null;
   pitEntryPct: number | null;
   pitExitPct: number | null;
+}
+
+/** Untagged positions predate confirmation and are fallbacks only. */
+export interface SavedPitLaneData extends PitLaneTrackData {
+  pitRoadEntrySource?: 'confirmed' | 'manual';
+  pitRoadExitSource?: 'confirmed' | 'manual';
+  pitEntrySource?: 'confirmed' | 'manual';
+  pitExitSource?: 'confirmed' | 'manual';
+}
+
+export type PitMarkerSource =
+  | 'manual'
+  | 'confirmed'
+  | 'observed'
+  | 'community'
+  | 'lovely'
+  | 'legacy'
+  | 'geometry';
+
+/** The exact layout fractions used for a forecast, independent of later learning. */
+export interface PitLaneMarkers extends PitLaneTrackData {
+  pitEntrySource: PitMarkerSource | null;
+  pitExitSource: PitMarkerSource | null;
 }
 
 export interface PitLaneBridge {
@@ -25,7 +51,9 @@ export interface PitLaneCalibration {
   sourceId: string;
   /** Reset generation. Saves from an older generation cannot restore old data. */
   revision: number;
-  data: PitLaneTrackData | null;
+  data: SavedPitLaneData | null;
+  /** Read-only fallback. Never include these positions in local submissions. */
+  community?: PitLaneTrackData;
 }
 
 export interface CurrentTrackPitLaneInfo {

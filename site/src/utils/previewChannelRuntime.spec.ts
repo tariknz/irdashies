@@ -6,14 +6,17 @@ import type {
   Session,
   Telemetry,
 } from '@irdashies/types';
-import { createPreviewChannelRuntime } from './previewChannelRuntime';
+import {
+  createPreviewChannelRuntime,
+  createSitePreviewBridge,
+} from './previewChannelRuntime';
 import { render } from '@testing-library/react';
 import { createElement } from 'react';
 import { RunningStateProvider } from '../../../src/frontend/context/RunningStateContext/RunningStateContext';
 import mockTelemetry from '../../../src/app/irsdk/node/utils/mock-data/telemetry.json';
 import mockSession from '../../../src/app/irsdk/node/utils/mock-data/session.json';
 import { GlobalFlags, SessionState } from '@irdashies/types';
-import { generateMockData } from '../../../src/app/bridge/iracingSdk/mock-data/generateMockData';
+import { generateMockData } from '../../../src/app/demo/generateMockData';
 
 const DELIVERY_INTERVAL_MS = 60; // driver-controls.snapshot defaults to 25Hz
 
@@ -48,6 +51,7 @@ const createFakeSource = () => {
     // Broadcast commands added for the Gantry's race-control features; the
     // preview never drives the replay, so they are inert here.
     changeCameraNumber: () => undefined,
+    changeReplaySpeed: () => undefined,
     changeReplayPosition: () => undefined,
     triggerReplaySessionSearch: () => undefined,
     stop: () => undefined,
@@ -76,6 +80,27 @@ describe('createPreviewChannelRuntime', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('releases the previous widget demo on switch and stops on disconnect', async () => {
+    const bridge = createSitePreviewBridge(document.createElement('div'));
+    const before = vi.getTimerCount();
+    await bridge.connect('full');
+    const first = vi.fn();
+    bridge.subscribe('driver-controls.snapshot', first);
+    await flushDeliveries();
+    expect(first).toHaveBeenCalled();
+    const count = first.mock.calls.length;
+
+    await bridge.connect('steadyPlayer');
+    const next = vi.fn();
+    bridge.subscribe('driver-controls.snapshot', next);
+    await flushDeliveries();
+    expect(first).toHaveBeenCalledTimes(count);
+    expect(next).toHaveBeenCalled();
+    await bridge.disconnect();
+    expect(await bridge.getTelemetry()).toBeNull();
+    expect(vi.getTimerCount()).toBe(before);
   });
 
   it('feeds an active race to fuel calculations instead of the fixture checkered state', async () => {

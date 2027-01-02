@@ -1,0 +1,16 @@
+{
+  "manifest.avgLapTime.excludePitLaps.description": "Average the most recent eligible laps, skipping laps that include the pit lane. Opponent incident invalidations are not available in iRacing.",
+  "manifest.compound.history.description": "Show every pit stop, only compound changes, or just the latest tyre.",
+  "manifest.compound.history.label": "Tyre History",
+  "manifest.compound.iconStyle.label": "Tyre Icon",
+  "manifest.compound.iconStyle.options.original.label": "Original tyre",
+  "manifest.compound.iconStyle.options.ring.label": "Coloured ring",
+  "manifest.hideDriversInPitStall.description": "If enabled, drivers parked in their pit box are removed from the relative instead of scrolling past lap after lap. Drivers driving down the pit lane, entering or exiting, are still shown.",
+  "manifest.hideDriversInPitStall.label": "Hide drivers in their pit box",
+  "manifest.stylingOptions.badge.description": "Use desaturated colours for the iRating/licence badge",
+  "manifest.stylingOptions.badge.label": "Minimal Licence Badge",
+  "manifest.stylingOptions.driverNumber.background.description": "Show a coloured background on the car number cell",
+  "manifest.stylingOptions.driverNumber.border.description": "Show a coloured left border on the car number cell",
+  "manifest.stylingOptions.driverPosition.background.description": "Highlight the player's position cell with a coloured background",
+  "manifest.stylingOptions.flagContour.enabled.description": "Draw a coloured border around the widget when a session flag is active"
+}

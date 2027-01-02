@@ -44,6 +44,10 @@ export function useResizeWidget({
   const [isResizing, setIsResizing] = useState(false);
   const [activeDirection, setActiveDirection] =
     useState<ResizeDirection | null>(null);
+  if (!enabled && isResizing) {
+    setIsResizing(false);
+    setActiveDirection(null);
+  }
   const resizeStateRef = useRef<ResizeState | null>(null);
   const layoutRef = useRef(layout);
   const snapStateRef = useRef<ViewportGridSnapState>({});

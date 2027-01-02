@@ -15,9 +15,13 @@ import { createProcessorDefinitions } from './processorRegistry';
 const RUNTIME_OWNED_CHANNELS = [
   'lap-history.snapshot',
   'pit-stops.snapshot',
+  'tyre-history.snapshot',
   'replay.context',
+  'replay.rebuild',
+  'replay.timecode',
   'streamchat.messages',
   'streamchat.emotes',
+  'grid.playback',
 ];
 
 describe('processor registry', () => {
@@ -54,6 +58,21 @@ describe('processor registry', () => {
     for (const runtimeOwned of RUNTIME_OWNED_CHANNELS) {
       expect(channels).not.toContain(runtimeOwned);
     }
+  });
+
+  it('keeps recording the session best while Lap Trace is hidden', () => {
+    const definitions = createProcessorDefinitions({
+      referenceLapPersistence: {
+        load: () => null,
+        save: () => undefined,
+      },
+    });
+    const sessionBest = definitions.find(
+      ({ channel }) => channel === 'lap-trace.session-best'
+    );
+
+    expect(sessionBest?.processWhileHidden).toBe(true);
+    expect(sessionBest?.processWhileUnsubscribed).toBeFalsy();
   });
 
   it('retains race-long state when the last subscriber switches profile', () => {
@@ -104,4 +123,14 @@ describe('processor registry', () => {
       'lap-times.snapshot',
     ]);
   });
+});
+
+it('ships a regression suite for every concrete processor', () => {
+  const implementations = Object.keys(import.meta.glob('./*Processor.ts'));
+  const suites = import.meta.glob('./*Processor.spec.ts');
+  for (const file of implementations.filter(
+    (file) => file !== './TelemetryProcessor.ts'
+  )) {
+    expect(suites, file).toHaveProperty([file.replace(/\.ts$/, '.spec.ts')]);
+  }
 });

@@ -1,5 +1,11 @@
 import { ipcMain } from 'electron';
-import type { DashboardLayout, Session, Telemetry } from '@irdashies/types';
+import { isArchivableSubSessionId, isTemporaryEvent } from '../eventHistory';
+import type {
+  Incident,
+  DashboardLayout,
+  Session,
+  Telemetry,
+} from '@irdashies/types';
 import { getCurrentBridge, onBridgeChanged } from './iracingSdk/setup';
 import {
   loadIncidents,
@@ -22,12 +28,15 @@ export interface IncidentRuntimeHandle {
   updateEnabled: (enabled: boolean) => void;
   updateThresholds: (thresholds: IncidentThresholds) => void;
   getCurrentSessionId: () => string;
+  getTemporaryIncidents: () => Incident[];
+  clearTemporaryIncidents: () => void;
   onSessionIdChanged: (cb: (sessionId: string) => void) => () => void;
 }
 
 /** Whether the archive for the current SubSessionID may be shown. */
 export interface ArchiveAccess {
-  canReadArchive: () => boolean;
+  incidentDirectory?: () => string | undefined;
+  canReadArchive: (eventId: string) => boolean;
 }
 
 const ALWAYS_READABLE: ArchiveAccess = { canReadArchive: () => true };
@@ -115,14 +124,47 @@ export const resolveCameraGroupNum = (
     : 0;
 };
 
+const isSessionCameraGroup = (
+  session: Session | undefined,
+  groupNum: unknown
+): groupNum is number => {
+  if (!Number.isInteger(groupNum) || (groupNum as number) <= 0) return false;
+  const groups = session?.CameraInfo?.Groups;
+  return (
+    Array.isArray(groups) &&
+    groups.some((group) => group?.GroupNum === groupNum)
+  );
+};
+
+/** The camera's car, else the player's car; undefined when neither is known. */
+const resolveWatchedCarNumber = (
+  session: Session | undefined,
+  watchedCarIdx: number | undefined
+): string | undefined => {
+  const drivers = session?.DriverInfo?.Drivers;
+  if (!Array.isArray(drivers)) return undefined;
+  const carNumberAt = (carIdx: unknown) => {
+    if (!isFiniteNumber(carIdx) || carIdx < 0) return undefined;
+    const carNumber = drivers.find(
+      (driver) => driver?.CarIdx === carIdx
+    )?.CarNumber;
+    return isValidCarNumber(carNumber) ? carNumber : undefined;
+  };
+  return (
+    carNumberAt(watchedCarIdx) ?? carNumberAt(session?.DriverInfo?.DriverCarIdx)
+  );
+};
+
 export const setupRaceControlBridge = (
   runtime: IncidentRuntimeHandle,
   initialDashboard?: DashboardLayout,
-  archive: ArchiveAccess = ALWAYS_READABLE
+  archive: ArchiveAccess = ALWAYS_READABLE,
+  onBeforeReplayJump?: () => boolean | undefined
 ) => {
   let retention: 'all' | 5 | 10 | 20 = 'all';
   let cameraGroupName: string = DEFAULT_INCIDENT_CAMERA_GROUP;
   let latestSession: Session | undefined;
+  let watchedCarIdx: number | undefined;
 
   const applyRetention = (value: 'all' | 5 | 10 | 20) => {
     retention = value;
@@ -132,7 +174,11 @@ export const setupRaceControlBridge = (
   };
 
   runtime.onSessionIdChanged((sessionId) => {
-    if (!sessionId) return;
+    if (
+      !isArchivableSubSessionId(sessionId) ||
+      !archive.canReadArchive(sessionId)
+    )
+      return;
     void pruneOldSessions(retention).catch((err) =>
       logger.error('[RaceControl] Failed to prune old sessions:', err)
     );
@@ -179,6 +225,7 @@ export const setupRaceControlBridge = (
     // previous session until the new bridge publishes. Clearing it falls back
     // to group 0, which leaves the camera alone.
     latestSession = undefined;
+    watchedCarIdx = undefined;
 
     const bridge = getCurrentBridge();
     if (!bridge) return;
@@ -190,8 +237,11 @@ export const setupRaceControlBridge = (
         runtime.onSession(session);
       }) ?? undefined;
     unsubscribeTelemetry =
-      bridge.onTelemetry((telemetry) => runtime.onFrame(telemetry)) ??
-      undefined;
+      bridge.onTelemetry((telemetry) => {
+        const camCarIdx = telemetry.CamCarIdx?.value?.[0];
+        watchedCarIdx = isFiniteNumber(camCarIdx) ? camCarIdx : undefined;
+        runtime.onFrame(telemetry);
+      }) ?? undefined;
   };
 
   wireToTelemetryBridge();
@@ -202,19 +252,35 @@ export const setupRaceControlBridge = (
     if (!sessionId) return { sessionId: '', incidents: [] };
     // A replay irDashies did not record (or a SubSessionID 0 test replay)
     // must not show another event's log.
-    if (!archive.canReadArchive()) return { sessionId, incidents: [] };
-    return loadIncidents(sessionId).then((incidents) => ({
-      sessionId,
-      incidents,
-    }));
+    if (!archive.canReadArchive(sessionId)) return { sessionId, incidents: [] };
+    if (isTemporaryEvent(sessionId)) {
+      return { sessionId, incidents: runtime.getTemporaryIncidents() };
+    }
+    if (!isArchivableSubSessionId(sessionId))
+      return { sessionId, incidents: [] };
+    const directory = archive.incidentDirectory?.();
+    return (
+      directory ? loadIncidents(sessionId, directory) : loadIncidents(sessionId)
+    ).then((incidents) =>
+      runtime.getCurrentSessionId() === sessionId &&
+      directory === archive.incidentDirectory?.() &&
+      archive.canReadArchive(sessionId)
+        ? { sessionId, incidents }
+        : { sessionId: '', incidents: [] }
+    );
   });
 
   ipcMain.handle('raceControl:clearIncidents', () => {
     // Returned so the IPC reply waits for the delete; clearIncidents became
     // async, and without this the renderer could reload before it completed.
     const sessionId = runtime.getCurrentSessionId();
-    if (!sessionId || !archive.canReadArchive()) return undefined;
-    return clearIncidents(sessionId);
+    if (!archive.canReadArchive(sessionId)) return undefined;
+    if (isTemporaryEvent(sessionId)) return runtime.clearTemporaryIncidents();
+    if (!isArchivableSubSessionId(sessionId)) return undefined;
+    const directory = archive.incidentDirectory?.();
+    return directory
+      ? clearIncidents(sessionId, directory)
+      : clearIncidents(sessionId);
   });
 
   ipcMain.handle('raceControl:focusDriver', (_event, carNumber: unknown) => {
@@ -227,10 +293,28 @@ export const setupRaceControlBridge = (
     }
     const bridge = getCurrentBridge();
     if (!bridge) return;
-    const groupNum = resolveCameraGroupNum(latestSession, cameraGroupName);
-    logger.info(
-      `[RaceControl] focusDriver #${carNumber} cameraGroup=${cameraGroupName} num=${groupNum}`
-    );
+    logger.info(`[RaceControl] focusDriver #${carNumber}`);
+    bridge.changeCameraNumber(carNumber, 0, 0);
+  });
+
+  ipcMain.handle('raceControl:switchCamera', (_event, groupNum: unknown) => {
+    if (!isSessionCameraGroup(latestSession, groupNum)) {
+      logger.warn(
+        '[RaceControl] Rejected invalid switchCamera group:',
+        groupNum
+      );
+      return;
+    }
+    const bridge = getCurrentBridge();
+    if (!bridge) return;
+    const carNumber = resolveWatchedCarNumber(latestSession, watchedCarIdx);
+    if (carNumber === undefined) {
+      logger.warn(
+        `[RaceControl] switchCamera group ${groupNum} skipped: no car number for the watched car`
+      );
+      return;
+    }
+    logger.info(`[RaceControl] switchCamera #${carNumber} group=${groupNum}`);
     bridge.changeCameraNumber(carNumber, groupNum, 0);
   });
 
@@ -253,6 +337,7 @@ export const setupRaceControlBridge = (
     }
     const bridge = getCurrentBridge();
     if (!bridge) return;
+    if (onBeforeReplayJump?.() === false) return;
     const targetTimeMs = Math.max(
       0,
       Math.round((target.sessionTime - seconds) * 1000)

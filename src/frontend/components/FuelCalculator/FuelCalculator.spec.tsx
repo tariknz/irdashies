@@ -1,33 +1,39 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { WithWidgetDemo } from '@irdashies/frontend/widgetDemo/demoable';
 import { FuelCalculator } from './FuelCalculator';
 import { FuelCalculatorDisplay } from './FuelCalculatorDisplay';
-import { useFuelCalculation } from './useFuelCalculation';
+import { useFuelLogger } from './useFuelLogger';
 import { demoFuelData } from './demoData';
+import fuelDemo from './widgetDemo';
 
-const mode = vi.hoisted(() => ({ isDemoMode: true }));
-vi.mock('@irdashies/context', () => ({ useDashboard: () => mode }));
-vi.mock('./useFuelCalculation', () => ({
-  useFuelCalculation: vi.fn(() => null),
+vi.mock('@irdashies/context', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@irdashies/context')>()),
+  useDashboard: () => ({ currentDashboard: null }),
 }));
+vi.mock('./useFuelLogger', () => ({ useFuelLogger: vi.fn() }));
 vi.mock('./FuelCalculatorDisplay', () => ({
   FuelCalculatorDisplay: vi.fn(() => null),
 }));
 
-describe('Fuel Calculator demo', () => {
-  it('shares demo data without mounting the live calculation or persistence, then restores live', () => {
-    mode.isDemoMode = true;
-    const { rerender, unmount } = render(<FuelCalculator />);
-    expect(vi.mocked(FuelCalculatorDisplay).mock.lastCall?.[0].fuelData).toBe(
-      demoFuelData
+const lastFuelData = () =>
+  vi.mocked(FuelCalculatorDisplay).mock.lastCall?.[0].fuelData;
+
+describe('Fuel Calculator', () => {
+  it('shows demo data without the live calculation or persistence', () => {
+    vi.mocked(useFuelLogger).mockClear();
+    render(
+      <WithWidgetDemo demo={fuelDemo}>
+        <FuelCalculator />
+      </WithWidgetDemo>
     );
-    expect(useFuelCalculation).not.toHaveBeenCalled();
-    mode.isDemoMode = false;
-    rerender(<FuelCalculator />);
-    expect(
-      vi.mocked(FuelCalculatorDisplay).mock.lastCall?.[0].fuelData
-    ).toBeNull();
-    expect(useFuelCalculation).toHaveBeenCalled();
-    unmount();
+    expect(lastFuelData()).toBe(demoFuelData);
+    expect(useFuelLogger).not.toHaveBeenCalled();
+  });
+
+  it('shows the live calculation outside the demo', () => {
+    render(<FuelCalculator />);
+    expect(lastFuelData()).not.toBe(demoFuelData);
+    expect(useFuelLogger).toHaveBeenCalled();
   });
 });

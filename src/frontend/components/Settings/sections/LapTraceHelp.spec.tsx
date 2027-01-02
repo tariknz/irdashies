@@ -45,6 +45,21 @@ describe('LapTraceHelp', () => {
     }
   });
 
+  it('states how precise brake points are for each kind of lap', () => {
+    render(<LapTraceHelp />);
+
+    expect(screen.getByText('Brake point precision')).toBeTruthy();
+    expect(
+      screen.getByText('Your own lap, iRacing: within 0.6 m.')
+    ).toBeTruthy();
+    expect(
+      screen.getByText('Your own lap, Le Mans Ultimate: within 1.2 m.')
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Session best by another driver, Le Mans Ultimate/)
+    ).toBeTruthy();
+  });
+
   it('does not promise that an imported lap is matched to the session', () => {
     render(<LapTraceHelp />);
 

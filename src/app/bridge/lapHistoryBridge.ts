@@ -1,12 +1,14 @@
 import { ipcMain } from 'electron';
 import type { LapHistorySnapshot } from '@irdashies/types';
+import { isArchivableSubSessionId, isTemporaryEvent } from '../eventHistory';
 import logger from '../logger';
 
 export interface LapHistoryArchiveSource {
-  /** SubSessionID of the event the sim is showing, '' when disconnected. */
+  /** Current event key, empty when disconnected. */
   getCurrentSessionId: () => string;
   /** False while a replay file is loaded that irDashies did not record. */
-  canReadArchive: () => boolean;
+  canReadArchive: (eventId: string) => boolean;
+  getTemporaryHistory: (sessionNum: number) => LapHistorySnapshot | null;
   load: (
     sessionId: string,
     sessionNum: number
@@ -34,9 +36,16 @@ export const setupLapHistoryBridge = (source: LapHistoryArchiveSource) => {
         return null;
       }
       const sessionId = source.getCurrentSessionId();
-      if (!sessionId || !source.canReadArchive()) return null;
+      if (!source.canReadArchive(sessionId)) return null;
+      if (isTemporaryEvent(sessionId))
+        return source.getTemporaryHistory(sessionNum);
+      if (!isArchivableSubSessionId(sessionId)) return null;
       try {
-        return await source.load(sessionId, sessionNum);
+        const history = await source.load(sessionId, sessionNum);
+        return source.getCurrentSessionId() === sessionId &&
+          source.canReadArchive(sessionId)
+          ? history
+          : null;
       } catch (err) {
         logger.warn('[LapHistory] Failed to read archived lap history:', err);
         return null;

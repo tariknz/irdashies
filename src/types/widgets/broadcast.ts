@@ -6,6 +6,7 @@ export default defineWidgetManifest({
   name: 'Broadcast Tower',
   category: 'Broadcast',
   enabled: false,
+  singleInstance: true,
   layout: {
     x: 20,
     y: 20,
@@ -25,6 +26,7 @@ export default defineWidgetManifest({
     },
   },
   config: {
+    manufacturerLogoStyle: 'colour',
     theme: 'imsa',
     logo: '',
     background: { opacity: 85 },

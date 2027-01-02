@@ -2,6 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { createPreviewFrameBridge } from './frameBridge';
 
 describe('preview frame bridge', () => {
+  it('caps the driver preset at the car condition channel limit', () => {
+    const send = vi.fn();
+    const frame = createPreviewFrameBridge(send);
+    frame.bridge.subscribe('car-condition.snapshot', vi.fn(), 25);
+    expect(send).toHaveBeenCalledWith({
+      type: 'preview:subscribe',
+      channel: 'car-condition.snapshot',
+      rate: 5,
+    });
+  });
+
   it('aggregates demand and isolates subscribers and snapshot caches between frames', () => {
     const send = vi.fn();
     const first = createPreviewFrameBridge(send);

@@ -1,3 +1,4 @@
+import { ManufacturerLogoContext } from '../shared/CarManufacturer/ManufacturerLogoContext';
 import { Fragment, useMemo } from 'react';
 import { shallow } from 'zustand/shallow';
 import { DriverClassHeader } from './components/DriverClassHeader/DriverClassHeader';
@@ -5,6 +6,10 @@ import { DriverInfoRow } from './components/DriverInfoRow/DriverInfoRow';
 import { SessionBar } from './components/SessionBar/SessionBar';
 
 import { TitleBar } from './components/TitleBar/TitleBar';
+import { useReactiveColumns } from './reactiveColumns';
+import { fitContentTableClass } from './fitContent';
+import { rowSeparatorsClass } from './rowSeparators';
+import { carClassLabel } from './hooks/getCarClassDisplayName';
 import {
   useCarClassStats,
   useDriverStandings,
@@ -37,38 +42,41 @@ import {
   hiddenRatingColumns,
   simulatorHasDriverRatings,
 } from '@irdashies/types';
+import { useT, type Translate } from '@irdashies/i18n';
+import { getTailwindStyle } from '@irdashies/utils/colors';
 import { useIsSingleMake } from './hooks/useIsSingleMake';
 import { useTrackLimitsMax } from './hooks/useTrackLimitsMax';
 import { computeStintLap } from './components/DriverInfoRow/cells/lapCountUtils';
 
-export const COLUMN_LABELS: Record<string, string> = {
+/** The header text of each column; empty for a column without one. */
+export const COLUMN_LABEL_KEYS: Record<string, string> = {
   position: '',
   carNumber: '',
-  driverTag: 'TAG',
+  driverTag: 'header.driverTag.short',
   countryFlags: '',
   driverName: '',
   teamName: '',
-  pitStatus: 'PIT',
+  pitStatus: 'header.pitStatus.short',
   carManufacturer: '',
   lmuBadge: '',
   badge: '',
   iratingChange: '',
   positionChange: '',
-  delta: 'DELTA',
-  gap: 'GAP',
-  interval: 'INT',
-  fastestTime: 'BEST',
-  lastTime: 'LAST',
-  compound: 'TIRE',
-  lapTimeDeltas: 'DELTA',
-  avgLapTime: 'AVG',
-  lapCount: 'LAPS',
-  trackLimits: 'TL',
-  lmuVirtualEnergy: 'VE',
-  pushToPass: 'P2P',
+  delta: 'header.delta.short',
+  gap: 'header.gap.short',
+  interval: 'header.interval.short',
+  fastestTime: 'header.fastestTime.short',
+  lastTime: 'header.lastTime.short',
+  compound: 'header.compound.short',
+  lapTimeDeltas: 'header.lapTimeDeltas.short',
+  avgLapTime: 'header.averageLapTime.short',
+  lapCount: 'header.lapCount.short',
+  trackLimits: 'header.trackLimits.short',
+  lmuVirtualEnergy: 'header.virtualEnergy.short',
+  pushToPass: 'header.pushToPass.short',
 };
 
-const COLUMN_ORDER = Object.keys(COLUMN_LABELS);
+const COLUMN_ORDER = Object.keys(COLUMN_LABEL_KEYS);
 
 export interface OrderedColumn {
   id: string;
@@ -86,7 +94,8 @@ export const getOrderedColumns = (
   hasAnyCountryFlag: boolean,
   isTeamRacing: boolean,
   hideCarManufacturer: boolean,
-  hiddenColumns: ReadonlySet<string>
+  hiddenColumns: ReadonlySet<string>,
+  t: Translate
 ): OrderedColumn[] => {
   const isEnabled = (value: unknown): boolean =>
     typeof value === 'object' &&
@@ -119,10 +128,10 @@ export const getOrderedColumns = (
   );
 
   return orderedColumns.map((id) => {
-    const label = COLUMN_LABELS[id];
+    const labelKey = COLUMN_LABEL_KEYS[id];
     return {
       id,
-      label,
+      label: labelKey && t(labelKey),
       colSpan:
         id === 'lapTimeDeltas'
           ? Math.max(1, config.lapTimeDeltas?.numLaps ?? 1)
@@ -130,7 +139,7 @@ export const getOrderedColumns = (
       // Columns without a label (position, driver name, ...) are merged
       // into the class header's info bar; columns with a label get their
       // own header cell so it lines up with the matching data column.
-      kind: label ? 'data' : 'identity',
+      kind: labelKey ? 'data' : 'identity',
     };
   });
 };
@@ -145,19 +154,22 @@ const isFalse = (value: boolean | undefined) => !value;
 
 /** The standings widget: the field in position order, by class. */
 export const Standings = () => {
-  const settings = useStandingsSettings();
+  const t = useT('widgets/standings');
+  const savedSettings = useStandingsSettings();
   const { holding } = useSessionHold();
   const generalSettings = useGeneralSettings();
   const { isDriving } = useDrivingState();
-  const isSessionVisible = useSessionVisibility(settings?.sessionVisibility);
+  const isSessionVisible = useSessionVisibility(
+    savedSettings?.sessionVisibility
+  );
 
   const estimatedLapsEnabled =
-    !!settings?.classHeaderStyle?.estimatedLaps?.enabled;
+    !!savedSettings?.classHeaderStyle?.estimatedLaps?.enabled;
 
   useLapTimesStoreUpdater(
     !!(
-      settings?.lapTimeDeltas?.enabled ||
-      settings?.avgLapTime?.enabled ||
+      savedSettings?.lapTimeDeltas?.enabled ||
+      savedSettings?.avgLapTime?.enabled ||
       estimatedLapsEnabled
     )
   );
@@ -165,8 +177,8 @@ export const Standings = () => {
   const p2pDisplayStates = useHeld(useP2PDisplayStates(), isEmptyList);
 
   const standings = useHeld(
-    useDriverStandings(settings, {
-      showAll: settings?.driverStandings?.showAll,
+    useDriverStandings(savedSettings, {
+      showAll: savedSettings?.driverStandings?.showAll,
     }),
     isEmptyList
   );
@@ -185,12 +197,12 @@ export const Standings = () => {
   );
   const manufacturerCountsByClass = useHeld(
     useManufacturerCounts(
-      !!settings?.classHeaderStyle?.manufacturerStats?.enabled
+      !!savedSettings?.classHeaderStyle?.manufacturerStats?.enabled
     ),
     isEmptyRecord
   );
   const classStats = useHeld(useCarClassStats(), isEmptyRecord);
-  const liveTags = useDriverTagMap(settings?.driverTag?.enabled);
+  const liveTags = useDriverTagMap(savedSettings?.driverTag?.enabled);
   const tagMap = useHeld(liveTags.tagMap, isEmptyMap);
   const hasAnyTag = useHeld(liveTags.hasAnyTag, isFalse);
   const numCarClasses = useHeld(useWeekendInfoNumCarClasses(), isUnset);
@@ -199,8 +211,8 @@ export const Standings = () => {
 
   const avgLapTimes = useHeld(
     useCarIdxRollingAvgLapTime(
-      settings?.avgLapTime?.numLaps ?? 5,
-      settings?.avgLapTime?.excludePitLaps ?? false
+      savedSettings?.avgLapTime?.numLaps ?? 5,
+      savedSettings?.avgLapTime?.excludePitLaps ?? false
     ),
     isEmptyList
   );
@@ -209,7 +221,7 @@ export const Standings = () => {
     useClassLapEstimates(
       standings,
       estimatedLapsEnabled,
-      settings?.classHeaderStyle?.estimatedLaps?.numLaps
+      savedSettings?.classHeaderStyle?.estimatedLaps?.numLaps
     ),
     isEmptyRecord
   );
@@ -226,6 +238,13 @@ export const Standings = () => {
     isUnset
   );
   const pitExitAfterSF = pitExitPct !== null && pitExitPct > 0.85;
+  // Reactive columns: `settings` below is what to draw, with any reactive
+  // column that no driver has data for switched off.
+  const { settings, fitContent } = useReactiveColumns(
+    savedSettings,
+    () => standings.flatMap(([, classStandings]) => classStandings),
+    { pitExitAfterSF }
+  );
 
   // Determine whether we should hide the car manufacturer column
   const isSingleMake = useHeld(
@@ -270,7 +289,8 @@ export const Standings = () => {
             !!hasAnyCountryFlag,
             !!isTeamRacing,
             hideCarManufacturer,
-            hiddenColumns
+            hiddenColumns,
+            t
           )
         : undefined,
     [
@@ -280,6 +300,7 @@ export const Standings = () => {
       isTeamRacing,
       hideCarManufacturer,
       hiddenColumns,
+      t,
     ]
   );
 
@@ -296,10 +317,10 @@ export const Standings = () => {
     return <></>;
   }
 
-  return (
+  const content = (
     <div className="w-full h-full overflow-hidden">
       <div
-        className={`bg-slate-800/(--bg-opacity) rounded-sm text-white ${!isCompact ? 'p-2' : ''}`}
+        className={`bg-slate-800/(--bg-opacity) rounded-sm text-white ${!isCompact ? 'p-2' : ''} ${fitContent ? 'w-fit' : ''}`}
         style={{
           ['--bg-opacity' as string]: `${settings?.background?.opacity ?? 0}%`,
         }}
@@ -315,26 +336,24 @@ export const Standings = () => {
             />
           )}
         <table
-          className={`w-full table-auto text-sm border-separate ${tableBorderSpacing}`}
+          className={`${fitContentTableClass('standings', fitContent, settings?.driverName?.reactiveStatusBadges ?? true)} table-auto text-sm border-separate ${tableBorderSpacing} ${rowSeparatorsClass(settings?.rowSeparators)}`}
         >
           <tbody>
             {standings.map(([classId, classStandings], index) => {
-              // Compute divider color once per class
-              // Priority: theme selected → CSS theme var; multi-class → class color; else → highlight
-              const classColorNum = classStats?.[classId]?.color;
-              const classColorHex =
-                classColorNum !== undefined
-                  ? `#${classColorNum.toString(16).padStart(6, '0')}`
-                  : undefined;
-              const highlightHex = `#${highlightColor.toString(16).padStart(6, '0')}`;
-              // var(--color-slate-500) inherits from ThemeManager's CSS remapping,
-              // resolving to the user's selected theme color at runtime.
-              const dividerColor =
+              const classColor = isMultiClass
+                ? classStats?.[classId]?.color
+                : highlightColor;
+              // The highlight divider resolves through the same lookup, with the
+              // same inputs, as this class's header, so the two always match.
+              // Theme: slate-500 follows ThemeManager's CSS remapping to the
+              // user's selected theme colour.
+              const dividerColorClass =
                 topDriverDivider === 'theme'
-                  ? 'var(--color-slate-500)'
-                  : isMultiClass
-                    ? (classColorHex ?? highlightHex)
-                    : highlightHex;
+                  ? 'border-slate-500'
+                  : topDriverDivider === 'highlight'
+                    ? getTailwindStyle(classColor, highlightColor, isMultiClass)
+                        .borderColor
+                    : '';
 
               const manufacturerStats = manufacturerCountsByClass[classId];
 
@@ -342,12 +361,8 @@ export const Standings = () => {
                 <Fragment key={classId}>
                   <DriverClassHeader
                     key={classId}
-                    className={classStats?.[classId]?.shortName}
-                    classColor={
-                      isMultiClass
-                        ? classStats?.[classId]?.color
-                        : highlightColor
-                    }
+                    className={carClassLabel(classStats?.[classId], classId, t)}
+                    classColor={classColor}
                     totalDrivers={classStats?.[classId]?.total}
                     sof={classStats?.[classId]?.sof}
                     estimatedLaps={estimatedLapsByClass[classId]}
@@ -389,11 +404,8 @@ export const Standings = () => {
                           <tr>
                             <td colSpan={100} className="px-2 py-0.5">
                               <hr
-                                className="border-2 border-t"
-                                style={{
-                                  borderColor: dividerColor,
-                                  opacity: 0.5,
-                                }}
+                                className={`border-2 border-t ${dividerColorClass}`}
+                                style={{ opacity: 0.5 }}
                               />
                             </td>
                           </tr>
@@ -547,5 +559,12 @@ export const Standings = () => {
           )}
       </div>
     </div>
+  );
+  return (
+    <ManufacturerLogoContext
+      value={savedSettings?.manufacturerLogoStyle ?? 'colour'}
+    >
+      {content}
+    </ManufacturerLogoContext>
   );
 };

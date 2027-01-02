@@ -6,6 +6,7 @@ import {
   type LapTraceRecord,
   type RaceControlBridge,
   type Session,
+  type LapTraceCarKey,
 } from '@irdashies/types';
 import { makeSyntheticLapTrace } from '../lapTrace/syntheticLap';
 
@@ -15,6 +16,7 @@ export function createPreviewStorage() {
   const traces = new Map<string, LapTraceRecord | null>();
   const referenceCallbacks = new Set<() => void>();
   const clearCallbacks = new Set<() => void>();
+  const clearOptimalCallbacks = new Set<(key: LapTraceCarKey) => void>();
   let incidentsCleared = false;
 
   // Fuel demos render their widget-owned fixture and never run the recorder.
@@ -70,21 +72,42 @@ export function createPreviewStorage() {
       clearCallbacks.add(cb);
       return () => clearCallbacks.delete(cb);
     },
+    requestClearOptimalLap: async (key) => {
+      traces.set(`${key.trackId}:${key.carPath}:optimal`, null);
+      clearOptimalCallbacks.forEach((cb) => cb(key));
+      return true;
+    },
+    onClearOptimalLap: (cb) => {
+      clearOptimalCallbacks.add(cb);
+      return () => clearOptimalCallbacks.delete(cb);
+    },
     getCurrentBestLapInfo: async () => {
       const driver = session?.DriverInfo?.Drivers.find(
         (d) => d.CarIdx === session?.DriverInfo.DriverCarIdx
       );
       if (!session || !driver) return null;
       return {
+        trackId: session.WeekendInfo.TrackID,
+        carPath: driver.CarPath,
         trackName: session.WeekendInfo.TrackDisplayName,
         carName: driver.CarScreenName,
         hasBest:
           traces.get(
             `${session.WeekendInfo.TrackID}:${driver.CarPath}:best`
           ) !== null,
+        hasSessionBest: false,
+        sessionBestKey: null,
+        hasOptimal:
+          (traces.get(
+            `${session.WeekendInfo.TrackID}:${driver.CarPath}:optimal`
+          ) ?? null) !== null,
       };
     },
     getGarage61SearchInfo: async () => null,
+    getDetectedCorners: async () => null,
+    saveDetectedCorners: async () => undefined,
+    getSessionBestLap: async () => null,
+    clearSessionBest: async () => false,
   };
 
   const raceControl: RaceControlBridge = {
@@ -126,6 +149,7 @@ export function createPreviewStorage() {
     replayIncident: async () => undefined,
     replayPitStop: async () => undefined,
     focusDriver: async () => undefined,
+    switchCamera: async () => undefined,
     clearIncidents: async () => {
       incidentsCleared = true;
     },

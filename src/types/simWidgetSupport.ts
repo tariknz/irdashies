@@ -1,9 +1,5 @@
 import { WIDGET_MANIFESTS } from './widgets';
-import {
-  SIMULATOR_IDS,
-  SIMULATOR_LABELS,
-  type ActiveSimulator,
-} from './simulators';
+import { SIMULATOR_IDS, type ActiveSimulator } from './simulators';
 
 /**
  * Which widgets cannot work under a given simulator, and what to tell the user.
@@ -77,12 +73,6 @@ export const widgetDisabledMessage = (
   simulator: ActiveSimulator | null | undefined
 ): string | null =>
   isWidgetDisabledForSim(config, widgetId, simulator) ? config.message : null;
-
-/** The label under a greyed-out toggle, e.g. "Not iRacing compatible". */
-export const widgetIncompatibleLabel = (
-  simulator: ActiveSimulator | null | undefined
-): string | null =>
-  simulator ? `Not ${SIMULATOR_LABELS[simulator]} compatible` : null;
 
 const knownWidgetIds = new Set<string>(WIDGET_MANIFESTS.map(({ id }) => id));
 

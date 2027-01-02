@@ -125,6 +125,7 @@ const LMU_CLASSES_FASTEST_FIRST = [
   'Hypercar',
   'LMP2',
   'LMP3',
+  'Innovative',
   'LMGT3',
   'LMGTE',
 ] as const;
@@ -134,6 +135,10 @@ const normaliseClassName = (name: string) =>
   name.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 type LmuClass = (typeof LMU_CLASSES_FASTEST_FIRST)[number];
+
+const LMU_CLASS_SHORT_NAMES: Partial<Record<LmuClass, string>> = {
+  Innovative: 'IC',
+};
 
 /**
  * Normalised spellings that each canonical class answers to.
@@ -146,12 +151,10 @@ const LMU_CLASS_KEYS: readonly (readonly [string, LmuClass])[] =
   LMU_CLASSES_FASTEST_FIRST.flatMap((name) => {
     const key = normaliseClassName(name);
     const short = key.startsWith('LM') ? key.slice(2) : undefined;
-    return short
-      ? ([
-          [key, name],
-          [short, name],
-        ] as const)
-      : ([[key, name]] as const);
+    const display = LMU_CLASS_SHORT_NAMES[name];
+    return [key, short, display && normaliseClassName(display)]
+      .filter((candidate): candidate is string => Boolean(candidate))
+      .map((candidate) => [candidate, name] as const);
   });
 
 /**
@@ -202,6 +205,12 @@ const lmuCanonicalClass = (
   return abbreviated.size === 1 ? [...abbreviated][0] : undefined;
 };
 
+const lmuClassShortName = (className: string): string => {
+  const canonical = lmuCanonicalClass(className);
+  if (canonical === undefined) return className;
+  return LMU_CLASS_SHORT_NAMES[canonical] ?? canonical;
+};
+
 /** Speed rank of a class, or -1 when it is not one this build knows. */
 const lmuClassRank = (className: string | undefined): number => {
   const canonical = lmuCanonicalClass(className);
@@ -219,9 +228,15 @@ const lmuClassRank = (className: string | undefined): number => {
  */
 export const isLmuRaceSession = (session: number): boolean => session >= 10;
 
-function sessionType(session: number): string {
+export const isLmuQualifyingSession = (session: number): boolean =>
+  session >= 5 && session <= 8;
+
+/** `Private Qualify` is LMU's own; its settings are those of `Lone Qualify`. */
+function sessionType(session: number, privateQualifying?: boolean): string {
   if (isLmuRaceSession(session)) return 'Race';
-  if (session >= 5 && session <= 8) return 'Open Qualify';
+  if (isLmuQualifyingSession(session)) {
+    return privateQualifying ? 'Private Qualify' : 'Open Qualify';
+  }
   if (session >= 1) return 'Practice';
   return 'Offline Testing';
 }
@@ -372,7 +387,14 @@ export function mapLmuSession(
    * change on every other tick.
    */
   sessionIdentity?: LmuSessionIdentity,
-  sectorBoundaries?: readonly number[] | null
+  sectorBoundaries?: readonly number[] | null,
+  /**
+   * The country saved for a driver, for an online grid where LMU gives none
+   * now. Never asked for an AI entry: LMU names its AI after real people.
+   */
+  savedNationality?: (driverName: string) => string | undefined,
+  /** The player's country offline, the only one shown there. */
+  ownNationality?: string
 ): Session {
   const trackLengthM = raw.lapDist;
   const playerDriver = raw.drivers.find((d) => d.isPlayer);
@@ -385,8 +407,10 @@ export function mapLmuSession(
   );
 
   // Keyed by the name the sim reports, which is the only handle
-  // /rest/multiplayer/teams gives us. Absent outside multiplayer.
-  const nationalities = rest?.nationalities;
+  // /rest/multiplayer/teams gives us. Online only: going offline leaves the
+  // last online grid's behind, and an AI can be named after someone on it.
+  const isOnline = (raw.gameMode ?? 0) !== 0;
+  const nationalities = isOnline ? rest?.nationalities : undefined;
   // Keyed by CarIdx, from /rest/watch/standings. Absent until that endpoint
   // has answered, which is what the entry-name parse below covers.
   const teamNames = rest?.teamNames;
@@ -400,6 +424,20 @@ export function mapLmuSession(
       control: d.control,
       isPlayer: d.isPlayer || d.id === ownSlot,
     });
+
+  const fallbackNationality = (d: Raw['drivers'][number]) => {
+    if (isOnline) {
+      return d.name && !isAiEntry(d) ? savedNationality?.(d.name) : undefined;
+    }
+    return d.isPlayer || d.id === ownSlot ? ownNationality : undefined;
+  };
+  const countryOf = (d: Raw['drivers'][number]) => {
+    const current = lmuNationalityFor(nationalities, d.name);
+    // Null is a name LMU has several of. The saved one goes by name too, so it
+    // could be another driver's.
+    if (current === null) return undefined;
+    return current ?? fallbackNationality(d);
+  };
 
   const drivers: Driver[] = raw.drivers.map((d) => ({
     CarIdx: d.id,
@@ -444,7 +482,7 @@ export function mapLmuSession(
     // championship-qualified "LMP2_ELMS" the sim reports. An unrecognised
     // class keeps whatever LMU called it -- better a name this build does not
     // know than no name at all.
-    CarClassShortName: lmuCanonicalClass(d.className) ?? d.className,
+    CarClassShortName: lmuClassShortName(d.className),
     // Higher is faster: the faster-car warning compares these directly, and
     // with every class at 0 it could never fire. Derived from the same rank
     // as the colour, so the two agree by construction.
@@ -509,13 +547,13 @@ export function mapLmuSession(
     // `control === 1` only: an entry whose control the sim did not report
     // stays eligible rather than silently losing its rank.
     LmuRating: mergeRating(
-      lmuNationalityFor(nationalities, d.name),
+      countryOf(d),
       d.name && !isAiEntry(d) ? ratingFor?.(d.name) : undefined
     ),
   }));
 
   const playerIdx = playerDriver?.id ?? -1;
-  const currentSessionType = sessionType(raw.session);
+  const currentSessionType = sessionType(raw.session, rest?.privateQualifying);
 
   // Qualifying grid: qualification is LMU's quali time; class ranks computed
   // within each class so the standings fall back to a proper grid.

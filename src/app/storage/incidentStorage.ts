@@ -1,9 +1,16 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { IncidentType, type Incident } from '../../types/raceControl';
+import { MAX_INCIDENTS_PER_SESSION } from '../eventHistory';
 import logger from '../logger';
 import {
+  serializeRebuild,
+  stageRebuild,
+  type RebuildBatch,
+} from './rebuildArchive';
+import {
   createArchiveWriter,
+  isArchiveFileId,
   listArchiveFiles,
   pruneArchiveFile,
   removeArchiveFile,
@@ -25,19 +32,16 @@ function getPathForLog(filePath: string): string {
 }
 
 function hasSessionId(sessionId: string): boolean {
-  if (sessionId.trim()) return true;
-  logger.warn('[IncidentStorage] Ignored operation without a session ID');
+  if (isArchiveFileId(sessionId)) return true;
+  logger.warn('[IncidentStorage] Ignored operation with an invalid session ID');
   return false;
 }
 
 /**
  * Debounce window for the session-incidents write. A burst of incidents
- * (e.g. a multi-car pileup) collapses into a single write. Matches the
- * project default (ARCHITECTURE_RULES.md R6.2).
+ * (e.g. a multi-car pileup) collapses into a single write.
  */
 const WRITE_DEBOUNCE_MS = 250;
-/** Matches the renderer cap and bounds serialization cost in long sessions. */
-const MAX_INCIDENTS_PER_SESSION = 2_000;
 interface SessionCache {
   incidents: Incident[];
   loaded: Promise<void>;
@@ -47,6 +51,18 @@ interface SessionCache {
 const caches = new Map<string, SessionCache>();
 const removals = new Map<string, Promise<void>>();
 const pendingAppends = new Set<Promise<void>>();
+const beforeRemoval = new Set<(sessionId: string) => void>();
+
+export function onIncidentArchiveRemoval(
+  listener: (sessionId: string) => void
+) {
+  beforeRemoval.add(listener);
+  return () => beforeRemoval.delete(listener);
+}
+
+function stopRebuild(sessionId: string) {
+  for (const listener of beforeRemoval) listener(sessionId);
+}
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -174,9 +190,51 @@ export function appendIncident(
   incident: Incident,
   storageDir = getStorageDir()
 ): Promise<void> {
-  const operation = appendIncidentInternal(sessionId, incident, storageDir);
+  // Queue live appends behind an in-flight replacement for the same archive.
+  const operation = serializeRebuild(getFilePath(sessionId, storageDir), () =>
+    appendIncidentInternal(sessionId, incident, storageDir)
+  );
   pendingAppends.add(operation);
   return operation.finally(() => pendingAppends.delete(operation));
+}
+
+export async function replaceIncidents(
+  sessionId: string,
+  incidents: readonly Incident[],
+  storageDir = getStorageDir(),
+  batch?: RebuildBatch
+): Promise<void> {
+  if (!hasSessionId(sessionId)) return;
+  const filePath = getFilePath(sessionId, storageDir);
+  try {
+    await stageRebuild(batch, (target) =>
+      serializeRebuild(
+        filePath,
+        async () => {
+          const entry = await ensureCache(filePath);
+          // pause() waits for an in-flight shutdown flush and blocks new flushes
+          // through the atomic rename, so an older snapshot cannot land afterwards.
+          await entry.writer.pause();
+          target.hold(entry.writer.resume);
+          if (incidents.length > MAX_INCIDENTS_PER_SESSION)
+            throw new Error('Incident archive full');
+          const capture = [...incidents];
+          target.stage(
+            filePath,
+            JSON.stringify(capture),
+            () => {
+              entry.incidents = capture;
+            },
+            () => caches.get(filePath) === entry
+          );
+        },
+        target
+      )
+    );
+  } catch (error) {
+    logger.error('[IncidentStorage] Failed to replace incidents:', error);
+    throw new Error('Failed to persist rebuilt incidents', { cause: error });
+  }
 }
 
 export async function clearIncidents(
@@ -186,6 +244,7 @@ export async function clearIncidents(
   if (!hasSessionId(sessionId)) return;
   const filePath = getFilePath(sessionId, storageDir);
 
+  stopRebuild(sessionId);
   await removeArchiveFile(filePath, caches, removals);
 }
 
@@ -203,9 +262,10 @@ export async function pruneOldSessions(
   const files = await listSessionFiles(storageDir);
   const toDelete = files.slice(0, Math.max(0, files.length - retention));
   await Promise.all(
-    toDelete.map((filePath) =>
-      pruneArchiveFile(filePath, caches, removals, '[IncidentStorage]')
-    )
+    toDelete.map((filePath) => {
+      stopRebuild(path.basename(filePath, '.json').slice('incidents-'.length));
+      return pruneArchiveFile(filePath, caches, removals, '[IncidentStorage]');
+    })
   );
 }
 

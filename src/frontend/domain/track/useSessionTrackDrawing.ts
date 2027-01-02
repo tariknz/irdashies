@@ -10,7 +10,7 @@ import {
 import type { TrackDrawing } from './trackDrawing';
 import { useTrackDrawing } from './useTrackDrawing';
 
-const sameLmuTrackMap = (
+export const sameLmuTrackMap = (
   a: LmuTrackMap | undefined,
   b: LmuTrackMap | undefined
 ): boolean =>

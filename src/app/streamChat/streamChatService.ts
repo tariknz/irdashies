@@ -58,14 +58,13 @@ const defaultSources: StreamChatSources = {
   youtube: (events) => createYoutubeSource(events),
 };
 
-/** What one dashboard asks for; nothing while its widget is disabled. */
+/** What one dashboard asks for: the channels of each Stream Chat switched on. */
 export const readStreamChatChannels = (
   dashboard: DashboardLayout | undefined
-): StreamChatChannels | undefined => {
-  const widget = dashboard?.widgets.find((w) => w.id === 'streamchat');
-  if (!widget?.enabled) return undefined;
-  return normalizeStreamChatChannels(widget.config);
-};
+): StreamChatChannels[] =>
+  (dashboard?.widgets ?? [])
+    .filter((w) => w.enabled && (w.type ?? w.id) === 'streamchat')
+    .map((w) => normalizeStreamChatChannels(w.config));
 
 const STATUS_RANK: Record<StreamChatSourceStatus, number> = {
   off: 0,
@@ -126,9 +125,7 @@ export class StreamChatService {
   applyDashboards(dashboards: (DashboardLayout | undefined)[]): void {
     if (this.disposed) return;
     const wanted = new Map<string, [StreamChatPlatform, string]>();
-    for (const dashboard of dashboards) {
-      const channels = readStreamChatChannels(dashboard);
-      if (!channels) continue;
+    for (const channels of dashboards.flatMap(readStreamChatChannels)) {
       if (channels.twitch) {
         wanted.set(sourceKey('twitch', channels.twitch), [
           'twitch',

@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { CloudRainIcon } from '@phosphor-icons/react';
+import { useT } from '@irdashies/i18n';
 
 interface Props {
   precipitation: number | undefined | null;
@@ -8,6 +9,7 @@ interface Props {
 
 export const WeatherPrecipitation = memo(
   ({ precipitation, variant = 'default' }: Props) => {
+    const t = useT('widgets/weather');
     const hasPrecipitation =
       precipitation !== undefined && precipitation !== null;
     // iRacing provides precipitation as 0.0 to 1.0 decimal
@@ -20,7 +22,7 @@ export const WeatherPrecipitation = memo(
       return (
         <div
           className="bg-slate-800/70 px-2 py-1 rounded-sm min-w-0"
-          title="Precipitation"
+          title={t('precipitation.title')}
         >
           <div className="flex items-center gap-x-1.5">
             <CloudRainIcon size={12} className="flex-none text-white/50" />
@@ -36,7 +38,7 @@ export const WeatherPrecipitation = memo(
           <div className="flex items-center gap-x-1.5 text-sm">
             <CloudRainIcon size={12} className="flex-none text-white/50" />
             <span className="truncate min-w-0 text-white/60">
-              Precipitation
+              {t('precipitation.title')}
             </span>
             <div className="flex-none whitespace-nowrap text-right font-medium">
               {value}
@@ -51,7 +53,7 @@ export const WeatherPrecipitation = memo(
         <div className="flex flex-row gap-x-2 items-center text-sm">
           <CloudRainIcon className="flex-none" />
           <span className="truncate min-w-0 flex-1 @max-[120px]:hidden">
-            Precipitation
+            {t('precipitation.title')}
           </span>
           <div className="flex-none whitespace-nowrap text-right">{value}</div>
         </div>

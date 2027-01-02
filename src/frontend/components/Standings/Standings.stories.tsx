@@ -1,6 +1,8 @@
-import { Meta, StoryObj } from '@storybook/react-vite';
+import { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { Standings } from './Standings';
+import { REACTIVE_COLUMNS } from './reactiveColumns';
 import {
+  CaptureChannelDecorator,
   TelemetryDecorator,
   DynamicTelemetrySelector,
   TelemetryDecoratorWithConfig,
@@ -27,11 +29,16 @@ import {
   type P2PDisplayState,
 } from '@irdashies/context';
 import type {
+  ChannelPayloads,
   SessionTimingSnapshot,
   StandingsConfig,
   StandingsWidgetSettings,
 } from '@irdashies/types';
-import { defaultDashboard, getWidgetDefaultConfig } from '@irdashies/types';
+import {
+  defaultDashboard,
+  getWidgetDefaultConfig,
+  type WidgetCorners,
+} from '@irdashies/types';
 import {
   calculateIRatingGain,
   type CalculationResult,
@@ -44,6 +51,8 @@ import type { ResolvedDriverTag } from './hooks/useDriverTagMap';
 import { SessionBar } from './components/SessionBar/SessionBar';
 
 import { TitleBar } from './components/TitleBar/TitleBar';
+import { ThemeManager } from '../ThemeManager/ThemeManager';
+import { WidgetScale } from '@irdashies/domain/widgetPresentation/WidgetScale';
 import {
   useCarClassStats,
   useDriverStandings,
@@ -52,6 +61,8 @@ import {
 } from './hooks';
 import { useDriverIncidents, useSessionLapCount, useBrakeBias } from './hooks';
 import { useCurrentTime } from './hooks/useCurrentTime';
+import { carClassLabel } from './hooks/getCarClassDisplayName';
+import { useT } from '@irdashies/i18n';
 import { useTrackWetness } from './hooks/useTrackWetness';
 import { usePrecipitation } from './hooks/usePrecipitation';
 import { useTrackTemperature } from './hooks/useTrackTemperature';
@@ -76,6 +87,7 @@ const StandingsWithoutHeaderFooter = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -99,7 +111,7 @@ const StandingsWithoutHeaderFooter = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -231,6 +243,29 @@ export const Primary: Story = {
   decorators: [TelemetryDecorator()],
 };
 
+/**
+ * Every column that can be reactive is: each stays hidden until a driver has
+ * data for it, and the widget fits its content.
+ */
+export const ReactiveColumns: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      standings: {
+        reactiveColumns: Object.keys(REACTIVE_COLUMNS),
+        lapTimeDeltas: { enabled: true, numLaps: 3 },
+      },
+    }),
+  ],
+};
+
+export const RowSeparators: Story = {
+  decorators: [
+    TelemetryDecoratorWithConfig(undefined, {
+      standings: { rowSeparators: true },
+    }),
+  ],
+};
+
 export const DynamicTelemetry: Story = {
   decorators: [
     (Story, context) => {
@@ -259,12 +294,74 @@ export const MultiClassPCCWithClio: Story = {
   decorators: [TelemetryDecorator('/test-data/1731637331038')],
 };
 
+const strengthOfFieldCapture = '/test-data/1767346240219';
+
+/** General > Corner Radius: 0 is square, 100% the default, up to 400%. */
+export const CornerRadius: StoryObj<{ cornerRadius: number }> = {
+  args: { cornerRadius: 300 },
+  argTypes: {
+    cornerRadius: { control: { type: 'range', min: 0, max: 400, step: 25 } },
+  },
+  decorators: [
+    (Story, context) =>
+      TelemetryDecoratorWithConfig(
+        undefined,
+        {},
+        { cornerRadius: context.args.cornerRadius }
+      )(Story, context),
+  ],
+  render: () => (
+    <ThemeManager>
+      <Standings />
+    </ThemeManager>
+  ),
+};
+
+/** A widget's own corners, which override the general Corner Radius. */
+export const OwnCorners: StoryObj<WidgetCorners> = {
+  args: { tl: 16, tr: 0, br: 16, bl: 0 },
+  argTypes: Object.fromEntries(
+    ['tl', 'tr', 'br', 'bl'].map((corner) => [
+      corner,
+      { control: { type: 'range', min: 0, max: 32, step: 1 } },
+    ])
+  ),
+  decorators: [TelemetryDecorator()],
+  render: (corners) => (
+    <ThemeManager>
+      <WidgetScale corners={corners}>
+        <Standings />
+      </WidgetScale>
+    </ThemeManager>
+  ),
+};
+
+export const StrengthOfField: StoryObj<{ showStrengthOfField: boolean }> = {
+  args: { showStrengthOfField: true },
+  argTypes: { showStrengthOfField: { control: 'boolean' } },
+  decorators: [
+    CaptureChannelDecorator(strengthOfFieldCapture),
+    (Story, context) =>
+      TelemetryDecoratorWithConfig(strengthOfFieldCapture, {
+        standings: {
+          headerBar: {
+            ...getWidgetDefaultConfig('standings').headerBar,
+            strengthOfField: {
+              enabled: context.args.showStrengthOfField === true,
+            },
+          },
+        },
+      })(Story, context),
+  ],
+};
+
 // Component that calculates irating change for the standings (demo only)
 const StandingsWithIRatingCalculation = () => {
   const settings = useStandingsSettings();
   const { isDriving } = useDrivingState();
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -322,7 +419,7 @@ const StandingsWithIRatingCalculation = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -483,6 +580,46 @@ export const GT3Practice: Story = {
   decorators: [TelemetryDecorator('/test-data/1732355190142')],
 };
 
+const flagsBeforeTimedLapCapture = '/test-data/1732355190142';
+const REPAIR_FLAG = 0x00100000;
+
+/**
+ * Flags every third car for repair, so practice drivers with and without a
+ * timed lap both carry a meatball. Wraps the capture's channel bridge.
+ */
+const RepairFlagDecorator: Decorator = (Story) => {
+  const base = window.channelBridge;
+  window.channelBridge = useMemo(
+    () =>
+      base && {
+        ...base,
+        subscribe: (channel, callback) =>
+          base.subscribe(channel, (payload) => {
+            if (channel !== 'standings.snapshot') return callback(payload);
+            const standings = payload as ChannelPayloads['standings.snapshot'];
+            const flagged: ChannelPayloads['standings.snapshot'] = {
+              ...standings,
+              carIdxSessionFlags: standings.carIdxSessionFlags.map(
+                (flags, carIdx) =>
+                  carIdx % 3 === 0 ? flags | REPAIR_FLAG : flags
+              ),
+            };
+            callback(flagged as typeof payload);
+          }),
+      },
+    [base]
+  );
+  return <Story />;
+};
+
+export const FlagsBeforeTimedLap: Story = {
+  decorators: [
+    RepairFlagDecorator,
+    CaptureChannelDecorator(flagsBeforeTimedLapCapture),
+    TelemetryDecorator(flagsBeforeTimedLapCapture),
+  ],
+};
+
 export const GT3Race: Story = {
   decorators: [TelemetryDecorator('/test-data/1732359661942')],
 };
@@ -537,6 +674,22 @@ export const TeamSession: Story = {
           'lastTime',
           'lapTimeDeltas',
         ],
+      },
+    }),
+  ],
+};
+
+const reactiveTeamCapture = '/test-data/1763227688917';
+
+export const ReactiveTeamNames: Story = {
+  decorators: [
+    CaptureChannelDecorator(reactiveTeamCapture),
+    TelemetryDecoratorWithConfig(reactiveTeamCapture, {
+      standings: {
+        driverName: { enabled: false },
+        teamName: { enabled: true },
+        pitStatus: { enabled: true },
+        reactiveColumns: ['pitStatus'],
       },
     }),
   ],
@@ -636,6 +789,7 @@ const StandingsWithoutHeader = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -659,7 +813,7 @@ const StandingsWithoutHeader = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -791,6 +945,7 @@ const StandingsWithoutFooter = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -817,7 +972,7 @@ const StandingsWithoutFooter = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -1045,6 +1200,7 @@ const StandingsWithFullHeader = () => {
 
   const standings = useDriverStandings(settings);
   const classStats = useCarClassStats();
+  const t = useT('widgets/standings');
   const numCarClasses = useWeekendInfoNumCarClasses();
   const isMultiClass = (numCarClasses ?? 0) > 1;
   const highlightColor = useHighlightColor();
@@ -1069,7 +1225,7 @@ const StandingsWithFullHeader = () => {
               <Fragment key={classId}>
                 <DriverClassHeader
                   key={classId}
-                  className={classStats?.[classId]?.shortName}
+                  className={carClassLabel(classStats?.[classId], classId, t)}
                   classColor={
                     isMultiClass ? classStats?.[classId]?.color : highlightColor
                   }
@@ -1216,6 +1372,20 @@ export const PositionDividerTheme: Story = {
         driverStandings: {
           numTopDrivers: 3,
           topDriverDivider: 'theme',
+        },
+      },
+    }),
+  ],
+};
+
+export const PositionDividerMultiClass: Story = {
+  name: 'Position Divider (Multi-class)',
+  decorators: [
+    TelemetryDecoratorWithConfig('/test-data/1781323503005', {
+      standings: {
+        driverStandings: {
+          numTopDrivers: 3,
+          topDriverDivider: 'highlight',
         },
       },
     }),

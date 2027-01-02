@@ -1,0 +1,22 @@
+name: Pull request format
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review, converted_to_draft]
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          # The first parent of the PR merge commit is the tested base.
+          fetch-depth: 2
+      - name: Highlight verification changes for review
+        continue-on-error: true
+        run: node tools/verification-summary.mjs
+      - run: node tools/check-pr.mjs

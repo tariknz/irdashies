@@ -1,6 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LanguageProvider } from '@irdashies/i18n';
+import { windowLanguage } from '../../../i18n/windowLanguage';
 import { AdvancedSettings } from './AdvancedSettings';
 
 const mocks = vi.hoisted(() => ({
@@ -26,6 +28,9 @@ vi.mock('./ChromiumFlagsSettings', () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.reset.mockResolvedValue({ widgets: [] });
+});
+afterEach(async () => {
+  await act(() => windowLanguage.setLanguage('en'));
 });
 describe('Advanced reset and feedback', () => {
   it.each([
@@ -77,5 +82,23 @@ describe('Advanced reset and feedback', () => {
       'aria-invalid',
       'false'
     );
+  });
+
+  it('marks invalid JSON in another language, and translates on a change', async () => {
+    render(
+      <LanguageProvider>
+        <AdvancedSettings />
+      </LanguageProvider>
+    );
+    await act(() => windowLanguage.setLanguage('en-XA'));
+    const input = screen.getByRole('textbox');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'invalid');
+    await userEvent.click(screen.getByRole('button', { name: /^\[Šåvé/ }));
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Invalid JSON');
+    await act(() => windowLanguage.setLanguage('en'));
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('Invalid JSON');
   });
 });

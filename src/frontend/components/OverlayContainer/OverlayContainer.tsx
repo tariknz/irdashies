@@ -8,16 +8,20 @@ import {
   SectorTimingUpdater,
   useHiddenWidgetIds,
 } from '@irdashies/context';
-import type { WidgetLayout } from '@irdashies/types';
+import { widgetAllowsInstances, type WidgetLayout } from '@irdashies/types';
 import { WidgetContainer } from '../WidgetContainer';
+import { withWidgetLayout } from '../WidgetContainer/resizeScale';
 import { getWidget } from '../../WidgetIndex';
 import { XIcon } from '@phosphor-icons/react';
 import { ErrorBoundary } from '../ErrorBoundary/ErrorBoundary';
 import { PushToPassUpdater } from './PushToPassUpdater';
 import { PitLapUpdater } from './PitLapUpdater';
 import { WidgetRuntimeProvider } from '../../widgetRuntime';
+import { WidgetInstanceProvider } from '@irdashies/domain/widgetInstance';
+import { useT } from '@irdashies/i18n';
 
 export const OverlayContainer = memo(() => {
+  const t = useT('settings');
   const {
     currentDashboard,
     dashboardProfileId,
@@ -59,24 +63,17 @@ export const OverlayContainer = memo(() => {
       const dashboard = dashboardRef.current;
       const widget = dashboard?.widgets.find((w) => w.id === widgetId);
       const widgetType = widget?.type || widgetId;
-      bridge.openWidgetSettings?.(widgetType);
+      bridge.openWidgetSettings?.(
+        widgetAllowsInstances(widgetType) ? widgetId : widgetType
+      );
     },
     [bridge]
   );
 
   const handleLayoutChange = useCallback(
-    (widgetId: string, layout: WidgetLayout) => {
+    (widgetId: string, layout: WidgetLayout, scale?: number) => {
       onDashboardUpdated?.(
-        (latest) => {
-          if (!latest.widgets.some((widget) => widget.id === widgetId))
-            return latest;
-          return {
-            ...latest,
-            widgets: latest.widgets.map((widget) =>
-              widget.id === widgetId ? { ...widget, layout } : widget
-            ),
-          };
-        },
+        (latest) => withWidgetLayout(latest, widgetId, layout, scale),
         { profileId: dashboardProfileId, skipWindowRefresh: true }
       );
     },
@@ -149,7 +146,9 @@ export const OverlayContainer = memo(() => {
                 resetAfterMs={2000}
               >
                 <WidgetRuntimeProvider widgetType={widget.type || widget.id}>
-                  <WidgetComponent {...widget.config} />
+                  <WidgetInstanceProvider widget={widget}>
+                    <WidgetComponent {...widget.config} />
+                  </WidgetInstanceProvider>
                 </WidgetRuntimeProvider>
               </ErrorBoundary>
             ) : null}
@@ -163,7 +162,7 @@ export const OverlayContainer = memo(() => {
           className="pointer-events-auto fixed top-12.5 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 px-3 py-2 bg-sky-500 hover:bg-sky-600 text-white rounded shadow-lg transition-colors cursor-pointer"
         >
           <XIcon size={18} weight="bold" />
-          <span className="text-sm font-medium">Exit Edit Mode</span>
+          <span className="text-sm font-medium">{t('editMode.exit')}</span>
         </button>
       )}
     </div>

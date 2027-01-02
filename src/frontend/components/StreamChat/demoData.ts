@@ -1,3 +1,4 @@
+/* eslint-disable architecture/translated-ui-text -- made-up chat messages */
 import type { ChatMessage } from './types';
 
 /** Demo messages are shown unfiltered, so they name no channel. */
@@ -183,7 +184,7 @@ export const DEMO_MESSAGES: DemoMessage[] = [
     text: 'Skvely zavod!',
     emotes: [],
     segments: [{ type: 'text', text: 'Skvely zavod!' }],
-    badges: [{ kind: 'member', label: 'Member' }],
+    badges: [{ kind: 'member' }],
   },
   {
     id: '102',
@@ -193,7 +194,7 @@ export const DEMO_MESSAGES: DemoMessage[] = [
     text: 'Please keep the chat friendly',
     emotes: [],
     segments: [{ type: 'text', text: 'Please keep the chat friendly' }],
-    badges: [{ kind: 'moderator', label: 'Moderator' }],
+    badges: [{ kind: 'moderator' }],
   },
   {
     id: '103',
@@ -212,7 +213,7 @@ export const DEMO_MESSAGES: DemoMessage[] = [
     text: 'Thanks for watching, leave a like!',
     emotes: [],
     segments: [{ type: 'text', text: 'Thanks for watching, leave a like!' }],
-    badges: [{ kind: 'owner', label: 'Owner' }],
+    badges: [{ kind: 'owner' }],
   },
   {
     id: '105',
@@ -222,7 +223,7 @@ export const DEMO_MESSAGES: DemoMessage[] = [
     text: 'That last corner was perfect',
     emotes: [],
     segments: [{ type: 'text', text: 'That last corner was perfect' }],
-    badges: [{ kind: 'verified', label: 'Verified' }],
+    badges: [{ kind: 'verified' }],
   },
   {
     id: '106',

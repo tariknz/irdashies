@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useT } from '@irdashies/i18n';
 import {
   LiveChannelBridgeDecorator,
   TelemetryDecorator,
@@ -116,6 +117,7 @@ const LayoutPreview = ({
   /** A track and layout with no corner data, as the widget sees it. */
   cornersUnavailable?: boolean;
 }) => {
+  const t = useT('widgets/laptrace');
   const barSide = lapTraceElementSide(tree, 'brakeCue') ?? 'right';
   const renderElement = (id: string): ReactNode => {
     switch (id) {
@@ -154,7 +156,9 @@ const LayoutPreview = ({
               cornersUnavailable ? [] : entries.map((entry) => entry.label)
             }
             latestScale={1.4}
-            unavailable={cornersUnavailable}
+            notice={
+              cornersUnavailable ? t('lastCorner.notAvailable') : undefined
+            }
           />
         );
       case 'brakeCue':

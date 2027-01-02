@@ -28,9 +28,9 @@ const EMPTY: LovelyTrackData = {
  *    session.
  *
  * A name that reaches none of them yields nothing, and the widgets stay blank.
- * That is deliberate: the near-miss matching in loadTrackData used to answer
- * an LMU display name with whatever shared a word, and "Michelin Raceway Road
- * Atlanta" came back as "daytona 2011 road".
+ * That is deliberate: loadTrackData used to answer a missing name with whatever
+ * shared a word, and "Michelin Raceway Road Atlanta" came back as "daytona 2011
+ * road".
  *
  * Used by the Corner Names overlay and by the Lap Trace's corner comparison,
  * which is why it lives here rather than beside either of them.

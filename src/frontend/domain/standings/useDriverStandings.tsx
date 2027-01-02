@@ -1,3 +1,4 @@
+import { useSimRatingField } from './useSimRatingField';
 import { useMemo } from 'react';
 import { perfMetrics } from '@irdashies/utils/perfMetrics';
 import {
@@ -112,6 +113,7 @@ export const useDriverStandingsWithExcluded = (
   } = settings ?? {};
 
   const sessionDrivers = useSessionDrivers();
+  const simRatingField = useSimRatingField();
   // Use focus car index which handles spectator mode (uses CamCarIdx when spectating)
   const standingsSnapshot = useStandingsSnapshot();
   const driverCarIdx = standingsSnapshot?.focusCarIdx ?? undefined;
@@ -302,8 +304,14 @@ export const useDriverStandingsWithExcluded = (
           sessionType,
           settings?.iratingChange?.estimateInPractice ?? false
         )
-          ? augmentStandingsWithIRating(positionChangeAugmentedGroupedByClass)
+          ? augmentStandingsWithIRating(
+              positionChangeAugmentedGroupedByClass,
+              simRatingField
+            )
           : positionChangeAugmentedGroupedByClass;
+
+        const liveOrder =
+          useLivePositionStandings && hasLiveOrder(driverLivePositions);
 
         // Calculate gap to class leader when enabled OR when interval is enabled (interval needs gap data)
         const gapAugmentedGroupedByClass =
@@ -315,7 +323,9 @@ export const useDriverStandingsWithExcluded = (
                 carIdxOnPitRoad,
                 carIdxEstTime,
                 useLivePositionStandings,
-                sessionType
+                sessionType,
+                liveOrder,
+                carIdxLapCompleted
               )
             : iratingAugmentedGroupedByClass;
 
@@ -326,9 +336,7 @@ export const useDriverStandingsWithExcluded = (
                 carIdxLap,
                 carIdxLapDistPct,
                 intervalDisplayMode === 'laps',
-                useLivePositionStandings && hasLiveOrder(driverLivePositions)
-                  ? carIdxOnPitRoad
-                  : undefined,
+                liveOrder ? carIdxOnPitRoad : undefined,
                 carIdxLapCompleted
               )
             )
@@ -417,6 +425,7 @@ export const useDriverStandingsWithExcluded = (
       useLivePositionStandings,
       isOfficial,
       eventType,
+      simRatingField,
       settings?.iratingChange?.estimateInPractice,
       gapEnabled,
       gapReference,

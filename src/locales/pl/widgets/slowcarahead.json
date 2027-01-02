@@ -1,0 +1,14 @@
+{
+  "manifest.barThickness.description": "Grubość kolorowego paska widgetu (px).",
+  "manifest.barThickness.label": "Grubość paska",
+  "manifest.maxDistance.description": "Największa odległość wolnego auta, przy której widget jest widoczny.",
+  "manifest.maxDistance.label": "Maksymalna odległość (m)",
+  "manifest.showOnlyWhenOnTrack.description": "Po włączeniu widget jest pokazywany tylko podczas jazdy",
+  "manifest.showOnlyWhenOnTrack.label": "Pokazuj tylko na torze",
+  "manifest.slowSpeedThreshold.description": "Próg, poniżej którego auto uznaje się za wolne i pojawia się widget.",
+  "manifest.slowSpeedThreshold.label": "Próg wolnej prędkości (km/h)",
+  "manifest.stoppedSpeedThreshold.description": "Próg, poniżej którego auto uznaje się za stojące i pasek robi się czerwony.",
+  "manifest.stoppedSpeedThreshold.label": "Próg prędkości stojącego auta (km/h)",
+  "settings.page.description": "Pokazuje wskaźnik wolnych aut z przodu",
+  "settings.page.title": "Wolne auto z przodu"
+}

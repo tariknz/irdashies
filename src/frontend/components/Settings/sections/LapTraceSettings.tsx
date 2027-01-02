@@ -3,6 +3,7 @@ import { useStoredTab } from '../hooks/useStoredTab';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { ArrowSquareOutIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { BaseSettingsSection } from '../components/BaseSettingsSection';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
   LapTraceWidgetSettings,
   LayoutNode,
@@ -20,7 +21,17 @@ import type {
   LapTraceSoundCue,
   BrakeCueSound,
 } from '@irdashies/types';
-import { useDashboard, useLapTraceStore } from '@irdashies/context';
+import {
+  useActiveSimulator,
+  useDashboard,
+  useLapTraceStore,
+} from '@irdashies/context';
+import { useT } from '@irdashies/i18n';
+import {
+  effectiveReferenceSource,
+  unavailableReferenceSources,
+} from '@irdashies/domain/lapTrace/effectiveReferenceSource';
+import type { LapTraceText } from '@irdashies/utils/lapTrace/lapTraceText';
 import { MAX_METERS_BEHIND } from '@irdashies/utils/lapTrace/lapTraceWindow';
 import { BRAKE_CUE_MIN_PEAK_DEFAULT } from '../../../domain/lapTrace/brakeCuePoints';
 import { SettingDivider } from '../components/SettingDivider';
@@ -43,7 +54,7 @@ import { SettingProps, settingPropFor } from '../components/SettingProp';
 import { LayoutVisualizer } from './LayoutVisualizer';
 import {
   LAP_TRACE_ELEMENTS,
-  lapTraceElementSide,
+  lapTraceBarSide,
   resolveLapTraceLayoutTree,
 } from '../../LapTrace/layoutTree';
 import {
@@ -80,7 +91,7 @@ type Garage61Status =
       car?: string;
       track?: string;
     }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; message: LapTraceText }
   | null;
 
 type IbtStatus =
@@ -93,7 +104,7 @@ type IbtStatus =
       car?: string;
       track?: string;
     }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; message: LapTraceText }
   | null;
 
 /** Format seconds as M:SS.mmm for the imported-lap readout. */
@@ -108,6 +119,7 @@ const defaultConfig = getWidgetDefaultConfig('laptrace');
 
 const TABS = [
   'layout',
+  'reference',
   'trace',
   'corner',
   'braking',
@@ -116,11 +128,13 @@ const TABS = [
   'help',
 ] as const;
 
-const LAST_CORNER_DISPLAY_LABELS = {
-  corner: 'Corner Label',
-  cornerTimeDelta: 'Corner Time Delta',
-  brakePointDelta: 'Brake Point Delta',
-  apexSpeedDelta: 'Min Speed Delta',
+const LAST_CORNER_DISPLAY_LABEL_KEYS = {
+  corner: 'settings.column.corner',
+  cornerTime: 'settings.column.cornerTime',
+  cornerTimeDelta: 'settings.column.cornerTimeDelta',
+  brakingSpeedDelta: 'settings.column.brakingSpeedDelta',
+  brakePointDelta: 'settings.column.brakePointDelta',
+  apexSpeedDelta: 'settings.column.minSpeedDelta',
 } as const;
 
 /** A compact labelled colour swatch, two of which sit per row in the grid. */
@@ -150,46 +164,79 @@ const ColorField = ({
  * each entry says which handler it feeds instead of assuming a colours key.
  */
 type ColorFieldSpec =
-  | { kind: 'color'; key: keyof LapTraceColors; label: string }
-  | { kind: 'carLine'; label: string };
+  | { kind: 'color'; key: keyof LapTraceColors; labelKey: string }
+  | { kind: 'carLine'; labelKey: string };
 
 const COLOR_FIELDS: ColorFieldSpec[] = [
-  { kind: 'color', key: 'referenceThrottle', label: 'Ref Throttle' },
-  { kind: 'color', key: 'ghostThrottle', label: 'Throttle' },
-  { kind: 'color', key: 'referenceBrake', label: 'Ref Brake' },
-  { kind: 'color', key: 'ghostBrake', label: 'Brake' },
-  { kind: 'color', key: 'referenceSpeed', label: 'Ref Speed' },
-  { kind: 'color', key: 'ghostSpeed', label: 'Speed' },
-  { kind: 'color', key: 'referenceThrottleFill', label: 'Throttle fill' },
-  { kind: 'color', key: 'referenceBrakeFill', label: 'Brake fill' },
-  { kind: 'color', key: 'abs', label: 'ABS' },
-  { kind: 'color', key: 'absFill', label: 'ABS fill' },
-  { kind: 'color', key: 'throttleMarker', label: 'Throttle marker' },
-  { kind: 'color', key: 'brakeMarker', label: 'Brake marker' },
-  { kind: 'carLine', label: 'Car line' },
-  { kind: 'color', key: 'grid', label: 'Grid line' },
+  {
+    kind: 'color',
+    key: 'referenceThrottle',
+    labelKey: 'settings.channel.refThrottle',
+  },
+  {
+    kind: 'color',
+    key: 'ghostThrottle',
+    labelKey: 'common:settingsPage.throttle',
+  },
+  {
+    kind: 'color',
+    key: 'referenceBrake',
+    labelKey: 'settings.channel.refBrake',
+  },
+  { kind: 'color', key: 'ghostBrake', labelKey: 'common:settingsPage.brake' },
+  {
+    kind: 'color',
+    key: 'referenceSpeed',
+    labelKey: 'settings.channel.refSpeed',
+  },
+  { kind: 'color', key: 'ghostSpeed', labelKey: 'common:settingsPage.speed' },
+  {
+    kind: 'color',
+    key: 'referenceThrottleFill',
+    labelKey: 'settings.color.throttleFill',
+  },
+  {
+    kind: 'color',
+    key: 'referenceBrakeFill',
+    labelKey: 'settings.color.brakeFill',
+  },
+  { kind: 'color', key: 'abs', labelKey: 'settings.color.abs' },
+  { kind: 'color', key: 'absFill', labelKey: 'settings.color.absFill' },
+  {
+    kind: 'color',
+    key: 'throttleMarker',
+    labelKey: 'settings.color.throttleMarker',
+  },
+  { kind: 'color', key: 'brakeMarker', labelKey: 'settings.color.brakeMarker' },
+  { kind: 'carLine', labelKey: 'settings.color.carLine' },
+  { kind: 'color', key: 'grid', labelKey: 'settings.color.gridLine' },
 ];
 
 /** The four countdown tones, in play order. */
-const SOUND_CUES: { key: BrakeCueSound; label: string }[] = [
-  { key: 'count3', label: 'Sound at 3 seconds' },
-  { key: 'count2', label: 'Sound at 2 seconds' },
-  { key: 'count1', label: 'Sound at 1 seconds' },
-  { key: 'brake', label: 'Sound at brake point' },
+const SOUND_CUES: { key: BrakeCueSound; labelKey: string }[] = [
+  { key: 'count3', labelKey: 'settings.sound.at3Seconds' },
+  { key: 'count2', labelKey: 'settings.sound.at2Seconds' },
+  { key: 'count1', labelKey: 'settings.sound.at1Second' },
+  { key: 'brake', labelKey: 'settings.sound.atBrakePoint' },
 ];
 
-const OSCILLATOR_TYPES: { label: string; value: OscillatorType }[] = [
-  { label: 'Sine', value: 'sine' },
-  { label: 'Triangle', value: 'triangle' },
-  { label: 'Square', value: 'square' },
-  { label: 'Sawtooth', value: 'sawtooth' },
+const OSCILLATOR_TYPES: { labelKey: string; value: OscillatorType }[] = [
+  { labelKey: 'settings.waveform.sine', value: 'sine' },
+  { labelKey: 'settings.waveform.triangle', value: 'triangle' },
+  { labelKey: 'settings.waveform.square', value: 'square' },
+  { labelKey: 'settings.waveform.sawtooth', value: 'sawtooth' },
 ];
 
-export const LapTraceSettings = () => {
+export const LapTraceSettings = ({
+  widgetId = SETTING_ID,
+}: {
+  widgetId?: string;
+}) => {
+  const t = useT('widgets/laptrace');
   const { currentDashboard } = useDashboard();
 
   const savedSettings = currentDashboard?.widgets.find(
-    (w) => w.id === SETTING_ID
+    (w) => w.id === widgetId
   ) as LapTraceWidgetSettings | undefined;
 
   const settings: LapTraceWidgetSettings = {
@@ -207,16 +254,34 @@ export const LapTraceSettings = () => {
   );
   const cornersInLayout = layoutTreeHas(currentTree, 'corners');
   const barsInLayout = layoutTreeHas(currentTree, 'brakeCue');
-  const barSide =
-    lapTraceElementSide(withoutRepeatedElements(currentTree), 'brakeCue') ??
-    'right';
+  const barSide = lapTraceBarSide(
+    withoutRepeatedElements(currentTree),
+    !!settings.config.brakeCueForceLine
+  );
 
   const [activeTab, setActiveTab] = useStoredTab('lapTraceTab', TABS);
+
+  // The session best is LMU's alone: under iRacing it is not offered, and a
+  // saved choice of it shows, and works, as the personal best.
+  const simulator = useActiveSimulator();
+  const referenceSource = effectiveReferenceSource(
+    settings.config.referenceSource ?? defaultConfig.referenceSource,
+    simulator
+  );
 
   const [garage61Status, setGarage61Status] = useState<Garage61Status>(null);
   const [ibtStatus, setIbtStatus] = useState<IbtStatus>(null);
   const [ibtImporting, setIbtImporting] = useState(false);
   const [confirmingResetBest, setConfirmingResetBest] = useState(false);
+  const [optimalResetTarget, setOptimalResetTarget] =
+    useState<LapTraceBestInfo | null>(null);
+  /** The lap that could not be deleted. */
+  const [optimalResetError, setOptimalResetError] =
+    useState<LapTraceBestInfo | null>(null);
+  const [confirmingResetSession, setConfirmingResetSession] = useState(false);
+  const [resetSessionErrorKey, setResetSessionErrorKey] = useState<
+    string | null
+  >(null);
   const [bestLapInfo, setBestLapInfo] = useState<LapTraceBestInfo | null>(null);
   // Null until a session names a track and car that both appear in the
   // bundled id table; the link falls back to the unfiltered search until then.
@@ -273,7 +338,10 @@ export const LapTraceSettings = () => {
 
   const audioDeviceOptions = useMemo(() => {
     const options = [
-      { label: 'Default (Windows)', value: DEFAULT_AUDIO_OUTPUT_DEVICE_ID },
+      {
+        label: t('settings.audioDevice.default'),
+        value: DEFAULT_AUDIO_OUTPUT_DEVICE_ID,
+      },
       ...audioOutputDevices.map((device) => ({
         label: device.label,
         value: device.deviceId,
@@ -283,12 +351,27 @@ export const LapTraceSettings = () => {
     // picker would read "Default" while the saved config says otherwise.
     if (!options.some((option) => option.value === selectedAudioDeviceId)) {
       options.push({
-        label: 'Selected device (not connected)',
+        label: t('settings.audioDevice.notConnected'),
         value: selectedAudioDeviceId,
       });
     }
     return options;
-  }, [audioOutputDevices, selectedAudioDeviceId]);
+  }, [audioOutputDevices, selectedAudioDeviceId, t]);
+
+  const layoutElements = useMemo(
+    () =>
+      LAP_TRACE_ELEMENTS.map(({ id, labelKey }) => ({
+        id,
+        label: t(labelKey),
+      })),
+    [t]
+  );
+
+  /** The names a sentence about the current track and car needs. */
+  const trackAndCar = ({ trackName, carName }: LapTraceBestInfo) => ({
+    track: trackName || t('settings.thisTrack'),
+    car: carName || t('settings.thisCar'),
+  });
 
   const testCueTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(
@@ -406,15 +489,65 @@ export const LapTraceSettings = () => {
     setBestLapInfo((info) => (info ? { ...info, hasBest: false } : info));
   };
 
-  if (!currentDashboard) return <>Loading...</>;
+  const handleResetOptimalLap = async () => {
+    const target = optimalResetTarget;
+    setOptimalResetTarget(null);
+    if (!target) return;
+    const accepted = await window.lapTraceBridge
+      ?.requestClearOptimalLap?.({
+        trackId: target.trackId,
+        carPath: target.carPath,
+      })
+      .catch(() => false);
+    if (!accepted) {
+      setOptimalResetError(target);
+      return;
+    }
+    setOptimalResetError(null);
+    setBestLapInfo((info) =>
+      info && info.trackId === target.trackId && info.carPath === target.carPath
+        ? { ...info, hasOptimal: false }
+        : info
+    );
+  };
+
+  const handleResetSessionBest = async () => {
+    setConfirmingResetSession(false);
+    const keyId = bestLapInfo?.sessionBestKey;
+    const bridge = window.lapTraceBridge;
+    if (!keyId || !bridge?.clearSessionBest) return;
+    try {
+      const cleared = await bridge.clearSessionBest(keyId);
+      if (!cleared) {
+        const info = await bridge.getCurrentBestLapInfo().catch(() => null);
+        setBestLapInfo(info);
+        setResetSessionErrorKey(
+          info?.sessionBestKey === keyId && !info.hasSessionBest
+            ? null
+            : 'settings.optimalLap.nothingDeleted'
+        );
+        return;
+      }
+      setResetSessionErrorKey(null);
+      setBestLapInfo((info) =>
+        info?.sessionBestKey === keyId
+          ? { ...info, hasSessionBest: false }
+          : info
+      );
+    } catch {
+      setResetSessionErrorKey('settings.sessionBest.deleteFailed');
+    }
+  };
+
+  if (!currentDashboard) return <>{t('common:action.loading')}</>;
 
   return (
     <BaseSettingsSection
       hidePositionReset={activeTab === 'help'}
-      title="Lap Trace"
-      description="Compare your throttle, brake and speed with a saved reference lap as you drive."
+      title={t('settings.page.title')}
+      description={t('settings.page.description')}
       settings={settings}
-      widgetId={SETTING_ID}
+      widgetId={widgetId}
     >
       {(handleConfigChange) => (
         <SettingProps
@@ -429,65 +562,68 @@ export const LapTraceSettings = () => {
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Layout
+                {t('common:settingsPage.tab.layout')}
+              </TabButton>
+              <TabButton
+                id="reference"
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+              >
+                {t('settings.tab.reference')}
               </TabButton>
               <TabButton
                 id="trace"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Trace
+                {t('settings.tab.trace')}
               </TabButton>
               <TabButton
                 id="corner"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Corner
+                {t('settings.tab.corner')}
               </TabButton>
               <TabButton
                 id="braking"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Braking
+                {t('settings.tab.braking')}
               </TabButton>
               <TabButton
                 id="styling"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Styling
+                {t('common:settingsPage.tab.styling')}
               </TabButton>
               <TabButton
                 id="visibility"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Visibility
+                {t('common:settingsPage.tab.visibility')}
               </TabButton>
               <TabButton
                 id="help"
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
               >
-                Help
+                {t('settings.tab.help')}
               </TabButton>
             </SettingsTabBar>
 
             <div>
               {activeTab === 'layout' && (
-                <SettingsSection title="Layout Editor">
+                <SettingsSection title={t('common:settingsPage.layoutEditor')}>
                   <p className="text-xs text-slate-400">
-                    Drag the trace, the last-corner panel and the countdown bars
-                    to place them. Leave an element out of the layout to hide
-                    it. Beside the trace the panel and the bars run full height;
-                    above or below it they run across.
+                    {t('settings.layoutEditor.description')}
                   </p>
                   {isEmptyLayoutTree(currentTree) ? (
                     <div className="h-[450px] flex items-center justify-center bg-slate-900 border border-slate-700 rounded text-sm text-slate-400">
-                      This layout shows no elements. Use Reset to Default Layout
-                      to start editing.
+                      {t('settings.layoutEditor.empty')}
                     </div>
                   ) : (
                     <LayoutVisualizer
@@ -495,12 +631,13 @@ export const LapTraceSettings = () => {
                       onChange={(layoutTree: LayoutNode) =>
                         handleConfigChange({ layoutTree })
                       }
-                      availableWidgets={LAP_TRACE_ELEMENTS}
+                      availableWidgets={layoutElements}
+                      resizable
                     />
                   )}
 
                   <SettingActionButton
-                    label="Reset to Default Layout"
+                    label={t('common:settingsPage.resetToDefaultLayout')}
                     onClick={() =>
                       handleConfigChange({
                         layoutTree: DEFAULT_LAP_TRACE_LAYOUT_TREE,
@@ -510,19 +647,86 @@ export const LapTraceSettings = () => {
                 </SettingsSection>
               )}
 
-              {activeTab === 'trace' && (
-                <SettingsSection title="Reference Lap">
-                  <SettingProp path="referenceSource" />
+              {activeTab === 'reference' && (
+                <SettingsSection title={t('settings.referenceLap.title')}>
+                  <SettingProp
+                    path="referenceSource"
+                    hideOptions={unavailableReferenceSources(simulator)}
+                    fallbackValue={referenceSource}
+                  />
+                  {referenceSource === 'session' && (
+                    <>
+                      <SettingProp path="sessionBestMaxDrivers" />
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm text-slate-500">
+                          {!bestLapInfo
+                            ? t('settings.sessionBest.startDriving')
+                            : !bestLapInfo.hasSessionBest
+                              ? t(
+                                  'settings.sessionBest.none',
+                                  trackAndCar(bestLapInfo)
+                                )
+                              : confirmingResetSession
+                                ? t(
+                                    'settings.sessionBest.confirmDelete',
+                                    trackAndCar(bestLapInfo)
+                                  )
+                                : t('settings.sessionBest.description')}
+                        </p>
+                        <div className="flex items-center gap-2 flex-none">
+                          {confirmingResetSession &&
+                          bestLapInfo?.hasSessionBest ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void handleResetSessionBest()}
+                                className="text-xs text-red-400 hover:text-red-300 underline underline-offset-2 transition-colors cursor-pointer"
+                              >
+                                {t('common:action.delete')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmingResetSession(false)}
+                                className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
+                              >
+                                {t('common:action.cancel')}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!bestLapInfo?.hasSessionBest}
+                              onClick={() => {
+                                setResetSessionErrorKey(null);
+                                setConfirmingResetSession(true);
+                              }}
+                              className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
+                            >
+                              {t('settings.sessionBest.reset')}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {resetSessionErrorKey && (
+                        <p role="alert" className="text-xs text-red-400">
+                          {t(resetSessionErrorKey)}
+                        </p>
+                      )}
+                    </>
+                  )}
 
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm text-slate-500">
                       {!bestLapInfo
-                        ? 'Start driving to manage the best lap for the current track and car.'
+                        ? t('settings.bestLap.startDriving')
                         : !bestLapInfo.hasBest
-                          ? `No best lap recorded yet for ${bestLapInfo.trackName} — ${bestLapInfo.carName}.`
+                          ? t('settings.bestLap.none', trackAndCar(bestLapInfo))
                           : confirmingResetBest
-                            ? `Delete your best lap for ${bestLapInfo.trackName} — ${bestLapInfo.carName}? This cannot be undone.`
-                            : 'Reset your recorded best lap for the track and car you are driving now. The next clean lap becomes the new best.'}
+                            ? t(
+                                'settings.bestLap.confirmDelete',
+                                trackAndCar(bestLapInfo)
+                              )
+                            : t('settings.bestLap.description')}
                     </p>
                     <div className="flex items-center gap-2 flex-none">
                       {confirmingResetBest && bestLapInfo?.hasBest ? (
@@ -532,14 +736,14 @@ export const LapTraceSettings = () => {
                             onClick={handleResetBestLap}
                             className="text-xs text-red-400 hover:text-red-300 underline underline-offset-2 transition-colors cursor-pointer"
                           >
-                            Delete
+                            {t('common:action.delete')}
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmingResetBest(false)}
                             className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
                           >
-                            Cancel
+                            {t('common:action.cancel')}
                           </button>
                         </>
                       ) : (
@@ -549,42 +753,102 @@ export const LapTraceSettings = () => {
                           onClick={() => setConfirmingResetBest(true)}
                           className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
                         >
-                          Reset my best lap
+                          {t('settings.bestLap.reset')}
                         </button>
                       )}
                     </div>
                   </div>
 
+                  {referenceSource === 'optimal' && (
+                    <>
+                      <p className="text-xs text-slate-400">
+                        {t('settings.optimalLap.info')}
+                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm text-slate-500">
+                          {optimalResetError
+                            ? t(
+                                'settings.optimalLap.deleteFailed',
+                                trackAndCar(optimalResetError)
+                              )
+                            : !bestLapInfo
+                              ? t('settings.optimalLap.startDriving')
+                              : !bestLapInfo.hasOptimal
+                                ? t(
+                                    'settings.optimalLap.none',
+                                    trackAndCar(bestLapInfo)
+                                  )
+                                : t('settings.optimalLap.description')}
+                        </p>
+                        <div className="flex items-center gap-2 flex-none">
+                          <button
+                            type="button"
+                            disabled={!bestLapInfo?.hasOptimal}
+                            onClick={() => {
+                              setOptimalResetError(null);
+                              setOptimalResetTarget(bestLapInfo);
+                            }}
+                            className="text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-300"
+                          >
+                            {t('settings.optimalLap.reset')}
+                          </button>
+                          <ConfirmDialog
+                            isOpen={optimalResetTarget !== null}
+                            title={t('settings.optimalLap.delete.title')}
+                            message={
+                              optimalResetTarget
+                                ? t(
+                                    'settings.optimalLap.delete.message',
+                                    trackAndCar(optimalResetTarget)
+                                  )
+                                : ''
+                            }
+                            confirmText={t('common:action.delete')}
+                            onConfirm={() => void handleResetOptimalLap()}
+                            onCancel={() => setOptimalResetTarget(null)}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm text-slate-500">
-                        Import a lap exported from Garage 61 as a CSV file to
-                        use as the reference.
+                        {t('settings.garage61.description')}
                       </p>
                       {garage61Status?.kind === 'success' && (
                         <div className="text-xs text-emerald-400 mt-1 space-y-0.5">
                           <p className="font-semibold text-slate-300">
-                            Imported:
+                            {t('settings.imported.label')}
                           </p>
                           <p>
-                            <span className="text-slate-400">Lap Time:</span>{' '}
+                            <span className="text-slate-400">
+                              {t('settings.imported.lapTime')}
+                            </span>{' '}
                             {formatLapTime(garage61Status.lapTimeSec)}
                           </p>
                           {garage61Status.driver && (
                             <p>
-                              <span className="text-slate-400">Driver:</span>{' '}
+                              <span className="text-slate-400">
+                                {t('settings.imported.driver')}
+                              </span>{' '}
                               {garage61Status.driver}
                             </p>
                           )}
                           {garage61Status.car && (
                             <p>
-                              <span className="text-slate-400">Car:</span>{' '}
+                              <span className="text-slate-400">
+                                {t('settings.imported.car')}
+                              </span>{' '}
                               {garage61Status.car}
                             </p>
                           )}
                           {garage61Status.track && (
                             <p>
-                              <span className="text-slate-400">Track:</span>{' '}
+                              <span className="text-slate-400">
+                                {t('settings.imported.track')}
+                              </span>{' '}
                               {garage61Status.track}
                             </p>
                           )}
@@ -597,7 +861,10 @@ export const LapTraceSettings = () => {
                       )}
                       {garage61Status?.kind === 'error' && (
                         <p className="text-xs text-red-400 mt-1">
-                          {garage61Status.message}
+                          {t(
+                            garage61Status.message.key,
+                            garage61Status.message.values ?? {}
+                          )}
                         </p>
                       )}
                     </div>
@@ -613,7 +880,7 @@ export const LapTraceSettings = () => {
                         className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer"
                       >
                         <ArrowSquareOutIcon size={13} />
-                        Find laps on Garage 61
+                        {t('settings.garage61.findLaps')}
                       </a>
                       {garage61Status?.kind === 'success' && (
                         <button
@@ -621,7 +888,7 @@ export const LapTraceSettings = () => {
                           onClick={handleClearGarage61}
                           className="text-xs text-red-400 hover:text-red-300 underline underline-offset-2 transition-colors cursor-pointer"
                         >
-                          Clear
+                          {t('common:action.clear')}
                         </button>
                       )}
                       <button
@@ -630,7 +897,7 @@ export const LapTraceSettings = () => {
                         className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer"
                       >
                         <UploadSimpleIcon size={13} />
-                        Import Garage 61 Lap
+                        {t('settings.importGarage61Lap')}
                       </button>
                     </div>
                   </div>
@@ -638,34 +905,40 @@ export const LapTraceSettings = () => {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm text-slate-500">
-                        Import a saved iRacing .ibt telemetry file. Only the
-                        fastest clean lap in the file is kept, matched to that
-                        lap&apos;s own track and car.
+                        {t('settings.ibt.description')}
                       </p>
                       {ibtStatus?.kind === 'success' && (
                         <div className="text-xs text-emerald-400 mt-1 space-y-0.5">
                           <p className="font-semibold text-slate-300">
-                            Imported:
+                            {t('settings.imported.label')}
                           </p>
                           <p>
-                            <span className="text-slate-400">Lap Time:</span>{' '}
+                            <span className="text-slate-400">
+                              {t('settings.imported.lapTime')}
+                            </span>{' '}
                             {formatLapTime(ibtStatus.lapTimeSec)}
                           </p>
                           {ibtStatus.driver && (
                             <p>
-                              <span className="text-slate-400">Driver:</span>{' '}
+                              <span className="text-slate-400">
+                                {t('settings.imported.driver')}
+                              </span>{' '}
                               {ibtStatus.driver}
                             </p>
                           )}
                           {ibtStatus.car && (
                             <p>
-                              <span className="text-slate-400">Car:</span>{' '}
+                              <span className="text-slate-400">
+                                {t('settings.imported.car')}
+                              </span>{' '}
                               {ibtStatus.car}
                             </p>
                           )}
                           {ibtStatus.track && (
                             <p>
-                              <span className="text-slate-400">Track:</span>{' '}
+                              <span className="text-slate-400">
+                                {t('settings.imported.track')}
+                              </span>{' '}
                               {ibtStatus.track}
                             </p>
                           )}
@@ -674,7 +947,10 @@ export const LapTraceSettings = () => {
                       )}
                       {ibtStatus?.kind === 'error' && (
                         <p className="text-xs text-red-400 mt-1">
-                          {ibtStatus.message}
+                          {t(
+                            ibtStatus.message.key,
+                            ibtStatus.message.values ?? {}
+                          )}
                         </p>
                       )}
                     </div>
@@ -685,7 +961,7 @@ export const LapTraceSettings = () => {
                           onClick={handleClearIbt}
                           className="text-xs text-red-400 hover:text-red-300 underline underline-offset-2 transition-colors cursor-pointer"
                         >
-                          Clear
+                          {t('common:action.clear')}
                         </button>
                       )}
                       <button
@@ -695,16 +971,24 @@ export const LapTraceSettings = () => {
                         className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white hover:bg-settings-hover rounded px-2 py-1 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
                       >
                         <UploadSimpleIcon size={13} />
-                        {ibtImporting ? 'Importing…' : 'Import .ibt Lap'}
+                        {t(
+                          ibtImporting
+                            ? 'settings.importing'
+                            : 'settings.importIbtLap'
+                        )}
                       </button>
                     </div>
                   </div>
+                </SettingsSection>
+              )}
 
+              {activeTab === 'trace' && (
+                <SettingsSection title={t('settings.distance')}>
                   <SettingSliderRow
-                    title="Distance Behind"
-                    description="How much track behind the car is visible"
+                    title={t('settings.distanceBehind.title')}
+                    description={t('settings.distanceBehind.description')}
                     value={settings.config.metersBehind}
-                    units="m"
+                    units={t('common:unit.metre')}
                     min={50}
                     max={MAX_METERS_BEHIND}
                     step={50}
@@ -716,7 +1000,7 @@ export const LapTraceSettings = () => {
               )}
 
               {activeTab === 'trace' && (
-                <SettingsSection title="Channels">
+                <SettingsSection title={t('settings.channels')}>
                   <SettingProp path="showThrottle" />
 
                   <SettingProp path="showBrake" />
@@ -734,11 +1018,10 @@ export const LapTraceSettings = () => {
                   <SettingProp path="showAbs" />
 
                   {(settings.config.showAbs ?? true) && (
-                    <SettingProp path="absStyle" />
-                  )}
-
-                  {(settings.config.showAbs ?? true) && (
-                    <SettingProp path="showAbsBar" />
+                    <SettingsSection>
+                      <SettingProp path="absStyle" />
+                      <SettingProp path="showAbsBar" />
+                    </SettingsSection>
                   )}
 
                   <SettingProp path="referenceFilled" />
@@ -746,13 +1029,10 @@ export const LapTraceSettings = () => {
               )}
 
               {activeTab === 'corner' && (
-                <SettingsSection title="Last Corner">
+                <SettingsSection title={t('settings.lastCorner')}>
                   {!cornersInLayout && (
                     <p className="text-xs text-slate-400">
-                      Add Last Corner to the layout on the Layout tab to show
-                      how the corners you just finished compared with the
-                      reference lap. Needs the bundled track data for the
-                      circuit.
+                      {t('settings.lastCorner.description')}
                     </p>
                   )}
 
@@ -760,19 +1040,17 @@ export const LapTraceSettings = () => {
                     <>
                       <div className="mt-4">
                         <h3 className="text-sm font-medium text-slate-200">
-                          Corner History Column Order
+                          {t('settings.cornerHistoryColumnOrder')}
                         </h3>
                         <p className="mt-1 mb-3 text-xs text-slate-400">
-                          Drag columns to choose their left-to-right order.
-                          Empty delta cells keep their column so history stays
-                          aligned.
+                          {t('settings.cornerHistoryColumnOrder.description')}
                         </p>
                         <SortableList
                           items={normalizeLastCornerDisplayOrder(
                             settings.config.lastCornerDisplayOrder
                           ).map((id) => ({
                             id,
-                            label: LAST_CORNER_DISPLAY_LABELS[id],
+                            label: t(LAST_CORNER_DISPLAY_LABEL_KEYS[id]),
                           }))}
                           onReorder={(items) =>
                             handleConfigChange({
@@ -787,8 +1065,12 @@ export const LapTraceSettings = () => {
                               label={item.label}
                               enabled={
                                 item.id === 'corner' ||
+                                (item.id === 'cornerTime' &&
+                                  settings.config.showLastCornerTotalTime) ||
                                 (item.id === 'cornerTimeDelta' &&
                                   settings.config.showLastCornerTime) ||
+                                (item.id === 'brakingSpeedDelta' &&
+                                  settings.config.showLastCornerBrakingSpeed) ||
                                 (item.id === 'brakePointDelta' &&
                                   settings.config.showLastCornerBrakeDelta) ||
                                 (item.id === 'apexSpeedDelta' &&
@@ -797,9 +1079,17 @@ export const LapTraceSettings = () => {
                               showToggle={item.id !== 'corner'}
                               onToggle={(enabled) => {
                                 if (item.id === 'corner') return;
-                                if (item.id === 'cornerTimeDelta') {
+                                if (item.id === 'cornerTime') {
+                                  handleConfigChange({
+                                    showLastCornerTotalTime: enabled,
+                                  });
+                                } else if (item.id === 'cornerTimeDelta') {
                                   handleConfigChange({
                                     showLastCornerTime: enabled,
+                                  });
+                                } else if (item.id === 'brakingSpeedDelta') {
+                                  handleConfigChange({
+                                    showLastCornerBrakingSpeed: enabled,
                                   });
                                 } else if (item.id === 'brakePointDelta') {
                                   handleConfigChange({
@@ -821,6 +1111,8 @@ export const LapTraceSettings = () => {
 
                       <SettingProp path="lastCornerSpeedUnit" />
 
+                      <SettingProp path="lastCornerFlashFaster" />
+
                       {/* In every placement: above or below the trace too, a
                         tall enough widget shows each of these rows. */}
                       <SettingProp path="lastCornerCount" />
@@ -830,13 +1122,13 @@ export const LapTraceSettings = () => {
               )}
 
               {activeTab === 'braking' && (
-                <SettingsSection title="Brake Point Countdown">
+                <SettingsSection title={t('settings.countdown.title')}>
                   {/* Not nested under either toggle below: this threshold decides
                     what counts as a braking zone for the countdown AND for the
                     Last Corner brake-distance delta. */}
                   <SettingSliderRow
-                    title="Minimum brake pressure"
-                    description="How hard the reference lap had to press for a brake application to count as a braking zone, and so earn a countdown and a brake-distance delta. Raise it, to 10-15% on most cars, if light stabilising brushes inside fast corners are being counted; lower it if a real corner brake point is being missed. At 0% every application that slows the car counts. Depends on the car, since brake bias and pedal travel differ."
+                    title={t('settings.minimumBrakePressure.title')}
+                    description={t('settings.minimumBrakePressure.description')}
                     value={Math.round(
                       (settings.config.brakeCueMinPeak ??
                         BRAKE_CUE_MIN_PEAK_DEFAULT) * 100
@@ -854,13 +1146,15 @@ export const LapTraceSettings = () => {
                     it is a column of 4 bars, so only then does the end the
                     final bar sits at mean anything. */}
                   {barsInLayout ? (
-                    (barSide === 'left' || barSide === 'right') && (
-                      <SettingProp path="brakeCueLastBar" />
-                    )
+                    <>
+                      <SettingProp path="brakeCueForceLine" />
+                      {(barSide === 'left' || barSide === 'right') && (
+                        <SettingProp path="brakeCueLastBar" />
+                      )}
+                    </>
                   ) : (
                     <p className="text-xs text-slate-400">
-                      Add Countdown Bars to the layout on the Layout tab to see
-                      bars drain before your reference lap braked.
+                      {t('settings.countdown.description')}
                     </p>
                   )}
 
@@ -883,8 +1177,8 @@ export const LapTraceSettings = () => {
                       return (
                         <>
                           <SettingSelectRow
-                            title="Audio Output Device"
-                            description="Which Windows playback device the countdown tones use. Default follows whatever Windows is set to."
+                            title={t('settings.audioDevice.title')}
+                            description={t('settings.audioDevice.description')}
                             value={selectedAudioDeviceId}
                             options={audioDeviceOptions}
                             onChange={(v) =>
@@ -893,8 +1187,8 @@ export const LapTraceSettings = () => {
                           />
 
                           <SettingSliderRow
-                            title="Cue Volume"
-                            description="How loud the countdown tones are"
+                            title={t('settings.cueVolume.title')}
+                            description={t('settings.cueVolume.description')}
                             value={Math.round(
                               (settings.config.brakeCueVolume ?? 0.6) * 100
                             )}
@@ -909,7 +1203,7 @@ export const LapTraceSettings = () => {
 
                           <SettingProp path="brakeCueLeadSec" />
 
-                          {SOUND_CUES.map(({ key, label }) => {
+                          {SOUND_CUES.map(({ key, labelKey }) => {
                             const cue = soundCfg[key];
                             return (
                               <fieldset
@@ -917,56 +1211,65 @@ export const LapTraceSettings = () => {
                                 className="space-y-3 border-t border-slate-700 pt-4"
                               >
                                 <legend className="pr-3 text-sm font-semibold text-slate-200">
-                                  {label}
+                                  {t(labelKey)}
                                 </legend>
-                                <SettingSliderRow
-                                  title="Frequency"
-                                  value={Math.round(cue.frequency)}
-                                  units="Hz"
-                                  min={200}
-                                  max={2000}
-                                  step={10}
-                                  onChange={(v) =>
-                                    updateCue(key, { frequency: v })
-                                  }
-                                />
-                                <SettingSelectRow<OscillatorType>
-                                  title="Waveform"
-                                  value={cue.type}
-                                  options={OSCILLATOR_TYPES}
-                                  onChange={(v) => updateCue(key, { type: v })}
-                                />
-                                <SettingSliderRow
-                                  title="Duration"
-                                  value={Math.round(cue.durationSec * 1000)}
-                                  units="ms"
-                                  min={20}
-                                  max={500}
-                                  step={10}
-                                  onChange={(v) =>
-                                    updateCue(key, { durationSec: v / 1000 })
-                                  }
-                                />
-                                <SettingSliderRow
-                                  title="Level"
-                                  value={Math.round(cue.peak * 100)}
-                                  units="%"
-                                  min={0}
-                                  max={100}
-                                  step={5}
-                                  onChange={(v) =>
-                                    updateCue(key, { peak: v / 100 })
-                                  }
-                                />
+                                <div className="space-y-3 pl-4">
+                                  <SettingSliderRow
+                                    title={t('settings.frequency')}
+                                    value={Math.round(cue.frequency)}
+                                    units={t('common:unit.hertz')}
+                                    min={200}
+                                    max={2000}
+                                    step={10}
+                                    onChange={(v) =>
+                                      updateCue(key, { frequency: v })
+                                    }
+                                  />
+                                  <SettingSelectRow<OscillatorType>
+                                    title={t('settings.waveform.title')}
+                                    value={cue.type}
+                                    options={OSCILLATOR_TYPES.map(
+                                      ({ labelKey, value }) => ({
+                                        label: t(labelKey),
+                                        value,
+                                      })
+                                    )}
+                                    onChange={(v) =>
+                                      updateCue(key, { type: v })
+                                    }
+                                  />
+                                  <SettingSliderRow
+                                    title={t('settings.duration')}
+                                    value={Math.round(cue.durationSec * 1000)}
+                                    units={t('common:unit.millisecond')}
+                                    min={20}
+                                    max={500}
+                                    step={10}
+                                    onChange={(v) =>
+                                      updateCue(key, { durationSec: v / 1000 })
+                                    }
+                                  />
+                                  <SettingSliderRow
+                                    title={t('settings.level')}
+                                    value={Math.round(cue.peak * 100)}
+                                    units="%"
+                                    min={0}
+                                    max={100}
+                                    step={5}
+                                    onChange={(v) =>
+                                      updateCue(key, { peak: v / 100 })
+                                    }
+                                  />
+                                </div>
                               </fieldset>
                             );
                           })}
 
                           <div className="flex items-center gap-3 border-t border-slate-700/50 pt-2">
                             <SettingActionButton
-                              label="Test sound"
-                              title="Test Sound"
-                              description="Plays the three beeps and the brake tone here in Settings, so you can tune them without being on track."
+                              label={t('settings.testSound.label')}
+                              title={t('settings.testSound.title')}
+                              description={t('settings.testSound.description')}
                               onClick={playTestCues}
                             />
                             <button
@@ -978,7 +1281,7 @@ export const LapTraceSettings = () => {
                               }
                               className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer flex-none"
                             >
-                              Restore default sound
+                              {t('settings.restoreDefaultSound')}
                             </button>
                           </div>
                         </>
@@ -989,12 +1292,15 @@ export const LapTraceSettings = () => {
 
               {activeTab === 'styling' && (
                 <>
-                  <SettingsSection title="Styling" scaleWidgetId={SETTING_ID}>
+                  <SettingsSection
+                    title={t('common:settingsPage.styling')}
+                    scaleWidgetId={widgetId}
+                  >
                     <SettingProp path="strokeWidth" />
 
                     <SettingSliderRow
-                      title="Reference Opacity"
-                      description="How prominent the saved reference lap is (lines and bars)"
+                      title={t('settings.referenceOpacity.title')}
+                      description={t('settings.referenceOpacity.description')}
                       value={Math.round(
                         (settings.config.ghostOpacity ?? 1) * 100
                       )}
@@ -1008,8 +1314,8 @@ export const LapTraceSettings = () => {
                     />
 
                     <SettingSliderRow
-                      title="Driver Input Opacity"
-                      description="How prominent the live driver input trace is"
+                      title={t('settings.driverInputOpacity.title')}
+                      description={t('settings.driverInputOpacity.description')}
                       value={Math.round(
                         (settings.config.driverOpacity ?? 1) * 100
                       )}
@@ -1023,8 +1329,10 @@ export const LapTraceSettings = () => {
                     />
 
                     <SettingSliderRow
-                      title="Background Opacity"
-                      description="Background opacity of the overlay"
+                      title={t('common:settingsPage.backgroundOpacity')}
+                      description={t(
+                        'common:settingsPage.backgroundOpacity.description'
+                      )}
                       value={Math.round(
                         settings.config.background.opacity * 100
                       )}
@@ -1040,7 +1348,7 @@ export const LapTraceSettings = () => {
                     <div className="space-y-2 border-t border-slate-700/50 pt-3">
                       <div className="flex items-center justify-between">
                         <span className="text-md font-semibold text-slate-300">
-                          Plot Colors
+                          {t('settings.plotColors.title')}
                         </span>
                         <button
                           type="button"
@@ -1052,7 +1360,7 @@ export const LapTraceSettings = () => {
                           }
                           className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
                         >
-                          Restore defaults
+                          {t('settings.restoreDefaults')}
                         </button>
                       </div>
                       <div className="grid grid-cols-2 gap-x-3 gap-y-2">
@@ -1061,7 +1369,7 @@ export const LapTraceSettings = () => {
                             return (
                               <ColorField
                                 key="carLine"
-                                label={field.label}
+                                label={t(field.labelKey)}
                                 value={
                                   settings.config.carLineColor ?? '#ffffff'
                                 }
@@ -1076,7 +1384,7 @@ export const LapTraceSettings = () => {
                           return (
                             <ColorField
                               key={field.key}
-                              label={field.label}
+                              label={t(field.labelKey)}
                               value={current[field.key]}
                               onChange={(v) =>
                                 handleConfigChange({
@@ -1093,7 +1401,7 @@ export const LapTraceSettings = () => {
                       <div className="space-y-2 border-t border-slate-700/50 pt-3">
                         <div className="flex items-center justify-between">
                           <span className="text-md font-semibold text-slate-300">
-                            Countdown Colors
+                            {t('settings.countdownColors.title')}
                           </span>
                           <button
                             type="button"
@@ -1115,7 +1423,7 @@ export const LapTraceSettings = () => {
                             }
                             className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
                           >
-                            Restore defaults
+                            {t('settings.restoreDefaults')}
                           </button>
                         </div>
                         <div className="grid grid-cols-2 gap-x-3 gap-y-2">
@@ -1126,7 +1434,7 @@ export const LapTraceSettings = () => {
                             return (
                               <>
                                 <ColorField
-                                  label="Armed (green)"
+                                  label={t('settings.countdownColor.armed')}
                                   value={cueColors.brakeCueGreen}
                                   onChange={(v) =>
                                     handleConfigChange({
@@ -1138,7 +1446,9 @@ export const LapTraceSettings = () => {
                                   }
                                 />
                                 <ColorField
-                                  label="2 seconds (amber)"
+                                  label={t(
+                                    'settings.countdownColor.twoSeconds'
+                                  )}
                                   value={cueColors.brakeCueAmber}
                                   onChange={(v) =>
                                     handleConfigChange({
@@ -1150,7 +1460,7 @@ export const LapTraceSettings = () => {
                                   }
                                 />
                                 <ColorField
-                                  label="1 second (orange)"
+                                  label={t('settings.countdownColor.oneSecond')}
                                   value={cueColors.brakeCueOrange}
                                   onChange={(v) =>
                                     handleConfigChange({
@@ -1162,7 +1472,9 @@ export const LapTraceSettings = () => {
                                   }
                                 />
                                 <ColorField
-                                  label="Brake point (red)"
+                                  label={t(
+                                    'settings.countdownColor.brakePoint'
+                                  )}
                                   value={cueColors.brakeCueRed}
                                   onChange={(v) =>
                                     handleConfigChange({
@@ -1192,7 +1504,9 @@ export const LapTraceSettings = () => {
               )}
 
               {activeTab === 'visibility' && (
-                <SettingsSection title="Session Visibility">
+                <SettingsSection
+                  title={t('common:settingsPage.sessionVisibility')}
+                >
                   <SessionVisibility
                     sessionVisibility={settings.config.sessionVisibility}
                     handleConfigChange={handleConfigChange}

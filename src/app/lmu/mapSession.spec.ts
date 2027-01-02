@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   deriveLmuShiftLightRpm,
   lmuGripRubber,
@@ -233,6 +233,15 @@ describe('mapLmuSession', () => {
     expect(lmp3.filter((id) => others.includes(id) && id !== 0)).toEqual([]);
   });
 
+  it('gives the Camaro the Chevrolet badge and keeps the Corvette its own', () => {
+    const manufacturerOf = (model: string) =>
+      LMU_MANUFACTURERS.find((entry) => entry.id === resolveLmuCarId(model))
+        ?.manufacturer;
+
+    expect(manufacturerOf('Chevrolet Camaro ZL1')).toBe('chevrolet');
+    expect(manufacturerOf('Chevrolet Corvette Z06 LMGT3.')).toBe('corvette');
+  });
+
   it('builds qualifying results with per-class ranking', () => {
     // ClassPosition is zero-based and Position is one-based, which is the
     // contract iRacing's own results carry -- its recorded sessions show
@@ -322,6 +331,25 @@ describe('mapLmuSession', () => {
     const s = mapLmuSession({ ...fixture(), session });
     expect(s.SessionInfo.Sessions[0].SessionType).toBe(expected);
   });
+
+  it.each([
+    [5, true, 'Private Qualify'],
+    [8, true, 'Private Qualify'],
+    [5, false, 'Open Qualify'],
+    [5, undefined, 'Open Qualify'],
+    // The setting keeps its value through the rest of the event.
+    [1, true, 'Practice'],
+    [10, true, 'Race'],
+  ])(
+    'names session %i with private qualifying %s %s',
+    (session, privateQualifying, expected) => {
+      const s = mapLmuSession({ ...fixture(), session }, null, {
+        privateQualifying,
+      });
+      expect(s.SessionInfo.Sessions[0].SessionType).toBe(expected);
+      expect(s.SessionInfo.Sessions[0].SessionName).toBe(expected);
+    }
+  );
 });
 
 describe('mapLmuSession absent lap times', () => {
@@ -415,6 +443,36 @@ describe('mapLmuSession car classes', () => {
 
     expect(driverClass(s, 0)?.CarClassShortName).toBe('LMGT');
     expect(driverClass(s, 0)?.CarClassColor).toBe(0);
+  });
+
+  it('shows the Innovative class as IC in its own colour', () => {
+    const raw = fixture();
+    raw.drivers[0].className = 'Innovative';
+    raw.drivers[1].className = 'IC';
+
+    const s = mapLmuSession(raw);
+
+    for (const idx of [0, 1]) {
+      expect(driverClass(s, idx)?.CarClassShortName).toBe('IC');
+      expect(driverClass(s, idx)?.CarClassColor).toBe(
+        LMU_CLASS_COLOURS.Innovative
+      );
+    }
+  });
+
+  it('ranks the Innovative class between LMP3 and LMGT3', () => {
+    const raw = fixture();
+    raw.drivers[0].className = 'LMP3';
+    raw.drivers[1].className = 'Innovative';
+    raw.drivers[2].className = 'GT3';
+
+    const s = mapLmuSession(raw);
+    const speeds = [0, 1, 2].map(
+      (i) => driverClass(s, i)?.CarClassRelSpeed ?? 0
+    );
+
+    expect(speeds[0]).toBeGreaterThan(speeds[1]);
+    expect(speeds[1]).toBeGreaterThan(speeds[2]);
   });
 
   it('keeps an unknown class name rather than dropping it', () => {
@@ -555,6 +613,82 @@ describe('mapLmuSession driver nationality', () => {
 
     const driver = s.DriverInfo.Drivers.find((d) => d.UserName === name);
     expect(driver?.LmuRating?.countryCode).toBe('DE');
+  });
+
+  describe('when LMU gives a driver none', () => {
+    const saved = vi.fn(() => 'IT');
+    const countries = (
+      raw: ReturnType<typeof fixture>,
+      nationalities?: Record<string, string>
+    ) =>
+      mapLmuSession(
+        raw,
+        null,
+        { nationalities },
+        undefined,
+        undefined,
+        undefined,
+        saved,
+        'US'
+      ).DriverInfo.Drivers.map((d) => d.LmuRating?.countryCode);
+    /** The first driver as given, and an AI for each of the others. */
+    const grid = (gameMode: number, control: number, isPlayer: boolean) => {
+      const raw = fixture();
+      return {
+        ...raw,
+        gameMode,
+        playerHasVehicle: false,
+        drivers: raw.drivers.map((d, i) =>
+          i === 0
+            ? { ...d, control, isPlayer }
+            : { ...d, control: 1, isPlayer: false }
+        ),
+      };
+    };
+    const noFlags = fixture()
+      .drivers.slice(1)
+      .map(() => undefined);
+
+    beforeEach(() => saved.mockClear());
+
+    it('shows the saved one online, but not for an AI', () => {
+      expect(countries(grid(2, 2, false), {})).toEqual(['IT', ...noFlags]);
+      expect(countries(grid(2, 1, false))[0]).toBeUndefined();
+    });
+
+    it('shows the player the saved one online, even with the AI in their car', () => {
+      expect(countries(grid(2, 1, true))).toEqual(['IT', ...noFlags]);
+    });
+
+    it('shows what LMU gives now instead', () => {
+      const raw = grid(2, 2, false);
+      expect(countries(raw, { [nameOf(raw)]: 'FR' })[0]).toBe('FR');
+    });
+
+    it('shows none when the name fits several drivers, not the saved one', () => {
+      const raw = grid(2, 2, false);
+      const name = nameOf(raw);
+      const ambiguous = {
+        [name.toUpperCase()]: 'DE',
+        [name.toLowerCase()]: 'FR',
+      };
+      expect(Object.keys(ambiguous)).toHaveLength(2);
+      expect(ambiguous).not.toHaveProperty([name]);
+      expect(countries(raw, ambiguous)[0]).toBeUndefined();
+    });
+
+    it('shows only the player one offline, from LMU and not the saved one', () => {
+      expect(countries(grid(0, 0, true))).toEqual(['US', ...noFlags]);
+      expect(countries(grid(0, 1, true))).toEqual(['US', ...noFlags]);
+      expect(countries(grid(0, 2, false))[0]).toBeUndefined();
+      expect(saved).not.toHaveBeenCalled();
+    });
+
+    it('shows nobody offline what the last online grid was given', () => {
+      const raw = grid(0, 0, true);
+      const online = Object.fromEntries(raw.drivers.map((d) => [d.name, 'FR']));
+      expect(countries(raw, online)).toEqual(['US', ...noFlags]);
+    });
   });
 
   it('prefers an exact name over a case-folded one', () => {

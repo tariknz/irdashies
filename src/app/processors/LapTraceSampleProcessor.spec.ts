@@ -50,8 +50,59 @@ describe('LapTraceSampleProcessor', () => {
       incidentCount: 2,
       // Absent from an iRacing frame, which has no such var.
       simLapInvalidated: false,
+      offTrack: false,
+      trackLimitsPoints: 0,
       version: 1,
     });
+  });
+
+  it('reports the player off the track surface', () => {
+    const processor = new LapTraceSampleProcessor();
+    processor.onFrame(driving({ PlayerTrackSurface: 3 }));
+    expect(processor.snapshot().offTrack).toBe(false);
+    processor.onFrame(driving({ PlayerTrackSurface: 0 }));
+    expect(processor.snapshot().offTrack).toBe(true);
+    processor.onFrame(driving({ PlayerTrackSurface: 1 }));
+    expect(processor.snapshot().offTrack).toBe(false);
+  });
+
+  it("reports the player off the track from LMU's own off-track flag", () => {
+    const processor = new LapTraceSampleProcessor();
+    processor.onFrame({
+      ...driving({ PlayerCarIdx: 2 }),
+      LmuCarIdxOffTrack: { value: [1, 1, 0, 1] },
+    } as unknown as Telemetry);
+    expect(processor.snapshot().offTrack).toBe(false);
+
+    processor.onFrame({
+      ...driving({ PlayerCarIdx: 2 }),
+      LmuCarIdxOffTrack: { value: [0, 0, 1, 0] },
+    } as unknown as Telemetry);
+    expect(processor.snapshot().offTrack).toBe(true);
+  });
+
+  it("reads the player's own LMU track-limits points", () => {
+    const processor = new LapTraceSampleProcessor();
+    processor.onFrame({
+      ...driving({ PlayerCarIdx: 2 }),
+      LmuCarIdxTrackLimitsPoints: { value: [5, 6, 1.5, 9] },
+    } as unknown as Telemetry);
+    expect(processor.snapshot().trackLimitsPoints).toBe(1.5);
+  });
+
+  it('reads a missing LMU track-limits entry as no reading, not as zero', () => {
+    const processor = new LapTraceSampleProcessor();
+    processor.onFrame({
+      ...driving({ PlayerCarIdx: 5 }),
+      LmuCarIdxTrackLimitsPoints: { value: [5, 6, 1.5, 9] },
+    } as unknown as Telemetry);
+    expect(processor.snapshot().trackLimitsPoints).toBe(-1);
+  });
+
+  it('reads track-limits points as zero where the sim has no such channel', () => {
+    const processor = new LapTraceSampleProcessor();
+    processor.onFrame(driving({ PlayerCarIdx: 2 }));
+    expect(processor.snapshot().trackLimitsPoints).toBe(0);
   });
 
   it("carries LMU's lap-void flag, which iRacing never publishes", () => {

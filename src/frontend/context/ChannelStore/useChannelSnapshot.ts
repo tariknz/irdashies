@@ -20,6 +20,8 @@ const emptyBridge: ChannelBridge = { subscribe: () => () => undefined };
 
 export interface ChannelSelectorOptions<Selected> {
   rateHz?: number;
+  /** Change the delivery rate while keeping the selection and its last snapshot. */
+  rateHzForSelection?: (selected: Selected | undefined) => number | undefined;
   bridge?: ChannelBridge;
   enabled?: boolean;
   equality?: ChannelEquality<Selected>;
@@ -47,7 +49,16 @@ export const useChannelSelector = <K extends ChannelName, Selected>(
     [store, effectiveRateHz, enabled]
   );
   selection.updateSelector(selector, equality);
-  return useSyncExternalStore(selection.subscribe, selection.getSnapshot);
+  const selected = useSyncExternalStore(
+    selection.subscribe,
+    selection.getSnapshot
+  );
+  const requestedRateHz =
+    options.rateHzForSelection?.(selected) ?? effectiveRateHz;
+  useEffect(() => {
+    selection.setRateHz(requestedRateHz);
+  }, [selection, requestedRateHz]);
+  return selected;
 };
 
 export const useChannelListener = <K extends ChannelName, Selected>(

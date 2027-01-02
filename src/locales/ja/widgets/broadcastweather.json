@@ -1,0 +1,20 @@
+{
+  "card.air": "気温",
+  "card.rain": "雨",
+  "card.rubber": "ラバー",
+  "card.surface": "路面",
+  "card.title": "天候",
+  "card.track": "路面温度",
+  "headline.conditions": "コンディション",
+  "headline.rainStarted": "雨が降り始めました",
+  "headline.rainStopped": "雨が止みました",
+  "headline.trackDrying": "路面が乾いてきています",
+  "headline.trackGettingWetter": "路面が濡れてきています",
+  "headline.trackTempFalling": "路面温度が低下中",
+  "headline.trackTempRising": "路面温度が上昇中",
+  "headline.update": "天候情報",
+  "settings.alsoEvery": "定期表示の間隔（0 = 変化時のみ）",
+  "settings.page.description": "雨の降り始めや降り終わり、路面のウェット度の変化、または路面温度の3度の変動があったときに、アニメーション付きのカードを表示します。",
+  "settings.page.title": "中継天候",
+  "settings.showFor": "表示時間"
+}

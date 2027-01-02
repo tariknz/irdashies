@@ -1,0 +1,20 @@
+{
+  "carsInGap.caution_one": "Precaución · {{count}} coche",
+  "carsInGap.caution_other": "Precaución · {{count}} coches",
+  "carsInGap.hold_one": "Espera · {{count}} coche",
+  "carsInGap.hold_other": "Espera · {{count}} coches",
+  "gap": "dif. {{seconds}}s",
+  "manifest.careGap.description": "Diferencia con el coche de detrás en la que debes tener precaución al reincorporarte. Nota: el estado libre se muestra cuando el siguiente coche está por encima de esta diferencia",
+  "manifest.careGap.label": "Diferencia de precaución",
+  "manifest.displayMode.label": "Modo de visualización",
+  "manifest.displayMode.options.classic.label": "Clásico",
+  "manifest.displayMode.options.closing-bar.label": "Barra de acercamiento",
+  "manifest.showAtSpeed.description": "Muestra el indicador de reincorporación cuando vas a esta velocidad o más despacio",
+  "manifest.showAtSpeed.label": "Mostrar a velocidad",
+  "manifest.stopGap.description": "Diferencia con el coche de detrás en la que no es seguro reincorporarse",
+  "manifest.stopGap.label": "Diferencia de espera",
+  "settings.page.description": "Configura el Indicador de reincorporación. Nota: el widget se oculta automáticamente mientras estás en el garaje, en un box o en el pit lane.",
+  "settings.page.title": "Indicador de reincorporación",
+  "state.clear": "Libre",
+  "state.hold": "Espera"
+}
