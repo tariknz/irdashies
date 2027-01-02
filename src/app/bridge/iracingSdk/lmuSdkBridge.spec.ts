@@ -13,6 +13,7 @@ import type { SessionLifecycle } from '../../sessionLifecycle';
  */
 
 const sdkState = vi.hoisted(() => ({
+  gameMode: 0,
   running: true,
   /** The session clock, so a spec can start a new session by setting it back. */
   currentET: 100,
@@ -136,6 +137,7 @@ const rawFrame = () => {
     gameVersion: 1,
     trackName: sdkState.trackName,
     serverName: sdkState.serverName,
+    gameMode: sdkState.gameMode,
     session: sdkState.session,
     gamePhase: 5,
     numVehicles: 2,
@@ -638,6 +640,7 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
     sdkState.currentET = 100;
     sdkState.session = 1;
     sdkState.serverName = 'Server A';
+    sdkState.gameMode = 0;
     restState.data.revision = 0;
     restState.data.session = {};
     worldTrackState.map = null;
@@ -1059,6 +1062,97 @@ describe('publishLmuSDKEvents and REST-sourced session values', () => {
 
     await vi.waitFor(() => expect(reads()).toBe(2));
     bridge.stop();
+  });
+
+  describe('badges', () => {
+    const teamsBursts = () =>
+      restState.poller.burst.mock.calls
+        .filter(([id]) => id === 'multiplayer-teams')
+        .map(([, options]) => options as { isComplete: () => boolean });
+    /** Whether the last burst would stop at an answer `ms` from now. */
+    const stopsAfter = (ms: number) => {
+      const at = performance.now() + ms;
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(at);
+      try {
+        return teamsBursts().at(-1)?.isComplete();
+      } finally {
+        clock.mockRestore();
+      }
+    };
+
+    beforeEach(() => {
+      sdkState.gameMode = 2;
+      sdkState.drivers = [{ id: 1, name: 'Ada Lovelace', control: 2 }];
+      // Every flag is held, so only the badges can keep a burst going.
+      restState.data.session = {
+        nationalities: { 'Ada Lovelace': 'GB', 'Alan Turing': 'GB' },
+      };
+    });
+
+    afterEach(() => {
+      sdkState.gameMode = 0;
+      sdkState.drivers = [];
+    });
+
+    it('are asked for again in a new online session with the same drivers', async () => {
+      const overlayManager = createOverlayManager();
+      const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+      const bridge = await publishLmuSDKEvents(overlayManager);
+      await vi.waitFor(() =>
+        expect(sessionPublishCount(overlayManager)).toBe(1)
+      );
+      restState.poller.burst.mockClear();
+
+      sdkState.session = 5;
+      await vi.waitFor(() => expect(teamsBursts()).toHaveLength(1));
+      bridge.stop();
+
+      expect(stopsAfter(0)).toBe(false);
+      expect(stopsAfter(20_000)).toBe(true);
+    });
+
+    it('are still asked for when a driver joins just after the change', async () => {
+      const overlayManager = createOverlayManager();
+      const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+      const bridge = await publishLmuSDKEvents(overlayManager);
+      await vi.waitFor(() =>
+        expect(sessionPublishCount(overlayManager)).toBe(1)
+      );
+      sdkState.session = 5;
+      await vi.waitFor(() =>
+        expect(sessionPublishCount(overlayManager)).toBe(2)
+      );
+      restState.poller.burst.mockClear();
+
+      sdkState.drivers = [
+        ...sdkState.drivers,
+        { id: 2, name: 'Alan Turing', control: 2 },
+      ];
+      await vi.waitFor(() => expect(teamsBursts()).toHaveLength(1), {
+        timeout: 5000,
+      });
+      bridge.stop();
+
+      expect(stopsAfter(0)).toBe(false);
+      expect(stopsAfter(20_000)).toBe(true);
+    });
+
+    it('are not asked for in a new offline session', async () => {
+      sdkState.gameMode = 0;
+      const overlayManager = createOverlayManager();
+      const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+      const bridge = await publishLmuSDKEvents(overlayManager);
+      await vi.waitFor(() =>
+        expect(sessionPublishCount(overlayManager)).toBe(1)
+      );
+      sdkState.session = 5;
+      await vi.waitFor(() =>
+        expect(sessionPublishCount(overlayManager)).toBe(2)
+      );
+      bridge.stop();
+
+      expect(teamsBursts()).toHaveLength(0);
+    });
   });
 
   it('keeps private qualifying for the next session of an event, and forgets it for another event', async () => {

@@ -456,6 +456,9 @@ export const LMU_SESSIONS_TASK_ID = 'sessions';
 /** The teams task, which the bridge starts bursts of by this id. */
 export const LMU_TEAMS_TASK_ID = 'multiplayer-teams';
 
+/** How long a burst of teams polls lasts when nothing ends it early. */
+export const LMU_TEAMS_BURST_MS = 16_000;
+
 export const LMU_TRACKMAP_TASK_ID = 'watch-trackmap';
 
 /**
@@ -763,11 +766,13 @@ export const LMU_REST_TASKS: readonly LmuRestTask[] = [
     // used to be caught most of a grid before its flags existed and never
     // asked again. The bridge starts a burst a second after a new driver
     // appears in an online session, and it runs until every driver on the
-    // grid has a flag or sixteen seconds have gone by. Offline sessions have
-    // no nationalities and never start one.
+    // grid has a flag or sixteen seconds have gone by. A new online session
+    // starts one too, which runs its whole length: badges change between
+    // sessions, and a driver without one looks the same as one not filled in
+    // yet. Offline sessions have no nationalities and never start one.
     mode: 'burst',
     baseIntervalMs: 2000,
-    burstMs: 16_000,
+    burstMs: LMU_TEAMS_BURST_MS,
     outputs: [nationalities],
   },
   {

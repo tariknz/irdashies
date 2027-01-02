@@ -658,6 +658,8 @@ describe('multiplayer-teams task', () => {
 
   it('detects the last badge being removed', () => {
     const data = createLmuRestData();
+    // The flag is already held, so only the badge can count as a change.
+    data.session.nationalities = { 'Jean Dupont': 'FR' };
     data.session.badges = { 'Jean Dupont': 'sr-saint' };
     const value = output().parse({
       drivers: { 'Jean Dupont': { nationality: 'FR', badge: '' } },
