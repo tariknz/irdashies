@@ -451,6 +451,9 @@ export const Standings = () => {
                           position={result.classPosition}
                           lap={result.lastLap}
                           iratingChangeValue={result.iratingChange}
+                          ratingChangeSuffix={
+                            simulator === 'lmu' ? '%' : undefined
+                          }
                           positionChange={result.positionChange}
                           lastTime={
                             settings?.lastTime?.enabled

@@ -17,7 +17,9 @@ import { activeReactiveColumns } from '../../Standings/reactiveColumns';
 import { reactiveColumnToggle } from '../components/reactiveColumnToggle';
 import { BadgeFormatPreview } from '../components/BadgeFormatPreview';
 import { IRACING_BADGE_FORMATS } from '../components/badgeFormats';
+import { LmuBadgeFormatPreview } from '../components/LmuBadgeFormatPreview';
 import { FormatSelect } from '../components/FormatSelect';
+import { LMU_BADGE_FORMATS } from '@irdashies/types';
 import {
   DriverNameOptions,
   LapTimeFormat,
@@ -101,7 +103,7 @@ const sortableSettings: SortableSetting[] = [
   { id: 'badge', labelKey: 'common:settingsPage.rating', configKey: 'badge' },
   {
     id: 'iratingChange',
-    labelKey: 'common:settingsPage.iRatingChange',
+    labelKey: 'common:settingsPage.iRatingOrDrChange',
     configKey: 'iratingChange',
     hasSubSetting: true,
   },
@@ -329,6 +331,21 @@ const DisplaySettingsList = ({
                 onChange={(badgeFormat) =>
                   handleConfigChange({
                     badge: { ...settings.config.badge, badgeFormat },
+                  })
+                }
+              />
+            )}
+            {configKey === 'badge' && isEnabled && (
+              <FormatSelect
+                label={t('settings.badge.lmuFormat.label')}
+                value={settings.config.badge.lmuFormat ?? 'plates'}
+                options={LMU_BADGE_FORMATS}
+                renderOption={(format) => (
+                  <LmuBadgeFormatPreview format={format} />
+                )}
+                onChange={(lmuFormat) =>
+                  handleConfigChange({
+                    badge: { ...settings.config.badge, lmuFormat },
                   })
                 }
               />

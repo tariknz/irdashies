@@ -342,6 +342,12 @@ export function exposeBridge() {
     setAnalyticsOptOut: (optOut: boolean) => {
       return ipcRenderer.invoke('setAnalyticsOptOut', optOut);
     },
+    getLmuEstimatedRaces: () => {
+      return ipcRenderer.invoke('getLmuEstimatedRaces');
+    },
+    setLmuEstimatedJoker: (at: number, joker: boolean) => {
+      return ipcRenderer.invoke('setLmuEstimatedJoker', at, joker);
+    },
     getCycleProfiles: () => {
       return ipcRenderer.invoke('getCycleProfiles');
     },

@@ -14,6 +14,10 @@ import {
   RaceResult,
   CalculationResult,
 } from '@irdashies/utils/iratingGain';
+import {
+  calculateDriverRankGain,
+  driverRankVisualScore,
+} from '@irdashies/utils/driverRankGain';
 import { GlobalFlags } from '@irdashies/types';
 import { useReferenceLapStore } from '@irdashies/context';
 import {
@@ -611,6 +615,76 @@ const augmentStandingsWithSimRating = (
       iratingChange: changes.get(driverStanding.carIdx),
     })),
   ]);
+};
+
+/**
+ * True when this grid carries estimated LMU Driver Rank data to estimate the
+ * race's DR change against. Switches the column from iRating to the local
+ * estimate for LMU sessions.
+ */
+export const standingsHaveLmuDriverRanks = (
+  groupedStandings: [string, Standings[]][]
+): boolean =>
+  groupedStandings.some(([, classStandings]) =>
+    classStandings.some(
+      (standing) =>
+        !!standing.driver?.lmuRating?.driverRank &&
+        standing.driver.lmuRating.driverProgress !== undefined
+    )
+  );
+
+/**
+ * Approximate LMU Driver Rank change for the current class positions, using
+ * the same doX-style Elo expectation as the SimHub overlay. Written into
+ * `iratingChange` so the existing Standings/Relative column shows it, with a
+ * `%` suffix added by the widgets.
+ */
+export const augmentStandingsWithDriverRankGain = (
+  groupedStandings: [string, Standings[]][],
+  qualifyingResults?: SessionResults[]
+): [string, Standings[]][] => {
+  const qualiByCarIdx = new Map<number, number>();
+  qualifyingResults?.forEach((result) => {
+    qualiByCarIdx.set(result.CarIdx, result.ClassPosition + 1);
+  });
+
+  return groupedStandings.map(([classId, classStandings]) => {
+    const inputs = classStandings.flatMap((standing) => {
+      if (!standing.classPosition) return [];
+      const rating = standing.driver?.lmuRating;
+      const visual = driverRankVisualScore(
+        rating?.driverRank,
+        rating?.driverTier,
+        rating?.driverProgress
+      );
+      if (visual === undefined) return [];
+      return [
+        {
+          driver: standing.carIdx,
+          racePosition: standing.classPosition,
+          qualiPosition: qualiByCarIdx.get(standing.carIdx) ?? 0,
+          visualScore: visual,
+        },
+      ];
+    });
+
+    if (inputs.length < 2) {
+      return [classId, classStandings];
+    }
+
+    const gainByCarIdx = new Map<number, number>();
+    for (const result of calculateDriverRankGain(inputs)) {
+      gainByCarIdx.set(result.driver, result.estimatedGain);
+    }
+
+    return [
+      classId,
+      classStandings.map((standing) => ({
+        ...standing,
+        iratingChange: gainByCarIdx.get(standing.carIdx),
+      })),
+    ];
+  });
 };
 
 export const augmentStandingsWithIRating = (

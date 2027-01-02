@@ -23,6 +23,13 @@ describe('RatingChange', () => {
     expect(element.parentElement).toContainHTML('down-arrow');
   });
 
+  it('appends the suffix to positive and zero changes', () => {
+    const { rerender } = render(<RatingChange value={12} suffix="%" />);
+    expect(screen.getByText('12%')).toBeInTheDocument();
+    rerender(<RatingChange value={0} showZero suffix="%" />);
+    expect(screen.getByText('0%')).toBeInTheDocument();
+  });
+
   it('renders gray color dash for 0 irating change', () => {
     render(<RatingChange value={0} />);
     const element = screen.getByText('line-through');

@@ -64,6 +64,12 @@ const ratingState = vi.hoisted(() => ({
   liveClientBuilt: false,
   /** Set when the bridge built the HTTPS transport or the ticket fetcher. */
   networkBuilt: false,
+  /** LMU_LOCAL_RATINGS_ENABLED as the bridge sees it; on, as the app ships. */
+  localEnabled: true,
+  /** Set when the bridge built the local estimator instead. */
+  localClientBuilt: false,
+  /** The local estimator's synchronous lookup, so a spec can watch routing. */
+  localGet: vi.fn<(driverName: string) => undefined>(() => undefined),
 }));
 
 /** Stands in for the saved nationalities, which have their own spec. */
@@ -343,6 +349,27 @@ vi.mock('../../lmu/raceos/ticket', () => ({
   createTicketFetcher: () => {
     ratingState.networkBuilt = true;
     return vi.fn();
+  },
+}));
+
+// The local estimator has its own specs; only the bridge's choice of it and
+// the routing of lookups are covered here.
+vi.mock('../../lmu/localRatings/enabled', () => ({
+  get LMU_LOCAL_RATINGS_ENABLED() {
+    return ratingState.localEnabled;
+  },
+}));
+
+vi.mock('../../lmu/localRatings/client', () => ({
+  createLmuLocalRatingClient: (options: { onResolved?: () => void }) => {
+    ratingState.localClientBuilt = true;
+    ratingState.onResolved = options.onResolved;
+    return {
+      get: ratingState.localGet,
+      request: () => undefined,
+      reset: () => undefined,
+      load: async () => undefined,
+    };
   },
 }));
 
@@ -1733,9 +1760,11 @@ describe('publishLmuSDKEvents rating source on a tape replay', () => {
 /**
  * RaceOS switched off, which is how the app ships.
  *
- * Nothing of the feature may be built: no transport or ticket fetcher means no
- * request can reach raceos.gg and no ticket is asked of the sim, and no cache
- * means nothing is read from or written to disk.
+ * A live session then stands on the local estimator instead: it is built, the
+ * session's lookups route to it, and no transport, ticket fetcher or raceos
+ * cache may exist -- no request can reach raceos.gg and no ticket is asked of
+ * the sim. A tape replay builds nothing at all, and with the estimator
+ * switched off too, a live session builds nothing either.
  */
 describe('publishLmuSDKEvents with RaceOS disabled', () => {
   beforeEach(() => {
@@ -1747,18 +1776,43 @@ describe('publishLmuSDKEvents with RaceOS disabled', () => {
     ratingState.liveClientBuilt = false;
     ratingState.tapeClientBuilt = false;
     ratingState.networkBuilt = false;
+    ratingState.localEnabled = true;
+    ratingState.localClientBuilt = false;
   });
 
   afterEach(() => {
     ratingState.enabled = true;
+    ratingState.localEnabled = true;
     vi.unstubAllEnvs();
   });
 
-  it.each([
-    ['a live session', undefined],
-    ['a tape replay', 'session.lmudt'],
-  ])('builds no rating source for %s', async (_, replay) => {
-    if (replay) vi.stubEnv('IRDASHIES_LMU_REPLAY', replay);
+  it('builds the local estimator as the rating source for a live session', async () => {
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    await vi.waitFor(() => expect(mapSessionSpy).toHaveBeenCalled());
+    expect(ratingState.localClientBuilt).toBe(true);
+    // Nothing of the disabled service, and nothing that could reach it.
+    expect(ratingState.liveClientBuilt).toBe(false);
+    expect(ratingState.tapeClientBuilt).toBe(false);
+    expect(ratingState.networkBuilt).toBe(false);
+    expect(ratingState.cache.load).not.toHaveBeenCalled();
+
+    // The session's lookups route to the estimator, synchronously.
+    const ratingFor = mapSessionSpy.mock.calls[0][3] as (
+      name: string
+    ) => unknown;
+    ratingFor('Herve Attard');
+    expect(ratingState.localGet).toHaveBeenCalledWith('Herve Attard');
+    expect(ratingState.get).not.toHaveBeenCalled();
+
+    bridge.stop();
+    expect(ratingState.cache.flush).not.toHaveBeenCalled();
+  });
+
+  it('builds no rating source for a tape replay', async () => {
+    vi.stubEnv('IRDASHIES_LMU_REPLAY', 'session.lmudt');
     const overlayManager = createOverlayManager();
     const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
     const bridge = await publishLmuSDKEvents(overlayManager);
@@ -1767,16 +1821,41 @@ describe('publishLmuSDKEvents with RaceOS disabled', () => {
     expect(ratingState.liveClientBuilt).toBe(false);
     expect(ratingState.tapeClientBuilt).toBe(false);
     expect(ratingState.networkBuilt).toBe(false);
+    // A tape is a fixture: no live credential, and no estimates either, its
+    // names being as old as the recording and often pseudonyms.
+    expect(ratingState.localClientBuilt).toBe(false);
     expect(ratingState.cache.load).not.toHaveBeenCalled();
 
-    // The session still maps, and every driver comes back unrated.
     const ratingFor = mapSessionSpy.mock.calls[0][3] as (
       name: string
     ) => unknown;
     expect(ratingFor('Herve Attard')).toBeUndefined();
     expect(ratingState.get).not.toHaveBeenCalled();
+    expect(ratingState.localGet).not.toHaveBeenCalled();
 
     bridge.stop();
     expect(ratingState.cache.flush).not.toHaveBeenCalled();
+  });
+
+  it('builds nothing at all for a live session when the estimator is off too', async () => {
+    ratingState.localEnabled = false;
+    const overlayManager = createOverlayManager();
+    const { publishLmuSDKEvents } = await import('./lmuSdkBridge');
+    const bridge = await publishLmuSDKEvents(overlayManager);
+
+    await vi.waitFor(() => expect(mapSessionSpy).toHaveBeenCalled());
+    expect(ratingState.localClientBuilt).toBe(false);
+    expect(ratingState.liveClientBuilt).toBe(false);
+    expect(ratingState.tapeClientBuilt).toBe(false);
+    expect(ratingState.networkBuilt).toBe(false);
+    expect(ratingState.cache.load).not.toHaveBeenCalled();
+
+    const ratingFor = mapSessionSpy.mock.calls[0][3] as (
+      name: string
+    ) => unknown;
+    expect(ratingFor('Herve Attard')).toBeUndefined();
+    expect(ratingState.localGet).not.toHaveBeenCalled();
+
+    bridge.stop();
   });
 });

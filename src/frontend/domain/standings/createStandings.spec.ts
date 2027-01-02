@@ -7,6 +7,8 @@ import {
   augmentStandingsWithGap,
   augmentStandingsWithInterval,
   lapForProgress,
+  augmentStandingsWithDriverRankGain,
+  standingsHaveLmuDriverRanks,
 } from './createStandings';
 import { augmentStandingsWithIRating } from './createStandings';
 import type { Standings } from './createStandings';
@@ -1805,5 +1807,48 @@ describe('augmentStandingsWithIRating with a league in force', () => {
     expect(standings.map((s) => s.iratingChange)).toEqual(
       expected.map((result) => result.iratingChange)
     );
+  });
+});
+
+describe('augmentStandingsWithDriverRankGain', () => {
+  const lmuStanding = (
+    carIdx: number,
+    classPosition: number,
+    rank: 'Silver' | 'Gold',
+    tier: number,
+    driverProgress: number
+  ): Standings =>
+    ({
+      carIdx,
+      classPosition,
+      position: classPosition,
+      driver: {
+        lmuRating: {
+          driverRank: rank,
+          driverTier: tier,
+          driverProgress,
+        },
+      },
+      carClass: { id: 1, name: 'GT3', relativeSpeed: 1 },
+    }) as Standings;
+
+  it('writes approximate DR gains into iratingChange per class', () => {
+    const grouped: [string, Standings[]][] = [
+      [
+        '1',
+        [lmuStanding(0, 1, 'Silver', 1, 0), lmuStanding(1, 2, 'Silver', 1, 0)],
+      ],
+    ];
+    const [[, rows]] = augmentStandingsWithDriverRankGain(grouped);
+    expect(rows[0].iratingChange).toBeCloseTo(7.5, 5);
+    expect(rows[1].iratingChange).toBeCloseTo(-7.5, 5);
+  });
+
+  it('needs estimated progress as well as a rank', () => {
+    const missingProgress = {
+      ...lmuStanding(0, 1, 'Silver', 1, 0),
+      driver: { lmuRating: { driverRank: 'Silver', driverTier: 1 } },
+    } as Standings;
+    expect(standingsHaveLmuDriverRanks([['1', [missingProgress]]])).toBe(false);
   });
 });

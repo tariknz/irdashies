@@ -140,6 +140,11 @@ export const IGNORE: readonly IgnoreRule[] = [
     text: /^(\{\{\w+\}\} (m|kph)|Realistic|Cloudy|Clear|Rain|START|FINISH|SESSSET_\w+|Running)$/,
   },
   {
+    reason: 'Simulator data tags and Windows registry paths, never shown',
+    file: /lmu\/localRatings\/(parser|resultsDir)\.ts$/,
+    text: /^(<Driver>|HKCU\\Software\\Valve\\Steam)$/,
+  },
+  {
     reason: 'Column names of an imported file',
     file: /garage61CsvImport\.ts$/,
     text: /^\w+$/,

@@ -42,12 +42,13 @@ describe('RATING_COLUMN_IDS', () => {
  * the flags beside them rendered from the same object.
  */
 describe('hiddenRatingColumns', () => {
-  it('shows the rating and badge columns on LMU, hiding only iRacing ones', () => {
+  it('shows the rating, DR change and badge columns on LMU', () => {
     const hidden = hiddenRatingColumns('lmu');
 
-    // `badge` holds the LMU rank pair, and marks AI entries without it.
-    // `lmuBadge` is filled from the sim's own teams payload.
-    expect([...hidden]).toEqual(['iratingChange']);
+    // `badge` holds the LMU rank pair and marks AI entries without it;
+    // `iratingChange` is the approximate DR change; `lmuBadge` is filled from
+    // the sim's own teams payload.
+    expect([...hidden]).toEqual([]);
   });
 
   it('hides the LMU-only columns on iRacing', () => {
@@ -57,10 +58,7 @@ describe('hiddenRatingColumns', () => {
   });
 
   it('hides the LMU badge column when no driver has a badge', () => {
-    expect([...hiddenRatingColumns('lmu', false)]).toEqual([
-      'iratingChange',
-      'lmuBadge',
-    ]);
+    expect([...hiddenRatingColumns('lmu', false)]).toEqual(['lmuBadge']);
   });
 
   it('hides only columns no simulator fills before one is detected', () => {

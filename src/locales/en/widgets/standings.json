@@ -350,6 +350,7 @@
   "sessionBar.trackState": "Track State",
   "settings.alwaysShowManufacturer.description": "If your manufacturer is outside the cap, it replaces the last shown entry",
   "settings.alwaysShowManufacturer.title": "Always show your manufacturer",
+  "settings.badge.lmuFormat.label": "LMU (estimated)",
   "settings.bottomBorder.description": "Show a colored bottom border beneath the class header row",
   "settings.bottomBorder.title": "Bottom Border",
   "settings.classHeader.title": "Class Header",
